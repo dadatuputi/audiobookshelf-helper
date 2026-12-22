@@ -24,6 +24,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.9", "3.11", "3.13"]
+        # ubuntu-latest moved to 26.04, which setup-python has no 3.9 build
+        # for. 24.04 still does, and keeps 3.9 tested on Linux.
+        exclude:
+          - os: ubuntu-latest
+            python: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python: "3.9"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
