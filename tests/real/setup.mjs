@@ -52,16 +52,32 @@ if (!existsSync(join(src, "node_modules"))) {
   console.log("> installing server deps");
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: src });
 }
-if (!existsSync(join(src, "client", "node_modules"))) {
-  console.log("> installing client deps");
-  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: join(src, "client") });
-}
-if (!existsSync(join(src, "client", "dist", "200.html"))) {
-  console.log("> building client (nuxt generate)");
-  run("npm", ["run", "generate"], {
-    cwd: join(src, "client"),
-    env: { ...process.env, NODE_OPTIONS: "--openssl-legacy-provider" }
-  });
+// v3.0.0 removed the Vue client and moved the server to TypeScript: there is
+// no client/ to build, the server compiles to dist-server/, and the web client
+// is a prebuilt React runtime fetched from its own release. Before v3 the
+// server runs from source and the client is built with nuxt.
+const V3 = !existsSync(join(src, "client"));
+if (V3) {
+  if (!existsSync(join(src, "dist-server", "index.js"))) {
+    console.log("> building server (tsc)");
+    run("npm", ["run", "build:server"], { cwd: src });
+  }
+  if (!existsSync(join(src, "client-react"))) {
+    console.log("> fetching the React client");
+    run("npm", ["run", "fetch-client"], { cwd: src });
+  }
+} else {
+  if (!existsSync(join(src, "client", "node_modules"))) {
+    console.log("> installing client deps");
+    run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: join(src, "client") });
+  }
+  if (!existsSync(join(src, "client", "dist", "200.html"))) {
+    console.log("> building client (nuxt generate)");
+    run("npm", ["run", "generate"], {
+      cwd: join(src, "client"),
+      env: { ...process.env, NODE_OPTIONS: "--openssl-legacy-provider" }
+    });
+  }
 }
 
 // Audiobookshelf downloads ffmpeg/ffprobe from GitHub releases on first run,
@@ -130,7 +146,7 @@ console.log("> starting server");
 // event loop alive, so the script would seed the server and then hang forever
 // instead of exiting for the test run that follows.
 const logFd = openSync(join(work, "server.log"), "a");
-const server = spawn(process.execPath, ["index.js"], {
+const server = spawn(process.execPath, [V3 ? "dist-server/index.js" : "index.js"], {
   cwd: src,
   detached: true,
   stdio: ["ignore", logFd, logFd],
@@ -142,6 +158,8 @@ const server = spawn(process.execPath, ["index.js"], {
     FFPROBE_PATH: FFPROBE,
     CONFIG_PATH: join(data, "config"),
     METADATA_PATH: join(data, "metadata"),
+    // v3 refuses to start without it; earlier releases ignore it.
+    ...(V3 ? { REACT_CLIENT_PATH: join(src, "client-react") } : {}),
   },
 });
 server.unref();
@@ -181,7 +199,8 @@ if (!status.isInit) {
 
 const login = await api("/login", { method: "POST",
   body: JSON.stringify({ username: USER, password: PASS }) });
-const token = login.body?.user?.token;
+// v3.0.0 removed the legacy user token; the session's access token replaces it.
+const token = login.body?.user?.accessToken || login.body?.user?.token;
 if (!token) { server.kill(); throw new Error(`login failed: ${JSON.stringify(login.body).slice(0, 200)}`); }
 
 const auth = { Authorization: `Bearer ${token}` };

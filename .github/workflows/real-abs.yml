@@ -65,9 +65,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      # Audiobookshelf v3 requires Node 24 (its package.json engines); the v2
+      # releases keep the Node they have always been tested on.
       - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: ${{ startsWith(matrix.ref, 'v2.') && '20' || '24' }}
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Build bundles
