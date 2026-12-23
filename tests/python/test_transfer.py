@@ -872,3 +872,50 @@ class TestChangedOnTheServer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Breaks(Resp):
+    """A download that drops partway: some bytes, then the connection goes."""
+    headers = {"Content-Type": "audio/mp4",
+               "Content-Disposition": 'attachment; filename="Mossflower.m4b"'}
+
+    def read(self, n=-1):
+        if not self.body:
+            raise ConnectionResetError("the server went away mid-book")
+        return super().read(min(n, 1000) if n and n > 0 else 1000)
+
+
+class TestADroppedDownloadLeavesNoTempFile(unittest.TestCase):
+    """A download is spooled to a temp file before it is put on the player.
+    One cut off partway left that file behind - up to a whole book, every
+    time it happened."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.dev = self.tmp / "dev"
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        self.spool = self.tmp / "spool"
+        self.spool.mkdir()
+        patcher = mock.patch.object(tempfile, "tempdir", str(self.spool))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.opts = {"devicePath": str(self.dev), "subdir": "AUDIOBOOKS", "renameM4b": False,
+                     "folderTemplate": "{author} - {title}", "writeTags": False}
+
+    def test_per_file(self):
+        s = Server({"111": book_file()})
+        s.open_file = lambda item_id, ino, timeout=None: Breaks(book_file()[:5000])
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual(rep["copied"], 0)
+        self.assertEqual(len(rep["errors"]), 1)
+        self.assertEqual(list(self.spool.iterdir()), [])
+
+    def test_whole_book(self):
+        class Old:
+            def open_download(self, item_id, timeout=None):
+                return Breaks(book_file()[:5000])
+        rep = sync.pull(Old(), [ITEM], self.opts)
+        self.assertEqual(rep["copied"], 0)
+        self.assertEqual(len(rep["errors"]), 1)
+        self.assertEqual(list(self.spool.iterdir()), [])

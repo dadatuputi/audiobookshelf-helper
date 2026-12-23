@@ -278,9 +278,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             disp = r.headers.get("Content-Disposition") or ""
             m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', disp)
             srcname = m.group(1) if m else (title + ".bin")
-            with tempfile.NamedTemporaryFile(delete=False) as fh:
-                shutil.copyfileobj(r, fh)
-                tmp = Path(fh.name)
+            tmp = _spool(r)
 
         if not device_present(device_path):
             raise DeviceGone()
@@ -606,9 +604,26 @@ def _record_differs(rec, item, out_files):
 
 def _download_file(client, item_id, f, step_label, step, n, total):
     step(n - 1, total, step_label)
-    with client.open_file(item_id, f["ino"]) as r, \
-            tempfile.NamedTemporaryFile(delete=False) as fh:
-        shutil.copyfileobj(r, fh)
+    with client.open_file(item_id, f["ino"]) as r:
+        return _spool(r)
+
+
+def _spool(r):
+    """Copy a download to a temp file of its own and return its path.
+
+    The caller removes it once it is on the player, but only learns its name
+    from here: a download that drops partway is removed here, or it stays in
+    the temp folder - up to a whole book each time."""
+    with tempfile.NamedTemporaryFile(delete=False) as fh:
+        try:
+            shutil.copyfileobj(r, fh)
+        except BaseException:
+            fh.close()
+            try:
+                os.unlink(fh.name)
+            except OSError:
+                pass
+            raise
         return Path(fh.name)
 
 
