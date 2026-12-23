@@ -1063,7 +1063,11 @@ const keysOf = (rows) => JSON.stringify(rows.map((r) => r.key));
 function unsure(redraw = true) {
   if (SURE) clearTimeout(SURE.timer);
   SURE = null;
+  // Keep is hidden with the question; focus on it, when the question lapses
+  // by itself, would otherwise fall to the page, out of reach of the keys.
+  const kept = document.activeElement === $("#keep");
   if (redraw) updateAction();
+  if (kept) $("#act").focus();
 }
 $("#keep").addEventListener("click", () => {
   unsure();

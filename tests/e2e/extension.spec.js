@@ -807,6 +807,9 @@ test.describe("full loop in a real browser", () => {
     await expect(page.locator("#act")).toContainText(`Yes, remove 1 from ${basename(env.dev)}`);
     await expect(page.locator("#actSub")).toHaveText("The library keeps it");
     await expect(page.locator("#keep")).toBeFocused();
+    // Focus lands on Keep, so Keep carries the question for a screen reader.
+    await expect(page.locator("#keep"))
+      .toHaveAccessibleDescription(`Yes, remove 1 from ${basename(env.dev)} The library keeps it`);
     await expect(page.locator("#again")).toBeHidden();
     if (process.env.ABSH_SHOTS) {
       await page.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-remove-confirm.png") });
@@ -821,6 +824,12 @@ test.describe("full loop in a real browser", () => {
     await page.click("#act");
     await page.keyboard.press("Escape");
     await expect(page.locator("#keep")).toBeHidden();
+    // Left alone, the question lapses; focus on Keep moves to the button
+    // rather than falling to the page as Keep is hidden.
+    await page.click("#act");
+    await expect(page.locator("#keep")).toBeFocused();
+    await expect(page.locator("#keep")).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator("#act")).toBeFocused();
     expect(deviceFiles(env.dev)).toContain("Brian Jacques - Redwall.m4a");
 
     await page.click("#act");
