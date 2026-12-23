@@ -345,6 +345,19 @@ test.describe("built artefacts", () => {
     }
   });
 
+  test("no file of the extension can be loaded by a web page", () => {
+    // page-hook.js reaches the page as a registered MAIN-world script, which
+    // the browser injects itself. Listing it as web-accessible for every
+    // site let any site load it by the extension's fixed id, and so tell
+    // that the extension is installed.
+    for (const m of [
+      JSON.parse(readFileSync(resolve(distFirefox, "manifest.json"), "utf8")),
+      JSON.parse(readFileSync(resolve(distChrome, "manifest.json"), "utf8"))
+    ]) {
+      expect(m.web_accessible_resources).toBeUndefined();
+    }
+  });
+
   test("both bundles ship the icons the stores require", () => {
     for (const dir of [distFirefox, distChrome]) {
       const m = JSON.parse(readFileSync(resolve(dir, "manifest.json"), "utf8"));

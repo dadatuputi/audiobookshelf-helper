@@ -61,9 +61,12 @@ ICON_FILES = ["icon-16.png", "icon-32.png", "icon-48.png", "icon-96.png", "icon-
 
 def manifest_for(target: str, version: str = None) -> dict:
     m = json.loads((SRC / "manifest.base.json").read_text())
-    # page-hook.js is injected into the page's own world, so the page must be
-    # allowed to load it.
-    m["web_accessible_resources"] = [{"resources": ["page-hook.js"], "matches": ["<all_urls>"]}]
+    # No web_accessible_resources. page-hook.js runs in the page's own world,
+    # but as a content script registered with world "MAIN" (background.js,
+    # syncContentScript), which the browser injects itself in Chrome and in
+    # Firefox alike; nothing loads it with <script src>. Listing it for
+    # <all_urls> only let any website load it by the extension's fixed id,
+    # which tells that site the extension is installed.
     if version:
         m["version"] = version
     if target == "firefox":
