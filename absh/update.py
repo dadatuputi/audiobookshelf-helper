@@ -380,6 +380,7 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
 
     work = Path(tempfile.mkdtemp(prefix="absh-update-"))
     backup = work / "backup"
+    keep_work = False
     try:
         zip_path = work / rel["name"]
         zip_path.write_bytes(blob)
@@ -394,15 +395,35 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
                 (backup / rel_path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(existing, backup / rel_path)
 
-        on_step(f"replacing {current} with {rel['tag']}")
-        _put(new, root)
+        # Files the old copy never had are not in the backup, so a rollback
+        # has to remove them by name or they outlive it.
+        added = [p for p in _files_in(new) if not (root / p).is_file()]
 
-        problem = _self_check(root)
+        on_step(f"replacing {current} with {rel['tag']}")
+        try:
+            _put(new, root)
+        except OSError as e:
+            # A file Windows holds open, a full disk, a permission: the swap
+            # stopped partway and the install is half of each version. That
+            # is as broken as a build that will not start, and gets the same
+            # rollback.
+            problem = f"could not replace the installed files ({e})"
+        else:
+            problem = _self_check(root)
         if problem:
-            _restore(backup, root)
+            try:
+                _restore(backup, root, added)
+            except OSError as e:
+                # Deleting the backup now would lose the only good copy.
+                keep_work = True
+                raise UpdateError(
+                    f"{problem}, and could not put the previous version back "
+                    f"either ({e}). The previous files are in {backup} - copy "
+                    f"them over {root}, or run install.py from a release")
             raise UpdateError(f"{problem} - put the previous version back")
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if not keep_work:
+            shutil.rmtree(work, ignore_errors=True)
 
     return {"updated": True, "current": current, "latest": rel["tag"],
             "prerelease": rel["prerelease"]}
@@ -441,5 +462,12 @@ def _put(src, root):
         shutil.rmtree(d / "__pycache__", ignore_errors=True)
 
 
-def _restore(backup, root):
+def _restore(backup, root, added=()):
+    """Put the backed-up files back, and remove the ones the new release
+    added. Raises OSError if any of it fails."""
     _put(backup, root)
+    for rel_path in added:
+        dest = root / rel_path
+        if dest.is_file():
+            dest.unlink()
+        shutil.rmtree(dest.parent / "__pycache__", ignore_errors=True)

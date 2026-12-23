@@ -29,6 +29,7 @@ import threading
 import unittest
 import urllib.parse
 import zipfile
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -470,6 +471,68 @@ class Applies(UpdateCase):
             U.apply(root=self.root)
         self.assertIn("did not see a test device", str(e.exception))
         self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+
+
+def installed_files(root):
+    """Every file of an installation, less bytecode the swap is free to drop."""
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*")
+                  if p.is_file() and "__pycache__" not in p.parts)
+
+
+def failing_copy(after, also_from=()):
+    """shutil.copy2 that copies `after` files out of the new release and then
+    fails the way a locked file or a full disk would - and fails every copy
+    out of a directory named in `also_from` outright."""
+    real = shutil.copy2
+    count = [0]
+
+    def copy2(src, dst, *a, **k):
+        parts = Path(src).parts
+        if any(d in parts for d in also_from):
+            raise PermissionError(13, "Permission denied", str(dst))
+        if "new" in parts:
+            count[0] += 1
+            if count[0] > after:
+                raise OSError(28, "No space left on device", str(dst))
+        return real(src, dst, *a, **k)
+    return copy2
+
+
+class SurvivesAFailedSwap(UpdateCase):
+    """A swap can stop partway - a file Windows holds open, a full disk, a
+    permission - and leave half of each version. That must be rolled back
+    like a build that will not start, not left for the next launch to find."""
+
+    def test_puts_the_old_version_back_when_copying_fails_partway(self):
+        before = installed_files(self.root)
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U.shutil, "copy2", failing_copy(after=4)):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        self.assertIn("could not replace", str(e.exception))
+        self.assertIn("No space left", str(e.exception))
+        self.assertIn("put the previous version back", str(e.exception))
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        # Nothing of the new release is left behind, including files the old
+        # copy never had (this install has no install.py or identity.json).
+        self.assertEqual(installed_files(self.root), before)
+        self.assertIsNone(U._self_check(self.root),
+                          "the helper does not start after the rollback")
+
+    def test_keeps_the_backup_and_says_where_when_the_rollback_fails_too(self):
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U.shutil, "copy2",
+                               failing_copy(after=4, also_from=("backup",))):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        msg = str(e.exception)
+        self.assertIn("could not put the previous version back", msg)
+        kept = Path(msg.split("previous files are in ")[1].split(" - ")[0])
+        try:
+            self.assertTrue((kept / "absh" / "version.py").is_file(), msg)
+            self.assertIn("1.0.0-alpha.1", (kept / "absh" / "version.py").read_text())
+        finally:
+            shutil.rmtree(kept.parent, ignore_errors=True)
 
 
 class SelfCheck(UpdateCase):
