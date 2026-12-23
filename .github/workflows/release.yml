@@ -45,10 +45,50 @@ jobs:
         with:
           python-version: "3.12"
 
+      # A dispatch builds the commit it was dispatched on (GITHUB_SHA), and a
+      # tag that does not exist yet is created there when the release is
+      # published. A tag that already exists must be that same commit:
+      # otherwise "re-cut v1.2.3" from the Actions tab would build and test
+      # whatever branch it was dispatched from and publish that under a tag
+      # pointing somewhere else. Dispatch it from the tag instead.
+      - name: An existing tag is the commit being built
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          # release_version.py strips its input and matches Unicode digits, so
+          # hold the raw text to plain ASCII first: "v1.0.0 " (or one with a
+          # pasted non-breaking space) would pass it and then miss the tag.
+          # It must also start with v, so it cannot pass for an option ("-h").
+          case "$TAG" in [!v]*|""|*[!A-Za-z0-9.-]*) echo "::error title=Release::the tag input must start with v and hold only letters, digits, dots and hyphens"; exit 1;; esac
+          python3 tools/release_version.py "$TAG" >/dev/null   # a real tag name first
+          # 0 = the tag exists, 2 = it does not; anything else is a failed
+          # lookup, which must stop the run rather than read as "new tag".
+          rc=0; git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+            echo "::error title=Release::could not look up $TAG on origin (git ls-remote exit $rc)"
+            exit 1
+          fi
+          if [ "$rc" -eq 0 ]; then
+            git fetch --quiet --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+            AT=$(git rev-parse "refs/tags/$TAG^{commit}")
+            if [ "$AT" != "$GITHUB_SHA" ]; then
+              echo "::error title=Release::$TAG is $AT, but this run is building $GITHUB_SHA. Run the workflow from the tag ('Use workflow from' > Tags > $TAG), or delete the tag to cut it here."
+              exit 1
+            fi
+            echo "$TAG is $AT, the commit being built"
+          else
+            echo "$TAG does not exist yet; publishing creates it at $GITHUB_SHA"
+          fi
+
       - name: Resolve version from the tag
         id: v
+        # Through env, never ${{ }} in the script: a tag or dispatch input is
+        # text anyone who can push a tag or run the workflow chooses, and
+        # interpolated into the script it would run as shell.
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
           python3 tools/release_version.py "$TAG"   # fails loudly on a bad tag
           {
             echo "tag=$TAG"
@@ -78,7 +118,9 @@ jobs:
         run: python3 extension/icons/make_icons.py
 
       - name: Build artefacts
-        run: python3 tools/package.py --tag "${{ steps.v.outputs.tag }}"
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: python3 tools/package.py --tag "$TAG"
 
       - name: Sign the release
         # Into release/ beside the archives, so github-release publishes it
@@ -233,10 +275,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       - name: Rebuild the Firefox bundle at the release version
+        env:
+          FIREFOX_VERSION: ${{ needs.package.outputs.firefox_version }}
         run: |
           python3 extension/icons/make_icons.py
-          python3 extension/build.py --target firefox \
-            --version "${{ needs.package.outputs.firefox_version }}"
+          python3 extension/build.py --target firefox --version "$FIREFOX_VERSION"
 
       - name: Sign / submit
         id: sign
