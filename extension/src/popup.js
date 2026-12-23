@@ -258,7 +258,8 @@ function renderJob() {
   const did = forced ? "Checked" : DID[j.op];
   const head = paused
     ? (paused.why === "helper" ? "Paused · the helper stopped"
-                               : `Paused · ${paused.player || where} disconnected`)
+       : paused.why === "folder" ? `Paused · waiting for ${paused.player || "its folder"}`
+       : `Paused · ${paused.player || where} disconnected`)
     : JOB.current
     ? `${DOING[j.op]} ${Math.min(done.length + 1, items.length)} of ${items.length} ` +
       `${j.op === "remove" ? "from" : "to"} ${where}`
@@ -279,7 +280,9 @@ function renderJob() {
   if (paused) {
     const n = `${left} ${left === 1 ? "book" : "books"} waiting`;
     sub = paused.why === "helper" ? `Carries on when the helper is back · ${n}`
-                                  : `Plug it back in to carry on · ${n}`;
+      // Another folder was chosen since it was queued; only that one will do.
+      : paused.why === "folder" ? `Choose that folder again in Settings to carry on · ${n}`
+      : `Plug it back in to carry on · ${n}`;
   } else if (JOB.current && done.length && startedAt) {
     const rate = (moved || 1) / (Date.now() - startedAt);
     const left = Math.round((total - moved) / rate / 60000);

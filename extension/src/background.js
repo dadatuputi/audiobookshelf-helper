@@ -447,10 +447,10 @@ async function backend() {
 /* The settings each command takes from the request - the same picks call()
  * makes for the helper below. */
 const FOLDER_ARGS = {
-  status: (m) => ({ libraryId: m.libraryId, readTags: m.readTags !== false }),
-  pull: (m) => ({ ids: m.ids, libraryId: m.libraryId, force: !!m.force }),
-  push: (m) => ({ names: m.names, libraryId: m.libraryId, folderId: m.folderId }),
-  remove: (m) => ({ names: m.names }),
+  status: (m) => ({ libraryId: m.libraryId, readTags: m.readTags !== false, subdir: m.subdir }),
+  pull: (m) => ({ ids: m.ids, libraryId: m.libraryId, force: !!m.force, subdir: m.subdir }),
+  push: (m) => ({ names: m.names, libraryId: m.libraryId, folderId: m.folderId, subdir: m.subdir }),
+  remove: (m) => ({ names: m.names, subdir: m.subdir }),
   libraries: () => ({}),
   folders: (m) => ({ libraryId: m.libraryId }),
   group: (m) => ({ kind: m.kind, id: m.id, libraryId: m.libraryId }),
@@ -464,6 +464,12 @@ async function viaFolder(type, msg, onProgress) {
     Promise.resolve(browser.runtime.getPlatformInfo()).catch(() => {});
   }, 20_000);
   try {
+    // A copy queued for one folder, when another has been chosen since: the
+    // folder it was for cannot be reached, and the one chosen now is not
+    // where it was asked to go. See addJob.
+    if (typeof msg.folder === "string" && msg.folder !== (await FOLDER.loadStamp())) {
+      throw Object.assign(new Error("another folder is chosen now"), { code: "folder-other" });
+    }
     // A field the request leaves out keeps the saved setting, as the helper's
     // own settings do; spread as undefined, it would erase it.
     const args = Object.fromEntries(Object.entries(FOLDER_ARGS[type](msg)).filter(([, v]) => v !== undefined));
@@ -507,12 +513,26 @@ async function popupShelf(msg, st) {
 }
 
 /* --------------------------------------------------------------- routing */
+
+/** The player a request names for itself - a queued copy's own, see addJob -
+ *  over the saved one. Left out, the saved settings decide, as before. */
+function where(msg) {
+  return {
+    ...(typeof msg.devicePath === "string" ? { devicePath: msg.devicePath } : {}),
+    ...(typeof msg.subdir === "string" ? { subdir: msg.subdir } : {}),
+  };
+}
+
 async function route(msg, onProgress) {
   const type = msg && msg.type;
   if (FOLDER) {
     if (FOLDER_ARGS[type] && (await backend()) === "folder") {
       const data = await viaFolder(type, msg, onProgress);
-      if (type === "status" && (await popupShelf(msg, data))) LAST_STATUS = data;
+      if (type === "status" && !msg.probe) {
+        if (await popupShelf(msg, data)) LAST_STATUS = data;
+        // As for the helper below: perhaps the folder a waiting run is for.
+        if (JOBS.paused && !RESUMING) setTimeout(tryResume, 0);
+      }
       return { ok: true, data };
     }
     if (type === "ping") return { ok: true, data: await pingEither() };
@@ -530,16 +550,21 @@ async function route(msg, onProgress) {
     case "group":     return { ok: true, data: (await call("group", { kind: msg.kind, id: msg.id,
                                                                      libraryId: msg.libraryId })).ids };
     case "status": {
-      const st = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false });
+      const st = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false,
+                                        ...where(msg) });
+      // A probe asks after a queued copy's own player, which need not be
+      // the one the shelf shows.
+      if (msg.probe) return { ok: true, data: st };
       if (await popupShelf(msg, st)) LAST_STATUS = st;
-      // The player answered: a run waiting for it can carry on.
+      // A player answered: if it is the one a waiting run is for, it can
+      // carry on.
       if (JOBS.paused && !RESUMING) setTimeout(tryResume, 0);
       return { ok: true, data: st };
     }
     case "lastStatus": return { ok: true, data: LAST_STATUS };
     case "cover":      return { ok: true, data: await cover(msg.id) };
-    case "jobAdd":    return { ok: true, data: addJob(msg.op, msg.items || [], msg.player, msg.writeTags,
-                                                    !!msg.force, msg.libraryId) };
+    case "jobAdd":    return { ok: true, data: await addJob(msg.op, msg.items || [], msg.player, msg.writeTags,
+                                                          !!msg.force, msg.libraryId) };
     case "tagsAsk":   return { ok: true, data: await tagsAsk() };
     case "tagsRemember":
       await browser.storage.local.set({ writeTags: msg.value === "always" ? "always" : "never" });
@@ -552,9 +577,9 @@ async function route(msg, onProgress) {
       return { ok: true, data: snapshot() };
     case "pull":      return { ok: true, data: await call("pull", { ids: msg.ids, libraryId: msg.libraryId,
                                                                     ...(msg.force ? { force: true } : {}),
-                                                                    ...tagsArg(msg.writeTags) }, onProgress) };
-    case "push":      return { ok: true, data: await call("push", { names: msg.names, libraryId: msg.libraryId, folderId: msg.folderId }, onProgress) };
-    case "remove":    return { ok: true, data: await call("remove", { names: msg.names }, onProgress) };
+                                                                    ...tagsArg(msg.writeTags), ...where(msg) }, onProgress) };
+    case "push":      return { ok: true, data: await call("push", { names: msg.names, libraryId: msg.libraryId, folderId: msg.folderId, ...where(msg) }, onProgress) };
+    case "remove":    return { ok: true, data: await call("remove", { names: msg.names, ...where(msg) }, onProgress) };
     case "ping":      return { ok: true, data: await ping({ wait: false }) };
     case "updateStatus": return { ok: true, data: await updateStatus({ force: !!msg.force, peek: !!msg.peek }) };
     case "update":    return { ok: true, data: await installUpdate(msg.tag, onProgress) };
@@ -681,7 +706,32 @@ function tagsArg(v) {
   return typeof v === "boolean" ? { writeTags: v } : {};
 }
 
-function addJob(op, items, player, writeTags, force = false, libraryId = "") {
+/** The player a job is queued for, kept on the job: the helper's device
+ *  path and books folder, and in Chrome the folder chosen (by its stamp, see
+ *  folder.js). Read from what is saved when the job is queued, so switching
+ *  players while it waits or runs does not send the rest - or a removal -
+ *  to the new one. */
+async function targetNow() {
+  const c = await cfg();
+  const target = { devicePath: String(c.devicePath || ""), subdir: String(c.subdir || "") };
+  if (FOLDER && (await folderChosen())) {
+    try { target.folder = await FOLDER.loadStamp(); } catch { /* none to tell apart */ }
+  }
+  return target;
+}
+
+/** What a job's requests say about where they go. A job saved by a version
+ *  that kept no target goes to the saved player, as it always did. */
+function jobWhere(job) {
+  const t = job && job.target;
+  if (!t) return {};
+  return { devicePath: t.devicePath, subdir: t.subdir,
+           ...(typeof t.folder === "string" ? { folder: t.folder } : {}) };
+}
+
+async function addJob(op, items, player, writeTags, force = false, libraryId = "") {
+  // Pushes upload from the player too: the books named are on that one.
+  const target = await targetNow();
   // A run is everything queued from idle until idle again - ten covers
   // clicked one after another are one run of ten, whatever the jobs. Counted
   // as a run, so a finished book is "2 of 10", not gone from "1 of 9".
@@ -689,7 +739,7 @@ function addJob(op, items, player, writeTags, force = false, libraryId = "") {
     JOBS.batch = { startedAt: Date.now(), finished: [] };
   }
   const job = {
-    id: ++JOBS.seq, op, player: player || "",
+    id: ++JOBS.seq, op, player: player || "", target,
     ...(op === "pull" && typeof writeTags === "boolean" ? { writeTags } : {}),
     // Force copy: books already on the player, checked file by file.
     ...(op === "pull" && force ? { force: true } : {}),
@@ -738,8 +788,8 @@ async function runJobs() {
     const refs = todo.map((i) => i.ref);
     const msg = job.op === "pull" ? { type: "pull", ids: refs, ...(job.force ? { force: true } : {}),
                                           ...(job.libraryId ? { libraryId: job.libraryId } : {}),
-                                          ...tagsArg(job.writeTags) }
-      : { type: job.op, names: refs };
+                                          ...tagsArg(job.writeTags), ...jobWhere(job) }
+      : { type: job.op, names: refs, ...jobWhere(job) };
     let left = new Set();
     try {
       const r = await route(msg, onProgress);
@@ -782,13 +832,16 @@ async function runJobs() {
       // Did the job fail, or did what it needed go away - the player, or the
       // helper itself? Ask: if the player answers, the failure is real.
       const why = String((e && e.message) || e);
-      const st = await route({ type: "status", readTags: false }).catch(() => null);
+      const other = !!(e && e.code === "folder-other");
+      const st = other ? null
+        : await route({ type: "status", readTags: false, probe: true, ...jobWhere(job) })
+          .catch(() => null);
       if (st && st.ok) {
         job.error = why;
         for (const it of todo) if (it.state !== "done") it.state = "failed";
       } else {
-        const helper = /helper|native|quit as soon|disconnect|exited|answer/i.test(why);
-        JOBS.paused = { why: helper ? "helper" : "player", player: job.player,
+        const helper = !other && /helper|native|quit as soon|disconnect|exited|answer/i.test(why);
+        JOBS.paused = { why: other ? "folder" : helper ? "helper" : "player", player: job.player,
                         since: Date.now(), error: why };
         for (const it of todo) if (it.state !== "done") { it.state = "waiting"; left.add(it.ref); }
       }
@@ -837,13 +890,24 @@ async function tryResume() {
   if (!JOBS.paused || JOBS.current || RESUMING) return;
   RESUMING = true;
   try {
-    const r = await route({ type: "status", readTags: false });
+    // The player the waiting run is for, not whichever is chosen now: that
+    // one answering is no reason to carry on, and carrying on would send
+    // the rest to it.
+    const r = await route({ type: "status", readTags: false, probe: true,
+                            ...jobWhere(JOBS.queue[0]) });
     if (r && r.ok && JOBS.paused) {
       JOBS.paused = null;
       changed();
       runJobs();
     }
-  } catch { /* still away */ } finally {
+  } catch (e) {
+    // Still away. In Chrome, its folder may be away because another was
+    // chosen since, and only choosing it again brings it back: say so.
+    if (e && e.code === "folder-other" && JOBS.paused && JOBS.paused.why !== "folder") {
+      JOBS.paused = { ...JOBS.paused, why: "folder" };
+      changed();
+    }
+  } finally {
     RESUMING = false;
   }
 }
@@ -863,10 +927,12 @@ function notifyPaused() {
   Promise.resolve(browser.notifications.create("absh-paused", {
     type: "basic", iconUrl: browser.runtime.getURL("icons/icon-96.png"),
     title: p.why === "helper" ? "Copying paused: the helper stopped"
-                              : `Copying paused: ${p.player || "the player"} disconnected`,
+      : p.why === "folder" ? `Copying paused: waiting for ${p.player || "its folder"}`
+      : `Copying paused: ${p.player || "the player"} disconnected`,
     message: `${n} ${n === 1 ? "book is" : "books are"} waiting. ` +
              (p.why === "helper" ? "It carries on when the helper is back."
-                                 : "Plug it back in to carry on."),
+              : p.why === "folder" ? "Choose that folder again in Settings to carry on."
+              : "Plug it back in to carry on."),
   })).catch(() => {});
 }
 

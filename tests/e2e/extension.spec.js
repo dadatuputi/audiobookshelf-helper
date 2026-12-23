@@ -973,6 +973,90 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* A job used to read the saved player when it ran, not when it was queued:
+   * choosing another player mid-run sent the rest there, and a removal queued
+   * behind deleted the same-named book from the new one. */
+  test("switching player mid-run leaves the run on the player it was queued for", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const other = mkdtempSync(join(tmpdir(), "absh-other-"));
+    mkdirSync(join(other, "AUDIOBOOKS"));
+    // The same name on both: only the queued-for player's copy may go.
+    for (const d of [env.dev, other]) writeFileSync(join(d, "AUDIOBOOKS", "Spare.m4a"), "x");
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[second.id] = 4000;
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate(async (books) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+          items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "remove", player: "test",
+          items: [{ key: "Spare.m4a", ref: "Spare.m4a", title: "Spare", bytes: 1 }] });
+      }, [first, second]);
+      await expect.poll(() => deviceFiles(env.dev).filter((f) => f !== "Spare.m4a").length,
+                        { timeout: 30_000 }).toBe(1);
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => !r.data.current && !r.data.queue.length)), { timeout: 30_000 }).toBe(true);
+      expect(deviceFiles(env.dev)).toEqual(BOOKS.map((b) => `${b.author} - ${b.title}.m4a`).sort());
+      expect(deviceFiles(other)).toEqual(["Spare.m4a"]);
+    } finally {
+      delete DOWNLOAD_DELAY[second.id];
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("a run paused for its player waits for that one, not the one chosen since", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const other = mkdtempSync(join(tmpdir(), "absh-other-"));
+    mkdirSync(join(other, "AUDIOBOOKS"));
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[second.id] = 4000;
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate(async (books) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+          items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+      }, [first, second]);
+      await expect.poll(() => deviceFiles(env.dev).length, { timeout: 30_000 }).toBe(1);
+      rmSync(env.dev, { recursive: true, force: true });
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => !!(r.data && r.data.paused))), { timeout: 30_000 }).toBe(true);
+      DOWNLOAD_DELAY[second.id] = 0;
+
+      // Another player, plugged in and chosen. The popup reads its shelf,
+      // which used to be all it took for the run to carry on - onto it.
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+      const pop = await env.ctx.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#playerName")).toHaveText(basename(other), { timeout: 20_000 });
+      await pop.waitForTimeout(2000);
+      await expect(pop.locator("#jobHead")).toHaveText("Paused · test disconnected");
+      await expect(pop.locator("#jobCancel")).toBeVisible();
+      expect(deviceFiles(other)).toEqual([]);
+      await pop.close();
+
+      // Its own player back, it carries on there.
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      const back = await env.ctx.newPage();
+      await back.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(back.locator("#jobBox")).toContainText("Copied 2 to", { timeout: 40_000 });
+      expect(deviceFiles(env.dev)).toEqual([`${second.author} - ${second.title}.m4a`]);
+      expect(deviceFiles(other)).toEqual([]);
+      await back.close();
+    } finally {
+      delete DOWNLOAD_DELAY[second.id];
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   test("books queued one at a time are counted as one run, not each as 1 of N", async () => {
     // Clicking cover after cover queues one job per book. The footer counted
     // only what was running and waiting, so a finished book left the count:

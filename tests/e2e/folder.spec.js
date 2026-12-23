@@ -98,6 +98,9 @@ const BOOKS = [
   { id: "bk3", title: "The Hobbit", author: "J.R.R. Tolkien", zip: true },
 ];
 
+/** Milliseconds to hold a book's download, by id. */
+const DOWNLOAD_DELAY = {};
+
 function startAbs() {
   const uploads = [];
   return new Promise((res) => {
@@ -127,12 +130,15 @@ function startAbs() {
         const book = BOOKS.find((b) => b.id === dl[1]);
         if (!book) { rep.writeHead(404); return rep.end("no"); }
         const body = book.zip ? HOBBIT_ZIP : padded(book.title, book.author);
-        rep.writeHead(200, {
-          "Content-Type": book.zip ? "application/zip" : "audio/mp4",
-          "Content-Disposition": `attachment; filename="${book.title}.${book.zip ? "zip" : "m4b"}"`,
-          "Content-Length": String(body.length),
-        });
-        return rep.end(body);
+        const go = () => {
+          rep.writeHead(200, {
+            "Content-Type": book.zip ? "application/zip" : "audio/mp4",
+            "Content-Disposition": `attachment; filename="${book.title}.${book.zip ? "zip" : "m4b"}"`,
+            "Content-Length": String(body.length),
+          });
+          rep.end(body);
+        };
+        return DOWNLOAD_DELAY[book.id] ? void setTimeout(go, DOWNLOAD_DELAY[book.id]) : go();
       }
       const entity = (b) => ({ id: b.id, relPath: `${b.author}/${b.title}`, size: 2048,
                                media: { numTracks: 1, metadata: { title: b.title, authorName: b.author } } });
@@ -195,6 +201,8 @@ function makeProfile(absUrl, { helper = false } = {}) {
 async function launch(profile) {
   const ctx = await chromium.launchPersistentContext(profile, {
     ...LAUNCH, headless: true,
+    // Screenshots for the docs are taken at twice the pixels.
+    ...(process.env.ABSH_SHOTS ? { deviceScaleFactor: 2 } : {}),
     args: [`--disable-extensions-except=${distChrome}`, `--load-extension=${distChrome}`] });
   if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 30_000 });
   return ctx;
@@ -516,6 +524,62 @@ test.describe("without the helper, the folder backend does what the helper does"
     ]);
     expect(Object.keys(mine.index.entries)).toContain("J.R.R. Tolkien - The Hobbit");
     await opts.close();
+  });
+
+  /* Only one folder is stored, and a job used to write to whichever that
+   * was when it ran: choosing another player's folder while a run waited sent
+   * the rest of it there. */
+  test("a run waits for the folder it was queued for when another is chosen", async () => {
+    const page = await optionsPage(folderCtx);
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[first.id] = 3000;
+    try {
+      await useOpfsFolder(page, "player-a");
+      // Queued as the popup queues a cover at a time: one job each.
+      await page.evaluate(async (books) => {
+        for (const b of books) {
+          await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "player-a",
+            items: [{ key: b.id, ref: b.id, title: b.title, bytes: 2048 }] });
+        }
+      }, [first, second]);
+      // Another player's folder, chosen while the first book downloads.
+      await useOpfsFolder(page, "player-b");
+      await expect.poll(() => message(page, { type: "jobState" })
+        .then((r) => r.data.paused && r.data.paused.why), { timeout: 30_000 }).toBe("folder");
+      expect(Object.keys((await opfsState(page, "player-a")).files))
+        .toEqual(["AUDIOBOOKS/Brian Jacques - Redwall.m4a"]);
+      expect((await opfsState(page, "player-b")).files).toEqual({});
+
+      const pop = await folderCtx.newPage();
+      await pop.goto(POPUP);
+      await expect(pop.locator("#jobHead")).toHaveText("Paused · waiting for player-a",
+                                                       { timeout: 20_000 });
+      await expect(pop.locator("#jobSub"))
+        .toHaveText("Choose that folder again in Settings to carry on · 1 book waiting");
+      await expect(pop.locator("#jobCancel")).toBeVisible();
+      if (process.env.ABSH_SHOTS) {
+        await pop.setViewportSize({ width: 400, height: 600 });
+        await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-other-folder.png") });
+        await pop.emulateMedia({ colorScheme: "dark" });
+        await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-other-folder-dark.png") });
+        await pop.emulateMedia({ colorScheme: "light" });
+      }
+      await pop.close();
+
+      // The same folder chosen again: the run carries on there.
+      await useOpfsFolder(page, "player-a");
+      const back = await folderCtx.newPage();
+      await back.goto(POPUP);
+      await expect(back.locator("#jobBox")).toContainText("Copied 2 to player-a", { timeout: 30_000 });
+      await back.close();
+      expect(Object.keys((await opfsState(page, "player-a")).files).sort())
+        .toEqual(["AUDIOBOOKS/Brian Jacques - Redwall.m4a", "AUDIOBOOKS/Louis Sachar - Holes.m4a"]);
+      expect((await opfsState(page, "player-b")).files).toEqual({});
+    } finally {
+      delete DOWNLOAD_DELAY[first.id];
+      await useOpfsFolder(page, "player");
+      await page.close();
+    }
   });
 
   test("the parity fixtures hold against Chrome's real filesystem too", async () => {
