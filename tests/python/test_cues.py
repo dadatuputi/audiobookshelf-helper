@@ -268,7 +268,9 @@ class TestPull(DeviceCase):
 
     def test_a_sheet_someone_else_wrote_is_left_alone_and_said_so(self):
         theirs = self.root / (NAME + ".cue")
-        theirs.write_text("REM made by make-cues.py\r\n", encoding="utf-8")
+        # Bytes, not text: in text mode Windows would turn the \n into \r\n
+        # and the comparison below would fail on the test, not the code.
+        theirs.write_bytes(b"REM made by make-cues.py\r\n")
         rep = self.pull(self.one_file(0, 100))
         self.assertEqual(theirs.read_bytes(), b"REM made by make-cues.py\r\n")
         self.assertIn("did not write it", rep["notes"][0])
