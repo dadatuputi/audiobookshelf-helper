@@ -230,6 +230,8 @@ function makeProfile(grantOrigin, hostPath = resolve(root, "native/absh_host.py"
 async function launch(profile) {
   const ctx = await chromium.launchPersistentContext(profile, {
     ...LAUNCH,
+    // Screenshots for the docs are taken at twice the pixels.
+    ...(process.env.ABSH_SHOTS ? { deviceScaleFactor: 2 } : {}),
     headless: true,
     args: [`--disable-extensions-except=${distChrome}`, `--load-extension=${distChrome}`]
   });
@@ -790,6 +792,38 @@ test.describe("full loop in a real browser", () => {
     await page.locator("#list li", { hasText: "Redwall" })
       .locator("input[type=checkbox]").check();
     await expect(page.locator("#act")).toContainText(`Remove 1 from ${basename(env.dev)}`);
+
+    // Enter in the filter, or anywhere else, removes nothing: a delete is
+    // never a key pressed for something else.
+    await page.locator("#filter").focus();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#act")).toContainText(`Remove 1 from ${basename(env.dev)}`);
+    await expect(page.locator("#keep")).toBeHidden();
+
+    // The button asks once more, in place, and Keep lets it go.
+    await page.click("#act");
+    await expect(page.locator("#act")).toContainText(`Yes, remove 1 from ${basename(env.dev)}`);
+    await expect(page.locator("#actSub")).toHaveText("The library keeps it");
+    await expect(page.locator("#keep")).toBeFocused();
+    await expect(page.locator("#again")).toBeHidden();
+    if (process.env.ABSH_SHOTS) {
+      await page.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-remove-confirm.png") });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-remove-confirm-dark.png") });
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+    await page.click("#keep");
+    await expect(page.locator("#act")).toContainText(`Remove 1 from ${basename(env.dev)}`);
+    await expect(page.locator("#keep")).toBeHidden();
+    // Escape lets it go too.
+    await page.click("#act");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#keep")).toBeHidden();
+    expect(deviceFiles(env.dev)).toContain("Brian Jacques - Redwall.m4a");
+
+    await page.click("#act");
     await page.click("#act");
     await expect(page.locator("#jobBox")).toContainText(`Removed 1 from ${basename(env.dev)}`, { timeout: 20_000 });
 
