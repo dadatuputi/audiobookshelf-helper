@@ -1073,6 +1073,7 @@
 
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item);
     let haveNames = [];
+    let was = null;
     if (have && !opts.force) {
       rep.skipped += 1;
       step(1, 1, have);
@@ -1082,6 +1083,7 @@
     if (have) {
       // Force copy: into the place it already has, so it is not made twice.
       const rec = (await loadIndex(dev)).entries[have] || {};
+      was = rec;
       name = rec.kind === "file" ? stem(have) : have;
       // The names its files have now, which may not be the ones this would
       // give them: kept, so they are written over rather than copied twice.
@@ -1132,6 +1134,10 @@
       return null;
     }
     if (!got) return null;
+    if (got.kind === "dir" && was && was.kind === "dir") {
+      await dropLeftovers(got.written.length ? got.written[0][0] : null, was,
+                          new Set(got.written.map(([, n]) => n)));
+    }
     const files = [];
     for (const [d, n] of got.written) {
       const h = await child(d, n);
@@ -1140,6 +1146,20 @@
     await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt);
     rep.books += 1;
     return got.entry;
+  }
+
+  /** sync._drop_leftovers: the files the book's old record lists that its
+   *  new layout does not. A book that gained or lost files on the server is
+   *  written under new names, and the old ones left beside them would be
+   *  played as well. Only files the record says were written here go. */
+  async function dropLeftovers(folder, rec, kept) {
+    if (!folder) return;
+    for (const f of Array.isArray(rec.files) ? rec.files : []) {
+      const n = isPlainObject(f) ? f.name : null;
+      if (!validName(n) || kept.has(n)) continue;
+      const h = await child(folder, n);
+      if (h && h.kind === "file") await folder.removeEntry(n).catch(() => {});
+    }
   }
 
   /* Whether a file on the player already holds exactly these bytes. Read in

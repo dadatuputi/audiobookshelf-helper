@@ -516,6 +516,40 @@ class TestPullByBytes(unittest.TestCase):
         st = device.status(str(self.dev), "AUDIOBOOKS", [dict(ITEM, updatedAt=150)], read_tags=False)
         self.assertFalse(st["both"][0]["stale"])
 
+    def test_a_book_in_fewer_parts_on_the_server_leaves_none_behind(self):
+        s = Server({"1": book_file(), "2": book_file(), "3": book_file()})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        (folder / "cover.jpg").write_bytes(b"jpeg")             # not ours to touch
+        del s.files["3"]
+        self.pull(s, writeTags=False)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         ["001 - part 1.m4b", "002 - part 2.m4b", "cover.jpg"])
+
+    def test_a_book_split_on_the_server_does_not_play_twice_on_the_player(self):
+        """The player's books are mostly one file in a folder of their own,
+        some renamed there. When the server's copy becomes two files they are
+        written under new names, and the one this tool put there before
+        would be played as well: it goes. A file it did not put there stays."""
+        folder = self.legacy_folder("Mossflower, cut short.m4b")
+        (folder / "Mossflower, my notes.mp3").write_bytes(b"mine")
+        s = Server({"111": book_file(), "222": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         ["001 - part 1.m4b", "002 - part 2.m4b", "Mossflower, my notes.mp3"])
+        rec = index_mod.load(str(self.dev))["entries"][folder.name]
+        self.assertEqual([f["name"] for f in rec["files"]], ["001 - part 1.m4b", "002 - part 2.m4b"])
+
+    def test_a_record_naming_a_path_out_of_the_folder_deletes_nothing(self):
+        folder = self.legacy_folder("Mossflower.m4b")
+        outside = self.dev / "AUDIOBOOKS" / "Other.m4b"
+        outside.write_bytes(b"other")
+        data = index_mod.load(str(self.dev))
+        data["entries"][folder.name]["files"].append({"name": "../Other.m4b", "size": 5})
+        index_mod.save(str(self.dev), data)
+        self.pull(Server({"111": book_file(), "222": book_file()}), writeTags=False)
+        self.assertTrue(outside.exists())
+
     def test_a_player_pulled_out_mid_download_is_not_made_again(self):
         s = Server({"111": book_file(), "222": book_file()})
         dev = self.dev

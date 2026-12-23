@@ -170,11 +170,14 @@ def pull_book(client, item, opts, report, emit=_noop):
     except ValueError as e:
         report.fail(title, str(e))
         return None
+    was = index_mod.load(opts["devicePath"]).get("entries", {}).get(name)
     got = _download(client, item, root, name, rename, report, step, opts["devicePath"],
                     force=bool(opts.get("force")))
     if got is None:
         return None
     written, entry_name, kind, src_ext = got
+    if kind == "dir" and isinstance(was, dict) and was.get("itemId") == item.get("id"):
+        _drop_leftovers(root / entry_name, was, {p.name for p in written})
 
     index_mod.record(opts["devicePath"], entry_name, item,
                      [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
@@ -397,12 +400,35 @@ def _layout(entry_name, files, root, rename, kind, have_names=None):
     return out
 
 
+def _recorded_names(rec):
+    """The names of the files the record says this tool wrote. From the
+    player's own index, so only plain names: none that leads out."""
+    return [n for n in (r.get("name") for r in rec.get("files") or [] if isinstance(r, dict))
+            if isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n]
+
+
+def _drop_leftovers(folder, rec, kept):
+    """Remove the files a book's record lists that its new layout does not.
+
+    When the server's copy of a book gains or loses files, they are written
+    under new names, and the old ones would stay beside them: the player
+    would play the book twice. Only files the record says this tool wrote
+    go; anything else in the folder is someone else's."""
+    for n in _recorded_names(rec or {}):
+        if n in kept:
+            continue
+        p = folder / n
+        try:
+            if p.is_file() and not p.is_symlink():
+                p.unlink()
+        except OSError:
+            pass                    # a leftover is untidy, not a failed copy
+
+
 def _names_there(root, have, rec):
     """The names a book's files have on the player now, in order: from its
     record, or else the audio files in its folder."""
-    # From the player's own index, so only plain names: none that leads out.
-    names = [n for n in (r.get("name") for r in rec.get("files") or [])
-             if isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n]
+    names = _recorded_names(rec)
     if rec.get("kind") == "file":
         return [have]
     folder = root / have
@@ -567,6 +593,8 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                 pass
 
     step(len(files), len(files), entry_name)
+    if kind == "dir" and rec:
+        _drop_leftovers(root / entry_name, rec, {d.name for d in dsts})
     if changed or _record_differs(rec, item, out_files):
         index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext)
     if changed or not have:

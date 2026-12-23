@@ -501,6 +501,22 @@ def pull_cases():
          "downloads": {"bk_long": {"contentType": "application/zip", "disposition": None,
                                    "body": B64(zipped([("Part " * 30 + "1.m4b", audio(40)),
                                                        ("Part " * 30 + "2.m4b", audio(41))]))}}},
+        {"name": "copied again in fewer parts: the old ones go, others' files stay",
+         "items": [hobbit], "opts": {"force": True},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": B64(b"old 2"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/cover.jpg": B64(b"jpeg"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit",
+                      "author": "J.R.R. Tolkien", "files": [
+                          {"name": "001 - 01 - Chapter One.m4a", "size": 5},
+                          {"name": "002 - 02 - Chapter Two.m4a", "size": 5},
+                          {"name": "003 - Chapter Three.m4a", "size": 5},
+                          {"name": "../J.R.R. Tolkien - Elsewhere.m4a", "size": 5}]}}),
+                  "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": B64(b"not this")},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
         {"name": "zip into a folder that has some parts", "items": [hobbit], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a":
                   B64(b"partial")},
