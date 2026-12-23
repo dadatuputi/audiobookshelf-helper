@@ -475,14 +475,18 @@ def main():
         for t in running:
             t.join()
         reply = handle(msg, emit)
-        send({**reply, "event": "done"})
-        if is_update and reply.get("restarting") is True:
-            break               # see cmd_update: the files changed under us
+        restarting = is_update and reply.get("restarting") is True
         # After an update that did not restart, still the code that was
         # loaded, so its answers are current again. What was read while it
-        # ran is already queued behind it and keeps its place.
-        with gate:
-            state["running"] = None
+        # ran is already queued behind it and keeps its place. Cleared before
+        # the reply goes out: a caller that pings as soon as it reads the
+        # reply must not find the update still marked as running.
+        if not restarting:
+            with gate:
+                state["running"] = None
+        send({**reply, "event": "done"})
+        if restarting:
+            break               # see cmd_update: the files changed under us
 
     # stdin closing is the caller hanging up on its side, but an answer already
     # being worked on is still owed to whoever reads stdout to the end - a

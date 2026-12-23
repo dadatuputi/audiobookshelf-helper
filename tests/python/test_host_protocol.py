@@ -274,6 +274,41 @@ class TestUpdateGate(unittest.TestCase):
         self.assertEqual(out.get(timeout=20)["rid"], 2)
         next(gen, None)
 
+    def test_ping_sent_on_reading_a_refused_update_is_not_held(self):
+        """The page pings as soon as it reads the update's reply. Marked as
+        running until after that reply went out, the update held that ping
+        behind whatever came next - here a pull that never ends."""
+        import queue, threading
+        from unittest import mock
+        inbox, out = queue.Queue(), queue.Queue()
+        hang = threading.Event()
+
+        def write(obj, stream=None):
+            out.put(obj)
+            if obj.get("rid") == 1:
+                inbox.put({"cmd": "pull", "rid": 2})
+                inbox.put({"cmd": "ping", "rid": 3})
+                time.sleep(0.5)                 # the reader reads both meanwhile
+
+        def pull(msg, emit):
+            hang.wait(20)
+            return {"ok": True}
+        with mock.patch.object(H, "read_msg", lambda stream=None: inbox.get()), \
+                mock.patch.object(H, "write_msg", write), \
+                mock.patch.dict(H.COMMANDS, {"pull": pull,
+                                             "update": lambda m, e: {"ok": False}}):
+            t = threading.Thread(target=H.main, daemon=True)
+            t.start()
+            try:
+                inbox.put({"cmd": "update", "rid": 1})
+                self.assertEqual(out.get(timeout=20)["rid"], 1)
+                self.assertEqual(out.get(timeout=5)["rid"], 3,
+                                 "ping waited behind the pull after the update")
+            finally:
+                hang.set()
+                inbox.put(None)
+                t.join(20)
+
     def test_ping_is_answered_between_two_queued_commands_ahead_of_an_update(self):
         """Between one queued item and the next the main loop runs nothing.
         With a copy and then an update still queued, that is no reason to
