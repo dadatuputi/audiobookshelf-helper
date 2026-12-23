@@ -1088,6 +1088,22 @@ class TestTuiActions(unittest.TestCase):
         self.assertEqual(self.pull.call_args[0][1], [{"id": "li_1"}])
         self.remove.assert_not_called()
 
+    def test_enter_pulls_and_pushes_a_mixed_selection(self):
+        self.app.rows = build_rows({
+            "both": [], "free": {},
+            "serverOnly": [{"id": "li_9", "title": "Mattimeo"}],
+            "deviceOnly": [{"name": "C.m4a", "title": "Outcast", "path": "/d/C.m4a"}],
+        })
+        self.app.selected = {_key(r) for r in self.app.rows}
+        self.pull.return_value = {"copied": 1}
+        self.push.return_value = {"uploaded": 1}
+        self.app.cfg["folderId"] = "fold"
+        self.app.act()
+        self.assertEqual(self.pull.call_args[0][1], [{"id": "li_9", "title": "Mattimeo"}])
+        self.assertEqual(self.push.call_args[0][1][0]["name"], "C.m4a")
+        self.assertIn("copied 1", self.app.message)
+        self.assertIn("uploaded 1", self.app.message)
+
 
 class TestConfigPathIsKept(unittest.TestCase):
     """`absh --config other.json ...` writes other.json, and writes only what
@@ -1132,6 +1148,12 @@ class TestConfigPathIsKept(unittest.TestCase):
         self.assertEqual(data["subdir"], "AUDIO")
         self.assertEqual(data["absUrl"], "http://old")
         self.assertNotEqual(data.get("apiKey"), "from-env")
+
+    def test_update_keeps_the_files_own_keys_and_writes_no_defaults(self):
+        self.other.write_text(json.dumps({"absUrl": "http://old", "futureKey": 7}))
+        config_mod.update({"subdir": "AUDIO"}, path=self.other)
+        self.assertEqual(json.loads(self.other.read_text()),
+                         {"absUrl": "http://old", "futureKey": 7, "subdir": "AUDIO"})
 
     def test_tui_tag_answer_is_remembered_in_the_chosen_file(self):
         from absh import tui

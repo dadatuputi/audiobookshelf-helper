@@ -134,9 +134,12 @@ class App:
         return filter_rows(self.rows, self.query)
 
     # ---------------------------------------------------------- actions
-    def _run(self, fn, label):
-        """Run an operation, feeding progress into the footer."""
+    def _run(self, steps):
+        """Run operations one after another, feeding progress into the footer,
+        then sum up all of them in it. Steps are (label, fn) pairs; an error
+        stops the ones after it, since they were chosen together."""
         self.busy = True
+        label = ""
 
         def emit(ev):
             if ev.get("event") == "item":
@@ -145,23 +148,29 @@ class App:
             elif ev.get("event") == "progress" and (ev.get("total") or 0) > 1:
                 self.message = (f"{label} {ev.get('title','')}  "
                                 f"[{ev.get('done')}/{ev.get('total')}]")
-        try:
-            rep = fn(emit)
-        except (AbsError, ValueError, OSError) as e:
-            self.message = f"error: {e}"
-            self.busy = False
-            return
+        reps = []
+        for label, fn in steps:
+            try:
+                reps.append(fn(emit))
+            except (AbsError, ValueError, OSError) as e:
+                self.message = f"error: {e}"
+                self.busy = False
+                return
         bits = []
         for k, word in (("copied", "copied"), ("updated", "updated"),
                         ("uploaded", "uploaded"), ("skipped", "skipped")):
-            if rep.get(k):
-                bits.append(f"{word} {rep[k]}")
-        if rep.get("removed"):
-            bits.append(f"removed {len(rep['removed'])}")
-        if rep.get("errors"):
-            bits.append(f"{len(rep['errors'])} error(s): {rep['errors'][0]}")
-        elif rep.get("notes"):
-            bits.append(rep["notes"][0])
+            n = sum(rep.get(k) or 0 for rep in reps)
+            if n:
+                bits.append(f"{word} {n}")
+        removed = sum(len(rep.get("removed") or ()) for rep in reps)
+        if removed:
+            bits.append(f"removed {removed}")
+        errors = [e for rep in reps for e in rep.get("errors") or ()]
+        notes = [n for rep in reps for n in rep.get("notes") or ()]
+        if errors:
+            bits.append(f"{len(errors)} error(s): {errors[0]}")
+        elif notes:
+            bits.append(notes[0])
         self.selected.clear()
         self.busy = False
         self.refresh()
@@ -211,10 +220,12 @@ class App:
         removes = [r["name"] for r in chosen
                    if BOTH in want and r["kind"] == BOTH and r.get("name")]
 
-        if pulls:
-            opts = dict(self.cfg, writeTags=self.write_tags())
-            self._run(lambda emit: sync_mod.pull(self.client, pulls, opts, emit), "pull")
-        elif pushes:
+        # A selection can hold books to pull and books to push at once (Enter
+        # acts on both kinds); doing only one would silently drop the rest.
+        # The upload folder is settled before anything runs, so a library
+        # without one stops the whole action rather than half of it.
+        steps = []
+        if pushes:
             folder = self.cfg.get("folderId")
             if not folder:
                 folders = self.client.library_folders(self.cfg["libraryId"])
@@ -222,10 +233,16 @@ class App:
                     self.message = "that library has no folder to upload into"
                     return
                 folder = folders[0]["id"]
-            opts = dict(self.cfg, folderId=folder)
-            self._run(lambda emit: sync_mod.push(self.client, pushes, opts, emit), "push")
-        elif removes:
-            self._run(lambda emit: sync_mod.remove(removes, self.cfg, emit), "remove")
+            push_opts = dict(self.cfg, folderId=folder)
+        if pulls:
+            opts = dict(self.cfg, writeTags=self.write_tags())
+            steps.append(("pull", lambda emit: sync_mod.pull(self.client, pulls, opts, emit)))
+        if pushes:
+            steps.append(("push", lambda emit: sync_mod.push(self.client, pushes, push_opts, emit)))
+        if removes and not steps:
+            steps.append(("remove", lambda emit: sync_mod.remove(removes, self.cfg, emit)))
+        if steps:
+            self._run(steps)
 
 
 def _draw(stdscr, app):
