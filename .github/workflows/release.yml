@@ -56,8 +56,18 @@ jobs:
         env:
           TAG: ${{ github.event.inputs.tag }}
         run: |
+          # release_version.py strips its input, so hold the raw text to no
+          # whitespace first: "v1.0.0 " would pass it and then miss the tag.
+          case "$TAG" in *[[:space:]]*|"") echo "::error title=Release::the tag input is empty or has spaces in it"; exit 1;; esac
           python3 tools/release_version.py "$TAG" >/dev/null   # a real tag name first
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+          # 0 = the tag exists, 2 = it does not; anything else is a failed
+          # lookup, which must stop the run rather than read as "new tag".
+          rc=0; git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+            echo "::error title=Release::could not look up $TAG on origin (git ls-remote exit $rc)"
+            exit 1
+          fi
+          if [ "$rc" -eq 0 ]; then
             git fetch --quiet --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
             AT=$(git rev-parse "refs/tags/$TAG^{commit}")
             if [ "$AT" != "$GITHUB_SHA" ]; then
