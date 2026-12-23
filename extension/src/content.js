@@ -721,6 +721,7 @@
     panel.appendChild(head);
 
     let focusKeep = null;                 // once in the page, or focus() does nothing
+    let focusX = null;
     for (const e of only) {
       const row = document.createElement("div");
       row.className = "absh-panel-row";
@@ -739,37 +740,56 @@
         // book's page, and lapses by itself.
         a.textContent = `Delete from ${PLAYER}? The library doesn't have it.`;
         a.classList.add("absh-bad-line");
+        // Both answers point at the question, so a screen reader that lands
+        // on Keep reads what Keep is the answer to.
+        a.id = "absh-panel-ask";
         const keep = button("Keep", "Keep it on the player", "absh-keep", () => unpanelConfirm());
-        row.append(meta,
-          button("Yes, remove", "Delete it from the player", "absh-danger absh-sure", (b) => {
-            unpanelConfirm(false);
-            act(b, { type: "remove", names: [e.name] }, "removing");
-          }),
-          keep);
+        const yes = button("Yes, remove", "Delete it from the player", "absh-danger absh-sure", (b) => {
+          unpanelConfirm(false);
+          act(b, { type: "remove", names: [e.name] }, "removing");
+        });
+        keep.setAttribute("aria-describedby", a.id);
+        yes.setAttribute("aria-describedby", a.id);
+        row.append(meta, yes, keep);
         if (PCONFIRM.focus) {
           PCONFIRM.focus = false;
           focusKeep = keep;
         }
       } else {
+        // "✕" alone names neither the book nor where it is deleted from.
+        const del = button("✕", "Delete from the device", "absh-danger", () => {
+          unpanelConfirm(false);
+          PCONFIRM = { name: e.name, focus: true,
+                       timer: setTimeout(() => unpanelConfirm(), CONFIRM_SECONDS * 1000) };
+          renderPanel();
+        });
+        del.setAttribute("aria-label", `Delete ${e.title || e.name} from ${PLAYER}`);
         row.append(meta,
           button("Upload", "Add this book to Audiobookshelf", "absh-primary",
             (b) => act(b, { type: "push", names: [e.name] }, "uploading")),
-          button("✕", "Delete from the device", "absh-danger", () => {
-            unpanelConfirm(false);
-            PCONFIRM = { name: e.name, focus: true,
-                         timer: setTimeout(() => unpanelConfirm(), CONFIRM_SECONDS * 1000) };
-            renderPanel();
-          }));
+          del);
+        if (PFOCUS === e.name) focusX = del;
       }
       panel.appendChild(row);
     }
+    PFOCUS = null;
     if (focusKeep) focusKeep.focus({ preventScroll: true });
+    if (focusX) focusX.focus({ preventScroll: true });
   }
 
   /* The panel's ✕, clicked once: which book, until when. */
   let PCONFIRM = null;
+  /* The book whose ✕ takes the focus at the next redraw. The redraw replaces
+   * Keep, so focus on it, or anywhere in the panel, would otherwise fall to
+   * the top of the page when the question goes - by Keep, Escape or the
+   * timer alike. Focus elsewhere in the page is left where it is. */
+  let PFOCUS = null;
   function unpanelConfirm(redraw = true) {
-    if (PCONFIRM) clearTimeout(PCONFIRM.timer);
+    if (PCONFIRM) {
+      clearTimeout(PCONFIRM.timer);
+      const panel = document.getElementById(PANEL_ID);
+      if (redraw && panel && panel.contains(document.activeElement)) PFOCUS = PCONFIRM.name;
+    }
     PCONFIRM = null;
     if (redraw) renderPanel();
   }

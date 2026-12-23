@@ -277,35 +277,58 @@ test.describe("content script behaviour", () => {
     const row = panel.locator(".absh-panel-row", { hasText: "Lost" });
     const removes = () => page.evaluate(() => SENT.filter((m) => m.type === "remove"));
 
+    // The ✕ says what it deletes and from where; a bare "✕" says neither.
+    const del = row.getByRole("button", { name: "Delete Lost from the player" });
     // One click asks, in the row; Keep lets it go.
-    await row.getByRole("button", { name: "✕" }).click();
+    await del.click();
     await expect(row).toContainText("Delete from the player?");
-    await expect(row.getByRole("button", { name: "Keep" })).toBeFocused();
+    const keep = row.getByRole("button", { name: "Keep" });
+    await expect(keep).toBeFocused();
+    // The question is read with both answers, not left to be found.
+    await expect(keep).toHaveAccessibleDescription("Delete from the player? The library doesn't have it.");
+    await expect(row.getByRole("button", { name: "Yes, remove" }))
+      .toHaveAccessibleDescription("Delete from the player? The library doesn't have it.");
     if (process.env.ABSH_SHOTS) {
       await panel.screenshot({ path: join(process.env.ABSH_SHOTS, "abs-panel-confirm.png") });
     }
-    await row.getByRole("button", { name: "Keep" }).click();
-    await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
+    await keep.click();
+    await expect(del).toBeVisible();
+    // Focus goes back to the ✕ it came from, not to the top of the page.
+    await expect(del).toBeFocused();
     expect(await removes()).toEqual([]);
 
     // Left alone, the question lapses by itself.
-    await row.getByRole("button", { name: "✕" }).click();
+    await del.click();
     await expect(row.getByRole("button", { name: "Yes, remove" })).toBeVisible();
     await page.clock.runFor(7000);
-    await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
+    await expect(del).toBeVisible();
+    await expect(del).toBeFocused();
 
     // Escape lets it go too.
-    await row.getByRole("button", { name: "✕" }).click();
+    await del.click();
     await page.keyboard.press("Escape");
-    await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
+    await expect(del).toBeVisible();
+    await expect(del).toBeFocused();
     expect(await removes()).toEqual([]);
+
+    // Focus elsewhere in the page stays there when the question lapses.
+    await del.click();
+    await page.evaluate(() => {
+      const b = document.createElement("button");
+      b.id = "elsewhere";
+      document.body.appendChild(b);
+      b.focus();
+    });
+    await page.clock.runFor(7000);
+    await expect(del).toBeVisible();
+    await expect(page.locator("#elsewhere")).toBeFocused();
 
     // An upload that fails leaves the row as it was, its button usable again.
     await row.getByRole("button", { name: "Upload" }).click();
     await expect(page.locator("#absh-note")).toHaveText("The library refused it");
     await expect(row.getByRole("button", { name: "Upload" })).toBeEnabled();
 
-    await row.getByRole("button", { name: "✕" }).click();
+    await del.click();
     await row.getByRole("button", { name: "Yes, remove" }).click();
     await expect.poll(removes).toEqual([{ type: "remove", names: ["Ann - Lost.m4a"] }]);
   });
