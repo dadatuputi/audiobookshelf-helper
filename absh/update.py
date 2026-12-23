@@ -413,6 +413,16 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
             # is as broken as a build that will not start, and gets the same
             # rollback.
             problem = f"could not replace the installed files ({e})"
+        except BaseException:
+            # Ctrl-C, or anything else nobody planned for, leaves the same
+            # half-and-half install, and the backup is the only good copy.
+            # Put it back before letting the interrupt go on its way, and if
+            # that does not finish, keep the backup rather than delete it.
+            try:
+                _restore(backup, root, added, made)
+            except BaseException:
+                keep_work = True
+            raise
         else:
             problem = _self_check(root)
         if problem:

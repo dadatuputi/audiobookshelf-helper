@@ -541,6 +541,71 @@ class SurvivesAFailedSwap(UpdateCase):
             shutil.rmtree(kept.parent, ignore_errors=True)
 
 
+
+def interrupted_copy(after):
+    """shutil.copy2 that copies `after` files out of the new release and then
+    stops the way Ctrl-C would - not an OSError, so nothing expects it."""
+    real = shutil.copy2
+    count = [0]
+
+    def copy2(src, dst, *a, **k):
+        if "new" in Path(src).parts:
+            count[0] += 1
+            if count[0] > after:
+                raise KeyboardInterrupt
+        return real(src, dst, *a, **k)
+    return copy2
+
+
+class SurvivesAnInterruptedSwap(UpdateCase):
+    """Ctrl-C, or any exception nobody planned for, can land in the middle of
+    the swap too. The install is just as half-and-half as after a full disk,
+    and the backup is the only good copy, so it must be put back - or kept -
+    before the interrupt goes on its way."""
+
+    def work_dirs(self):
+        made = []
+        real = tempfile.mkdtemp
+
+        def mkdtemp(*a, **k):
+            made.append(Path(real(*a, dir=self.tmp, **{x: y for x, y in k.items() if x != "dir"})))
+            return str(made[-1])
+        return made, mock.patch.object(U.tempfile, "mkdtemp", mkdtemp)
+
+    def test_puts_the_old_version_back_and_still_stops(self):
+        before = installed_files(self.root)
+        self.serve("v1.0.0-alpha.2")
+        made, patch = self.work_dirs()
+        # Stop once absh/version.py has been replaced, so the swap did change
+        # what is installed.
+        changed = len(list((ROOT / "absh").glob("*.py")))
+        with patch, mock.patch.object(U.shutil, "copy2", interrupted_copy(after=changed)):
+            with self.assertRaises(KeyboardInterrupt):
+                U.apply(root=self.root)
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        self.assertEqual(installed_files(self.root), before)
+        self.assertIsNone(U._self_check(self.root))
+        # Back in place, so the backup is no longer needed.
+        self.assertFalse(made[0].exists())
+
+    def test_keeps_the_backup_when_the_rollback_cannot_finish(self):
+        self.serve("v1.0.0-alpha.2")
+        made, patch = self.work_dirs()
+        changed = len(list((ROOT / "absh").glob("*.py")))
+        real = interrupted_copy(after=changed)
+
+        def copy2(src, dst, *a, **k):
+            if "backup" in Path(src).parts:
+                raise PermissionError(13, "Permission denied", str(dst))
+            return real(src, dst, *a, **k)
+        with patch, mock.patch.object(U.shutil, "copy2", copy2):
+            with self.assertRaises(KeyboardInterrupt):
+                U.apply(root=self.root)
+        self.assertTrue((made[0] / "backup" / "absh" / "version.py").is_file())
+        self.assertIn("1.0.0-alpha.1",
+                      (made[0] / "backup" / "absh" / "version.py").read_text())
+
+
 def locked_copy(name):
     """shutil.copy2 that cannot write over the installed `name`, in either
     direction - the way Windows refuses a file some process holds open, for as
