@@ -205,8 +205,12 @@ a git checkout — update that with git.
 Either way, it installs only a release whose `SHA256SUMS` is signed by a key your
 installed copy already trusts (`absh/release_keys.py`), whose signed manifest
 names the release you asked for, and whose archive matches that manifest. The
-key is held by the maintainer, offline — not by GitHub — so being able to
-publish a release is not enough to get code onto your machine this way. It
+maintainer chose to have CI hold the signing key, as the `RELEASE_SIGNING_KEY`
+Actions secret, so that releasing needs no manual step. So a signature proves
+a release came out of this repository's release workflow: an archive swapped in
+afterwards, or a build from anywhere else, is refused. It does not hold against
+someone who can run workflows in this repository or controls the maintainer's
+GitHub account; they can sign too (see D1 in `docs/DEFICIENCIES.md`). It
 will not quietly downgrade you either: an older release is installed only when
 named with `--tag` on the command line, and only if it too is signed; the
 Update button only ever goes forward. After swapping the files it
