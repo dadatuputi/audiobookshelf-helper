@@ -28,7 +28,9 @@ VERSION = 1
 # change the index by reading the whole file, changing it and writing it
 # back, so without this one could write over the other's change: a record
 # lost that way makes its book look absent, and it is copied a second time.
-# Every read-modify-write below holds it.
+# Every read-modify-write below holds it. It covers the threads of one
+# process only: an `absh pull` run from a terminal beside the host is another
+# process, and the two can still write over each other's change.
 _LOCK = threading.RLock()
 
 
