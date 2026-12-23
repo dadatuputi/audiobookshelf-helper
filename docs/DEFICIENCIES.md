@@ -500,7 +500,7 @@ whole, with no embed. It could call the same endpoint, but its downloads are
 whole books, so it would re-copy every embedded book in full; the setting says
 it needs the helper, and the question is not asked in folder mode.
 
-### N18. Rockbox skips a book's chapters — ADDED, OFF BY DEFAULT (2026-12-23)
+### N19. Rockbox skips a book's chapters — ADDED, OFF BY DEFAULT (2026-12-23)
 Seen on the Clip Zip: Rockbox plays the `.m4a` but ignores the chapters inside
 it, so Next and Previous go to the next book and a 20-hour book has no way in
 but fast-forward. Rockbox does read a cue sheet with the same name beside the
@@ -598,7 +598,7 @@ ever been committed on any ref, and `.claude/` is ignored since `22711c5`.
 
 ## Still unverified
 
-- Cue sheets (N18) have not been loaded by Rockbox on a real player; they
+- Cue sheets (N19) have not been loaded by Rockbox on a real player; they
   follow the format `make-cues.py` proved there, and no more than that.
 - Chrome Web Store v2: the exact upload-state spellings and error shapes;
   Google's reference pages were unreachable when this was written.
