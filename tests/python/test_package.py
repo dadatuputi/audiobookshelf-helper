@@ -307,6 +307,7 @@ class TestPlacedOnEveryOS(PackageBase):
         self.assertEqual(placed, shipped)
         # And what the updater insists a release has is among what was placed.
         sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.remove, str(ROOT))
         from absh import update
         self.assertLessEqual(set(update.REQUIRED), set(placed))
 
