@@ -1094,6 +1094,43 @@ class TestConfig(unittest.TestCase):
         config_mod.save(cfg, path=self.path)
         self.assertEqual(config_mod.load(path=self.path)["absUrl"], "http://x:1")
 
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_the_key_is_never_in_a_file_others_can_read(self):
+        """Owner-only from the moment the file exists, not chmodded after the
+        key is in it: until then, with a usual umask, anyone on the machine
+        could read it - and where chmod fails, for good."""
+        import stat
+        seen = []
+        real_replace = os.replace
+
+        def replace(src, dst, *a, **kw):
+            seen.append(stat.S_IMODE(os.stat(src).st_mode))
+            return real_replace(src, dst, *a, **kw)
+        old = os.umask(0o022)
+        try:
+            self.path.write_text("{}")
+            os.chmod(self.path, 0o644)           # an older file others could read
+            with mock.patch.object(config_mod.os, "chmod", side_effect=OSError("no")), \
+                    mock.patch.object(config_mod.os, "replace", replace):
+                config_mod.save({**config_mod.DEFAULTS, "apiKey": "secret"}, path=self.path)
+                config_mod.update({"absUrl": "http://x"}, path=self.path)
+        finally:
+            os.umask(old)
+        self.assertEqual(seen, [0o600, 0o600])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        self.assertEqual(config_mod.load(path=self.path)["apiKey"], "secret")
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["config.json"])
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_a_config_kept_elsewhere_by_a_symlink_is_written_there(self):
+        real = self.tmp / "dotfiles" / "absh.json"
+        real.parent.mkdir()
+        real.write_text("{}")
+        self.path.symlink_to(real)
+        config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
+        self.assertTrue(self.path.is_symlink())
+        self.assertEqual(json.loads(real.read_text())["absUrl"], "http://x")
+
     def test_secret_is_never_printed(self):
         r = config_mod.redacted({"apiKey": "secret", "absUrl": "http://x"})
         self.assertEqual(r["apiKey"], "***")
