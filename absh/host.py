@@ -248,12 +248,16 @@ def cmd_push(msg, emit):
     require_device(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
+    # The saved folder belongs to the saved library. The page now sends its
+    # own library, and a folder of another one would put the book there, so
+    # the folder is kept only when this library has it; otherwise the book
+    # goes into this library's first folder.
     folder = msg.get("folderId") or cfg.get("folderId")
-    if not folder:
-        folders = client.library_folders(lib)
-        if not folders:
-            raise ValueError("that library has no folder to upload into")
-        folder = folders[0]["id"]
+    folders = [f["id"] for f in client.library_folders(lib)]
+    if not folders:
+        raise ValueError("that library has no folder to upload into")
+    if folder not in folders:
+        folder = folders[0]
 
     entries = device_mod.scan(cfg["devicePath"], cfg["subdir"], cfg["folderTemplate"])
     names = set(msg.get("names") or [])

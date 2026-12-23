@@ -273,3 +273,52 @@ class Watch(unittest.TestCase):
         self.assertEqual(unframe(buf.getvalue()), [{"event": "devices-changed"}])
 
 
+
+
+class TestPushFolder(unittest.TestCase):
+    """Upload goes into a folder of the library it is sent to. The saved
+    folder belongs to the saved library, so on a page for another library it
+    would put the book in the wrong one. The same cases hold folder.js in
+    tests/js/folder.test.js."""
+
+    FOLDERS = {"A": [{"id": "fa1"}, {"id": "fa2"}], "B": [{"id": "fb1"}, {"id": "fb2"}],
+               "E": []}
+
+    def run_push(self, msg, saved_folder="fa2"):
+        from unittest import mock
+        seen = {}
+        folders = self.FOLDERS
+
+        class C:
+            def library_folders(self, lib):
+                return folders[lib]
+
+        def push(client, chosen, opts, emit):
+            seen.update(libraryId=opts["libraryId"], folderId=opts["folderId"])
+            return {"books": 0}
+        with tempfile.TemporaryDirectory() as dev:
+            (Path(dev) / "AUDIOBOOKS").mkdir()
+            (Path(dev) / "AUDIOBOOKS" / "x.m4a").write_bytes(b"x")
+            with mock.patch.object(H, "client_for", lambda cfg: C()), \
+                    mock.patch.object(H.sync_mod, "push", push), \
+                    mock.patch.object(H.config_mod, "config_path",
+                                      lambda p=None: Path(dev) / "no-config.json"):
+                H.cmd_push(dict(msg, devicePath=dev, subdir="AUDIOBOOKS",
+                                folderId=saved_folder), lambda e: None)
+        return seen
+
+    def test_the_saved_folder_on_its_own_library(self):
+        self.assertEqual(self.run_push({"libraryId": "A"}),
+                         {"libraryId": "A", "folderId": "fa2"})
+
+    def test_another_library_gets_its_own_first_folder(self):
+        self.assertEqual(self.run_push({"libraryId": "B"}),
+                         {"libraryId": "B", "folderId": "fb1"})
+
+    def test_no_saved_folder_takes_the_first(self):
+        self.assertEqual(self.run_push({"libraryId": "A"}, saved_folder=""),
+                         {"libraryId": "A", "folderId": "fa1"})
+
+    def test_a_library_with_no_folder_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no folder"):
+            self.run_push({"libraryId": "E"})

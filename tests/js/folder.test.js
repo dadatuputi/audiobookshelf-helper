@@ -452,3 +452,22 @@ describe("the player unplugged mid-run", () => {
     expect([rep.books, rep.errors, rep.interrupted]).toEqual([0, [], ["b1", "b2", "b3"]]);
   });
 });
+
+describe("the upload folder, as the helper's cmd_push picks it", () => {
+  // The same cases as tests/python/test_host_protocol.py TestPushFolder.
+  const FOLDERS = { A: [{ id: "fa1" }, { id: "fa2" }], B: [{ id: "fb1" }, { id: "fb2" }], E: [] };
+  const c = { async libraryFolders(lib) { return FOLDERS[lib]; } };
+
+  it("keeps the saved folder on its own library", async () => {
+    expect(await F.uploadFolder(c, "A", "fa2")).toBe("fa2");
+  });
+  it("gives another library its own first folder", async () => {
+    expect(await F.uploadFolder(c, "B", "fa2")).toBe("fb1");
+  });
+  it("takes the first folder when none is saved", async () => {
+    expect(await F.uploadFolder(c, "A", "")).toBe("fa1");
+  });
+  it("refuses a library with no folder", async () => {
+    await expect(F.uploadFolder(c, "E", "fa2")).rejects.toThrow("no folder");
+  });
+});

@@ -1621,6 +1621,16 @@
 
   /** Every command the helper answers that the folder can, by name.
    *  `fetchImpl` is for node tests only; the extension never passes one. */
+  /** host.cmd_push's upload folder. The saved folder belongs to the saved
+   *  library, and a page on another library sends its own, so the folder is
+   *  kept only when that library has it; otherwise the book goes into the
+   *  library's first folder rather than into the saved library. */
+  async function uploadFolder(c, lib, folder) {
+    const folders = (await c.libraryFolders(lib)).map((f) => f.id);
+    if (!folders.length) throw new Error("that library has no folder to upload into");
+    return folders.includes(folder) ? folder : folders[0];
+  }
+
   async function run(cmd, msg, emit = () => {}, fetchImpl) {
     const cfg = settings(msg);
     switch (cmd) {
@@ -1655,12 +1665,7 @@
         const dev = await openDevice();
         const c = await clientFor(cfg, fetchImpl);
         const lib = await libraryId(c, cfg, msg);
-        let folder = msg.folderId || cfg.folderId;
-        if (!folder) {
-          const folders = await c.libraryFolders(lib);
-          if (!folders.length) throw new Error("that library has no folder to upload into");
-          folder = folders[0].id;
-        }
+        const folder = await uploadFolder(c, lib, msg.folderId || cfg.folderId);
         const entries = await scan(dev, cfg.subdir, cfg.folderTemplate);
         const names = new Set(msg.names || []);
         const chosen = entries.filter((e) => !names.size || names.has(e.name));
@@ -1685,7 +1690,7 @@
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,
     // the device
-    scan, diff, serialisable, pull, pullIds, push, remove, loadIndex,
+    scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex,
     client, settings, run, AbsError,
     // the stored handle
     loadHandle, saveHandle, forgetHandle, handleState,
