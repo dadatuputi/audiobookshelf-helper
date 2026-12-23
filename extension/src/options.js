@@ -369,9 +369,14 @@ async function refreshHelper(force) {
 /* Installing streams its steps, so it goes over a port rather than a single
  * message - the same way the popup streams a sync. */
 function runUpdate(tag, onStep) {
+  const rid = 1;
   return new Promise((resolve, reject) => {
     const p = browser.runtime.connect({ name: "absh" });
     p.onMessage.addListener((m) => {
+      // The background counts this port among the open popups, so it also
+      // says here, unasked, when the copy queue or the shelf moves. Only
+      // what answers this request is its reply, as in popup.js.
+      if (!m || m.event || m.rid !== rid) return;
       if (m.progress) {
         if (m.progress.event === "step") onStep(m.progress.message);
         return;
@@ -380,7 +385,7 @@ function runUpdate(tag, onStep) {
       m.ok ? resolve(m.data) : reject(new Error(m.error || "no response"));
     });
     p.onDisconnect.addListener(() => reject(new Error("the extension's background stopped")));
-    p.postMessage({ type: "update", tag, rid: 1 });
+    p.postMessage({ type: "update", tag, rid });
   });
 }
 
