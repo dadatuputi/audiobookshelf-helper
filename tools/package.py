@@ -38,13 +38,13 @@ _spec.loader.exec_module(RV)
 sys.path.insert(0, str(ROOT))
 from absh import signing  # noqa: E402  (stdlib-only, like the rest of absh)
 
-NATIVE_FILES = ["native/absh_host.py", "native/install.py",
-                # identity.py derives the Chrome extension id from the pinned
-                # key; without it the archive cannot register the Chrome host.
-                "extension/identity.json", "extension/identity.py"]
-# The host is a thin shim over the absh package now, so the package has to
-# travel with it or the browser launches a helper that cannot import itself.
-NATIVE_PACKAGE = "absh"
+from absh import layout  # noqa: E402
+
+# Source paths of the files the helper archive carries at its root, and the
+# package beside them. absh/layout.py holds the list, because install.py copies
+# exactly these into the app home and the two must not drift apart.
+NATIVE_FILES = list(layout.RELEASE_FILES.values())
+NATIVE_PACKAGE = layout.RELEASE_PACKAGE
 
 SOURCE_INCLUDE = ["extension", "native", "tools", "tests",
                   "README.md", "LICENSE", "package.json", "package-lock.json",
@@ -97,7 +97,7 @@ def stamp_version(out: Path, semver: str) -> Path:
 def build_native(out: Path, semver: str) -> Path:
     """The helper archive - what `absh update` installs, and so the one the
     signature matters most for."""
-    native_pairs = [(ROOT / f, Path(f).name) for f in NATIVE_FILES]
+    native_pairs = [(ROOT / src, arc) for arc, src in layout.RELEASE_FILES.items()]
     stamped = stamp_version(out, semver)
     for f in sorted((ROOT / NATIVE_PACKAGE).glob("*.py")):
         # The stamped copy stands in for the checkout's, which says "dev".

@@ -190,7 +190,7 @@ class GitRef:
 
 def native_problems(blob, semver, source):
     """How a native archive differs from the source it claims to be; [] if not."""
-    expected = {Path(f).name: source.read(f) for f in PK.NATIVE_FILES}
+    expected = {arc: source.read(src) for arc, src in PK.layout.RELEASE_FILES.items()}
     for path in source.ls(PK.NATIVE_PACKAGE):
         if path.endswith(".py") and path.count("/") == 1:
             data = source.read(path)
