@@ -180,7 +180,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
         probe.remove();
         return {
           url: location.pathname,
-          cards: document.querySelectorAll('[id^="book-card-"]').length,
+          cards: document.querySelectorAll('[id^="book-card-"], [cy-id="MediaCard"]').length,
           script: !!document.getElementById("absh-sync-btn"),
           badges: document.querySelectorAll(".absh-badge").length,
           stamped: document.querySelectorAll("[data-absh-id]").length,
@@ -235,7 +235,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
       // Sampling once for a password field raced that: on a slow load the
       // field was not there yet, login was skipped, and the run then waited
       // out its timeout for book cards on the login page.
-      await page.locator('input[type="password"], [id^="book-card-"]').first()
+      await page.locator('input[type="password"], [id^="book-card-"], [cy-id="MediaCard"]').first()
         .waitFor({ state: "attached", timeout: left() }).catch(() => {});
 
       if (await page.locator('input[type="password"]').count()) {
@@ -249,7 +249,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
         continue;
       }
 
-      cards = await page.locator('[id^="book-card-"]').first()
+      cards = await page.locator('[id^="book-card-"], [cy-id="MediaCard"]').first()
         .waitFor({ state: "attached", timeout: left() })
         .then(() => true).catch(() => false);
     }
@@ -302,7 +302,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
     const page = await libraryPage();
     await expect(page.locator(".absh-badge").first())
       .toBeVisible({ timeout: 30_000 });
-    const cards = await page.locator('[id^="book-card-"]').count();
+    const cards = await page.locator('[id^="book-card-"], [cy-id="MediaCard"]').count();
     const badges = await page.locator(".absh-badge").count();
     expect(cards).toBeGreaterThan(0);
     expect(badges).toBe(cards);
@@ -314,7 +314,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
     await expect(page.locator(".absh-badge").first())
       .toBeVisible({ timeout: 30_000 });
     const pairs = await page.evaluate(() =>
-      [...document.querySelectorAll('[id^="book-card-"]')].map((card) => ({
+      [...document.querySelectorAll('[id^="book-card-"], [cy-id="MediaCard"]')].map((card) => ({
         title: (card.querySelector("img[alt]")?.getAttribute("alt") || "")
           .replace(/,\s*cover\s*$/i, ""),
         id: card.querySelector(".absh-badge")?.dataset?.abshId || null,
@@ -377,7 +377,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
     // Reached the way people reach it: inside the app, with no page load. A
     // content script matched against the address a page loaded at never saw
     // a book's page, which is how this went missing on a real server.
-    await page.evaluate((i) => window.$nuxt.$router.push(`/item/${i}`), id);
+    await page.evaluate((i) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(`/item/${i}`), id);
     const remove = page.locator("#absh-item button", { hasText: "Remove from" });
     await expect(remove).toBeVisible({ timeout: 30_000 });
     expect(await underPlay(page), "the buttons are not under Play").toBe(true);

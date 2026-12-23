@@ -61,9 +61,16 @@ export function deviceFiles(device, subdir = "AUDIOBOOKS") {
   return out.sort();
 }
 
+/** A book's card on a shelf: v2's Vue client numbers them #book-card-N,
+ *  v3's React client marks them cy-id="MediaCard". */
+export const CARDS = '[id^="book-card-"], [cy-id="MediaCard"]';
+
+/** The bar above a shelf, in either client. */
+export const TOOLBAR = '#toolbar, [cy-id="library-toolbar"]';
+
 /** The card showing a given book, found by the title in its cover alt text. */
 export function cardFor(page, title) {
-  return page.locator('[id^="book-card-"]')
+  return page.locator(CARDS)
     .filter({ has: page.locator(`img[alt^="${title},"]`) })
     .first();
 }
@@ -85,8 +92,9 @@ export async function until(fn, { timeout = 45_000, every = 500 } = {}) {
 export function stripPlacement(card) {
   return card.evaluate((c) => {
     const s = c.querySelector(".absh-badge").getBoundingClientRect();
-    const cover = c.querySelector('[id^="cover-area-"]').getBoundingClientRect();
-    const title = c.querySelector('[cy-id="title"]')?.getBoundingClientRect();
+    const cover = (c.querySelector('[id^="cover-area-"]')
+      || c.querySelector(":scope > .box-shadow-book")).getBoundingClientRect();
+    const title = c.querySelector('[cy-id="title"], [cy-id="detailBottom"]')?.getBoundingClientRect();
     return { inCover: s.top >= cover.top && s.bottom <= cover.bottom,
              clearOfTitle: !title || s.bottom <= title.top };
   });
@@ -98,7 +106,7 @@ export function stripPlacement(card) {
 export function underPlay(page) {
   return page.evaluate(() => {
     const box = document.getElementById("absh-item").getBoundingClientRect();
-    const play = [...document.querySelectorAll("button.abs-btn.bg-success")]
+    const play = [...document.querySelectorAll("button.abs-btn.bg-success, button.btn.bg-success")]
       .find((b) => b.getClientRects().length && !b.closest(".modal, .h-16"))
       .getBoundingClientRect();
     return box.top >= play.bottom && Math.abs(box.left - play.left) < 2;
@@ -120,8 +128,10 @@ export function absApi(state) {
   };
 }
 
-/** Navigate inside the app, as people do: no page load. */
-export const inApp = (page, path) => page.evaluate((p) => window.$nuxt.$router.push(p), path);
+/** Navigate inside the app, as people do: no page load. v2 is Nuxt, v3 is
+ *  Next; v3 sends v2's paths (/item/{id}, /author/{id}) to its own. */
+export const inApp = (page, path) => page.evaluate(
+  (p) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(p), path);
 
 /** Clear the player, folder by folder. */
 export function emptyDevice(state) {
@@ -160,7 +170,7 @@ export async function oneClickGroups(page, state, expect) {
     const s = box.locator("button", { hasText: "Copy series to" });
     await expect(s).toHaveText(new RegExp(`^Copy series to ${player} · ${n} books, `),
                                { timeout: 30_000 });
-    expect(await box.evaluate((el) => el.closest("#toolbar") !== null)).toBe(true);
+    expect(await box.evaluate((el, sel) => el.closest(sel) !== null, TOOLBAR)).toBe(true);
     await s.click();
     await expect(box.locator(".absh-item-line"))
       .toHaveText(new RegExp(`^Copy ${n} books, \\S+ to ${player}\\?$`));

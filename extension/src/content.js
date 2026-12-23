@@ -69,6 +69,43 @@
   let refreshTimer = null;
   let busy = false;
 
+  /* Audiobookshelf v3 replaced the Vue client with a React one, and nothing
+     on the page kept its name. Each place this file attaches is looked up
+     here, v2's way first, so both clients work from the one script. */
+  const CARDS = '[id^="book-card-"], [id^="item-card-"], [cy-id="MediaCard"]';
+  /* The bar above a shelf: v2's #toolbar holds its controls directly; v3's
+     wraps them in one row, with the page's own controls last. */
+  function toolbarRow() {
+    const v2 = document.getElementById("toolbar");
+    if (v2) return v2;
+    const v3 = document.querySelector('[cy-id="library-toolbar"]');
+    return v3 && (v3.firstElementChild || v3);
+  }
+  /* Put one of ours in a row, or put it back. v2: before the helper's own
+     button if that is there, so the button stays last; otherwise at the end.
+     v3: just after the toolbar's spacer, which keeps ours at the right end
+     with the page's own controls after them. React inserts its own children
+     relative to theirs when the page changes, which can leave ours on the
+     wrong side, so in v3 this is checked on every render, not only once. */
+  function seat(row, el) {
+    const v3 = row.closest('[cy-id="library-toolbar"]');
+    if (!v3) {
+      if (el.parentElement === row) return;
+      const mine = row.querySelector(":scope > #" + BTN_ID);
+      if (mine && mine !== el) row.insertBefore(el, mine); else row.appendChild(el);
+      return;
+    }
+    const grow = [...row.children].find((c) => c.classList.contains("grow"));
+    const group = el.id === BTN_ID && row.querySelector(":scope > #" + GROUP_BOX);
+    const after = group || grow;
+    if (after) {
+      if (el.parentElement !== row || el.previousElementSibling !== after) after.after(el);
+    } else if (el.parentElement !== row) {
+      row.appendChild(el);
+    }
+  }
+
+
   /* ------------------------------------------------------------ plumbing */
   function send(msg) {
     return browser.runtime.sendMessage(msg).then((r) => {
@@ -311,7 +348,8 @@
 
     // On the cover itself, not the card: the card also holds the title and
     // author under the cover, and a strip at its foot sat on top of them.
-    const cover = card.querySelector('[id^="cover-area-"]') || card;
+    const cover = card.querySelector('[id^="cover-area-"]')
+      || card.querySelector(":scope > .box-shadow-book") || card;
     if (getComputedStyle(cover).position === "static") cover.style.position = "relative";
     const make = kind === "copy" || kind === "failed" || kind === "update" ? "button" : "div";
     if (!strip || strip.tagName.toLowerCase() !== make || strip.parentElement !== cover) {
@@ -396,7 +434,8 @@
     const id = decodeURIComponent(m[1]);
     // The app keeps a second, hidden Play in its select-many bar; the one
     // that matters is on the page and drawn.
-    const play = [...document.querySelectorAll("button.abs-btn.bg-success")]
+    // abs-btn in v2, btn in v3.
+    const play = [...document.querySelectorAll("button.abs-btn.bg-success, button.btn.bg-success")]
       .find((b) => b.getClientRects().length && !b.closest(".modal, .h-16"));
     const row = play && play.parentElement;
     if (!row) return;                       // not rendered yet; the next change brings it
@@ -499,7 +538,8 @@
   const CONFIRM_MANY = 10;
   const GROUP_PAGES = [
     { re: /\/library\/([^/]+)\/series\/([^/?#]+)/, kind: "series", noun: "series" },
-    { re: /\/author\/([^/?#]+)/, kind: "authors", noun: "author's books" },
+    // /author/{id} in v2, /library/{lib}/authors/{id} in v3.
+    { re: /\/authors?\/([^/?#]+)/, kind: "authors", noun: "author's books" },
     { re: /\/collection\/([^/?#]+)/, kind: "collection", noun: "collection" },
     { re: /\/playlist\/([^/?#]+)/, kind: "playlist", noun: "playlist" },
   ];
@@ -521,8 +561,8 @@
   /* Where the page keeps its own buttons: a series page has the shelf's
      toolbar, the others a row with the heading in it. */
   function groupRow(g) {
-    if (g.kind === "series") return document.getElementById("toolbar");
-    const h = document.querySelector("#page-wrapper h1");
+    if (g.kind === "series") return toolbarRow();
+    const h = document.querySelector("#page-wrapper h1") || document.querySelector("h1");
     return h && h.parentElement;
   }
 
@@ -565,11 +605,10 @@
       box = document.createElement("div");
       box.id = GROUP_BOX;
       box.addEventListener("keydown", (e) => { if (e.key === "Escape" && GCONFIRM) ungroupConfirm(); });
-      // Before the helper's own toolbar button, so the page's actions stay
-      // together and the player's standing stays at the end.
-      const mine = row.querySelector("#" + BTN_ID);
-      if (mine) row.insertBefore(box, mine); else row.appendChild(box);
     }
+    // Before the helper's own toolbar button, so the page's actions stay
+    // together and the player's standing stays at the end.
+    seat(row, box);
 
     const ids = GROUP.ids;
     const down = !STATUS || STATUS.error;
@@ -753,8 +792,12 @@
 
   function toolbarButton() {
     const have = document.getElementById(BTN_ID);
-    if (have) { toolbarState(have); return; }
-    const bar = document.getElementById("toolbar");
+    const bar = toolbarRow();
+    if (have) {
+      if (bar && have.parentElement === bar) seat(bar, have);
+      toolbarState(have);
+      return;
+    }
     if (!bar) return;
     const b = document.createElement("button");
     b.id = BTN_ID;
@@ -767,7 +810,7 @@
       e.stopPropagation();
       browser.runtime.sendMessage({ type: "openPicker" }).catch(() => {});
     });
-    bar.appendChild(b);
+    seat(bar, b);
     toolbarState(b);
   }
 
@@ -775,7 +818,7 @@
     toolbarButton();
     itemPage();
     groupPage();
-    for (const card of document.querySelectorAll('[id^="book-card-"], [id^="item-card-"]')) {
+    for (const card of document.querySelectorAll(CARDS)) {
       try {
         decorate(card);
       } catch { /* one bad card must not stop the rest */ }
@@ -798,7 +841,7 @@
       n.nodeType === 1 && n.matches && n.matches(own));
   }
 
-  /* Vue re-renders the shelf constantly; watch rather than run once.
+  /* The app re-renders the shelf constantly; watch rather than run once.
    *
    * render() mutates the DOM, so without draining the queue afterwards the
    * observer sees its own work and schedules another render - a loop that ran

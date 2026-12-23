@@ -69,17 +69,33 @@
 
   /* Which book each cover is, written where the content script can read it.
    *
-   * Audiobookshelf keeps the book on the cover's Vue component and puts
-   * nothing in the DOM. Only this world can see the component, so it copies
-   * the id onto the element as data-absh-id. Matching covers by title, the
-   * fallback, cannot tell two versions of one book apart. Covers are reused
-   * as the shelf scrolls, so the id is rewritten whenever it changes, and
-   * removed when there is no book to read. */
-  const CARDS = '[id^="book-card-"], [id^="item-card-"]';
+   * Audiobookshelf keeps the book on the cover's component and puts nothing
+   * in the DOM. Only this world can see the component, so it copies the id
+   * onto the element as data-absh-id. Matching covers by title, the fallback,
+   * cannot tell two versions of one book apart. Covers are reused as the
+   * shelf scrolls, so the id is rewritten whenever it changes, and removed
+   * when there is no book to read.
+   *
+   * Two clients: v2's Vue one (#book-card-N, the component on el.__vue__) and
+   * v3's React one ([cy-id="MediaCard"], the book in a parent fiber's props,
+   * a couple of levels above the card's own div). */
+  const CARDS = '[id^="book-card-"], [id^="item-card-"], [cy-id="MediaCard"]';
+  function fiberOf(el) {
+    for (const k in el) if (k.startsWith("__reactFiber$")) return el[k];
+    return null;
+  }
   function itemOf(el) {
     const vm = el && el.__vue__;
-    const it = vm && (vm.libraryItem || (vm.$props && vm.$props.libraryItem));
-    return it && it.id ? it.id : null;
+    if (vm) {
+      const it = vm.libraryItem || (vm.$props && vm.$props.libraryItem);
+      return it && it.id ? it.id : null;
+    }
+    let f = el && fiberOf(el);
+    for (let d = 0; f && d < 6; d++, f = f.return) {
+      const it = f.memoizedProps && f.memoizedProps.libraryItem;
+      if (it && it.id) return it.id;
+    }
+    return null;
   }
   function stamp() {
     for (const el of document.querySelectorAll(CARDS)) {
