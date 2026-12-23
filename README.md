@@ -312,7 +312,8 @@ button in Audiobookshelf's toolbar says which player is connected and how much
 of the library is on it ("SANSA · 3 of 28 on it"), and opens the book picker.
 Copies started here run in the extension's background, so the popup shows them
 too. Books on the device but *not* in your library appear in a panel with an
-**Upload** button.
+**Upload** button, and a **✕** that deletes one from the player once you
+confirm it in the row: the player's copy may be the only one.
 
 ### In the popup
 
@@ -322,7 +323,8 @@ and press the button, which names what it will do and where ("Copy 2 to
 AGPTEK A02", with the size against the free space). Each row's second line is
 narrator and length, which is what tells two versions of a book apart; the
 chevron opens the rest, with the cover. While a filter is on, each tab counts
-"7 of 345".
+"7 of 345". **Remove** on Both asks once more, in place, before it deletes
+anything from the player.
 A copy belongs to the extension, not the popup: close it and reopen it and the
 copy is still there, row by row, with the overall progress under the shelf.
 Books queued one after another - cover after cover - count as one run.
@@ -348,7 +350,8 @@ While copying, the toolbar icon shows how many books are left (point at it for
 and a notification says so if the popup is closed.
 Click the **Player** card to change player: the one that looks most like yours
 is offered in purple, and nothing is saved until you press **Use**. Every action
-has a key, printed on it: <kbd>/</kbd> filter, <kbd>⏎</kbd> the main button,
+has a key, printed on it: <kbd>/</kbd> filter, <kbd>⏎</kbd> the main button
+(except Remove, which takes a click, and not from the filter),
 <kbd>R</kbd> re-read, <kbd>F</kbd> force copy, <kbd>D</kbd> detect, <kbd>Esc</kbd> cancel. Light or dark
 follows your system. A line under the status says when a helper
 update is waiting — see [Updating the helper](#updating-the-helper).
