@@ -220,7 +220,7 @@ with no bound - a network share or backup disk there takes minutes, or hangs
 on a dead mount - so the list, and every request queued behind it, waited.
 Separately, the extension had no limit on how long it waited for a ping.
 **Guards, added anyway:** requests are read on their own thread, and ping and
-devices answer at once rather than in turn (except behind a queued update, so
+devices answer at once rather than in turn (except while an update is running, so
 a replaced helper never answers with its old code); the audio search stops at
 2000 entries or 3 folders deep; each volume gets 4 seconds in all and one that
 has not answered is listed as "Not answering"; the extension gives a ping 15
