@@ -46,9 +46,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Build extension bundles
-        run: python extension/build.py
-      - name: Tests, installer dry-run and host round-trip, per Python
+      - name: Build, tests, installer dry-run and host round-trip, per Python
         shell: bash
         env:
           PYTHONS: ${{ matrix.python }}
@@ -62,6 +60,9 @@ jobs:
             if [ "$many" = 1 ]; then py="python$v"; else py=python; fi
             "$py" --version
             ok=1
+            echo "::group::Python $v: build the extension bundles"
+            "$py" extension/build.py || ok=0
+            echo "::endgroup::"
             echo "::group::Python $v: native host + build/install/packaging tests"
             "$py" -m unittest discover -s tests/python -p "test_*.py" -v || ok=0
             echo "::endgroup::"
@@ -164,7 +165,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}+chromium-${{ hashFiles('package-lock.json') }}
       - name: Install browser
         run: npx playwright install --with-deps ${{ matrix.browser }} chromium
       - name: Run Playwright
