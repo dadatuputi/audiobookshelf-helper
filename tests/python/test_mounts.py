@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -61,9 +62,32 @@ class Snapshot(unittest.TestCase):
         one.mkdir()
         os.environ["ABSH_DEVICE_ROOTS"] = f"{one}{os.pathsep}{two}"
         try:
-            self.assertEqual(M._snapshot(), (str(one),))
+            paths = lambda: [p for p, _ in M._snapshot()]   # noqa: E731
+            self.assertEqual(paths(), [str(one)])
             two.mkdir()
-            self.assertEqual(M._snapshot(), tuple(sorted([str(one), str(two)])))
+            self.assertEqual(paths(), sorted([str(one), str(two)]))
+        finally:
+            os.environ.pop("ABSH_DEVICE_ROOTS", None)
+
+    def test_a_volume_mounted_on_a_folder_already_there_changes_it(self):
+        """An fstab entry mounts the player on /mnt/player, which is there
+        whether or not anything is mounted on it. The list of folders does not
+        move, so the snapshot has to say what is mounted on each."""
+        base = scratch(self)
+        os.environ["ABSH_DEVICE_ROOTS"] = str(base)
+        real_stat = os.stat
+        mounted = [False]
+
+        def stat(p, *a, **kw):
+            st = real_stat(p, *a, **kw)
+            if str(p) == str(base) and mounted[0]:
+                return os.stat_result((st.st_mode, st.st_ino, st.st_dev + 1) + tuple(st)[3:])
+            return st
+        try:
+            with mock.patch.object(M.os, "stat", stat):
+                before = M._snapshot()
+                mounted[0] = True
+                self.assertNotEqual(M._snapshot(), before)
         finally:
             os.environ.pop("ABSH_DEVICE_ROOTS", None)
 
@@ -168,6 +192,22 @@ class RealMount(unittest.TestCase):
         # _settle looks a second time.
         self.dst.rmdir()
         self.assertTrue(self.wait(), "unmounting a volume did not wake the watcher")
+
+    def test_a_mount_on_a_folder_that_was_already_there_wakes_it(self):
+        """/mnt/player from fstab: the folder is there before and after, and
+        only what is mounted on it changes."""
+        self.stop.set()
+        self.dst.mkdir(exist_ok=True)
+        time.sleep(0.6)                  # the old watcher is gone
+        self.hits.clear()
+        self.stop = M.watch_in_background(lambda: self.hits.append(time.time()))
+        time.sleep(0.4)
+        subprocess.run(["mount", "--bind", str(self.src), str(self.dst)],
+                       check=True, capture_output=True)
+        self.assertTrue(self.wait(), "a mount on an existing folder did not wake the watcher")
+        self.hits.clear()
+        subprocess.run(["umount", str(self.dst)], check=True, capture_output=True)
+        self.assertTrue(self.wait(), "unmounting it, folder left in place, did not wake it")
 
 
 if __name__ == "__main__":
