@@ -122,8 +122,12 @@ def _release_files():
     importable from somewhere else would be some other copy's list.
     """
     import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "absh_release_layout", HERE / "absh" / "layout.py")
+    # The list is one of the release's files: without it there is nothing to
+    # check the rest against, which is the same thing to the person installing.
+    listed = HERE / "absh" / "layout.py"
+    if not listed.is_file():
+        raise SystemExit("this release is incomplete, missing: absh/layout.py")
+    spec = importlib.util.spec_from_file_location("absh_release_layout", listed)
     layout = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(layout)
     files = layout.release_files(HERE)

@@ -310,6 +310,16 @@ class TestPlacedOnEveryOS(PackageBase):
         from absh import update
         self.assertLessEqual(set(update.REQUIRED), set(placed))
 
+    def test_a_release_without_its_file_list_says_it_is_incomplete(self):
+        """The list of a release's files is itself one of them: without it
+        there is nothing to check the rest against, and the installer said
+        so with a FileNotFoundError and a traceback."""
+        (self.dl / "absh" / "layout.py").unlink()
+        with self.assertRaises(SystemExit) as cm:
+            self.inst._release_files()
+        self.assertIn("incomplete", str(cm.exception))
+        self.assertIn("absh/layout.py", str(cm.exception))
+
     def test_a_launcher_whose_helper_is_gone_says_so(self):
         host = self.inst.place(dry=False)
         launcher = self.launcher_for(host)
