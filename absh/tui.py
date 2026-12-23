@@ -7,7 +7,7 @@ so the rest of `absh` keeps working there and the row model stays importable
 and testable without a terminal.
 
     up/down j/k  move          space  select        a  select all shown
-    /            filter        enter  act on the selection
+    /            filter        enter  pull or push the selection (never deletes)
     p pull   u push   d delete   r refresh   s settings   q quit
 """
 try:
@@ -80,8 +80,10 @@ def _key(row):
 
 
 class App:
-    def __init__(self, cfg):
+    def __init__(self, cfg, config_path=None):
         self.cfg = cfg
+        # The file --config named, if any: settings changed here go back to it.
+        self.config_path = config_path
         self.client = Client(cfg["absUrl"], cfg["apiKey"])
         self.rows = []
         self.selected = set()
@@ -132,9 +134,12 @@ class App:
         return filter_rows(self.rows, self.query)
 
     # ---------------------------------------------------------- actions
-    def _run(self, fn, label):
-        """Run an operation, feeding progress into the footer."""
+    def _run(self, steps):
+        """Run operations one after another, feeding progress into the footer,
+        then sum up all of them in it. Steps are (label, fn) pairs; an error
+        stops the ones after it, since they were chosen together."""
         self.busy = True
+        label = ""
 
         def emit(ev):
             if ev.get("event") == "item":
@@ -143,23 +148,29 @@ class App:
             elif ev.get("event") == "progress" and (ev.get("total") or 0) > 1:
                 self.message = (f"{label} {ev.get('title','')}  "
                                 f"[{ev.get('done')}/{ev.get('total')}]")
-        try:
-            rep = fn(emit)
-        except (AbsError, ValueError, OSError) as e:
-            self.message = f"error: {e}"
-            self.busy = False
-            return
+        reps = []
+        for label, fn in steps:
+            try:
+                reps.append(fn(emit))
+            except (AbsError, ValueError, OSError) as e:
+                self.message = f"error: {e}"
+                self.busy = False
+                return
         bits = []
         for k, word in (("copied", "copied"), ("updated", "updated"),
                         ("uploaded", "uploaded"), ("skipped", "skipped")):
-            if rep.get(k):
-                bits.append(f"{word} {rep[k]}")
-        if rep.get("removed"):
-            bits.append(f"removed {len(rep['removed'])}")
-        if rep.get("errors"):
-            bits.append(f"{len(rep['errors'])} error(s): {rep['errors'][0]}")
-        elif rep.get("notes"):
-            bits.append(rep["notes"][0])
+            n = sum(rep.get(k) or 0 for rep in reps)
+            if n:
+                bits.append(f"{word} {n}")
+        removed = sum(len(rep.get("removed") or ()) for rep in reps)
+        if removed:
+            bits.append(f"removed {removed}")
+        errors = [e for rep in reps for e in rep.get("errors") or ()]
+        notes = [n for rep in reps for n in rep.get("notes") or ()]
+        if errors:
+            bits.append(f"{len(errors)} error(s): {errors[0]}")
+        elif notes:
+            bits.append(notes[0])
         self.selected.clear()
         self.busy = False
         self.refresh()
@@ -180,29 +191,41 @@ class App:
                      "[y]es [n]o [a]lways ne[v]er: ").lower()
         if a in ("a", "always", "v", "never"):
             self.cfg["writeTags"] = "always" if a.startswith("a") else "never"
-            config_mod.remember("writeTags", self.cfg["writeTags"])
+            config_mod.remember("writeTags", self.cfg["writeTags"], self.config_path)
             return self.cfg["writeTags"] == "always"
         return a in ("y", "yes")
 
     def act(self, kinds=None):
+        # Enter acts without naming a kind, and it never deletes: removing
+        # from the device only happens through "d", which asks first.
+        want = kinds or {SERVER, DEVICE}
+        # A book the server changed since it was copied counts as a pull, but
+        # only when pulling was asked for - under "d" it is deleted like any
+        # other book on the device, not quietly copied again.
+        refresh_stale = SERVER in want
         chosen = [r for r in self.rows if _key(r) in self.selected]
-        if kinds:
-            chosen = [r for r in chosen if r["kind"] in kinds
-                      or (SERVER in kinds and r["kind"] == BOTH and r.get("stale"))]
+        chosen = [r for r in chosen if r["kind"] in want
+                  or (refresh_stale and r["kind"] == BOTH and r.get("stale"))]
         if not chosen:
-            self.message = "nothing selected for that action"
+            on_device = any(r["kind"] == BOTH for r in self.rows if _key(r) in self.selected)
+            self.message = ("press d to delete the selected books from the device"
+                            if kinds is None and on_device
+                            else "nothing selected for that action")
             return
-        # A book the server changed since it was copied is pulled again; only
-        # what differs is written.
+        # Only what differs is written when a stale book is pulled again.
         pulls = [r["item"] for r in chosen
-                 if r["kind"] == SERVER or (r["kind"] == BOTH and r.get("stale"))]
+                 if r["kind"] == SERVER
+                 or (refresh_stale and r["kind"] == BOTH and r.get("stale"))]
         pushes = [r["entry"] for r in chosen if r["kind"] == DEVICE]
-        removes = [r["name"] for r in chosen if r["kind"] == BOTH and r.get("name")]
+        removes = [r["name"] for r in chosen
+                   if BOTH in want and r["kind"] == BOTH and r.get("name")]
 
-        if pulls:
-            opts = dict(self.cfg, writeTags=self.write_tags())
-            self._run(lambda emit: sync_mod.pull(self.client, pulls, opts, emit), "pull")
-        elif pushes:
+        # A selection can hold books to pull and books to push at once (Enter
+        # acts on both kinds); doing only one would silently drop the rest.
+        # The upload folder is settled before anything runs, so a library
+        # without one stops the whole action rather than half of it.
+        steps = []
+        if pushes:
             folder = self.cfg.get("folderId")
             if not folder:
                 folders = self.client.library_folders(self.cfg["libraryId"])
@@ -210,10 +233,16 @@ class App:
                     self.message = "that library has no folder to upload into"
                     return
                 folder = folders[0]["id"]
-            opts = dict(self.cfg, folderId=folder)
-            self._run(lambda emit: sync_mod.push(self.client, pushes, opts, emit), "push")
-        elif removes:
-            self._run(lambda emit: sync_mod.remove(removes, self.cfg, emit), "remove")
+            push_opts = dict(self.cfg, folderId=folder)
+        if pulls:
+            opts = dict(self.cfg, writeTags=self.write_tags())
+            steps.append(("pull", lambda emit: sync_mod.pull(self.client, pulls, opts, emit)))
+        if pushes:
+            steps.append(("push", lambda emit: sync_mod.push(self.client, pushes, push_opts, emit)))
+        if removes and not steps:
+            steps.append(("remove", lambda emit: sync_mod.remove(removes, self.cfg, emit)))
+        if steps:
+            self._run(steps)
 
 
 def _draw(stdscr, app):
@@ -354,25 +383,27 @@ def _settings(stdscr, app):
             v = _prompt(stdscr, "folder on device: ", app.cfg.get("subdir") or "")
             if v:
                 app.cfg["subdir"] = v
-                _save(app, f"folder set to {v}")
+                _save(app, "subdir", f"folder set to {v}")
         elif ch == ord("w"):
             now = str(app.cfg.get("writeTags") or "ask").lower()
             nxt = TAG_CHOICES[(TAG_CHOICES.index(now) + 1) % 3 if now in TAG_CHOICES else 0]
             app.cfg["writeTags"] = nxt
-            _save(app, f"write tags: {nxt}")
+            _save(app, "writeTags", f"write tags: {nxt}")
         elif ch == ord("c"):
             app.cfg["writeCues"] = not config_mod.writes_cues(app.cfg)
-            _save(app, "cue sheets: " + ("on - written as books are copied"
-                                         if app.cfg["writeCues"] else "off"))
+            _save(app, "writeCues", "cue sheets: " + ("on - written as books are copied"
+                                                      if app.cfg["writeCues"] else "off"))
         elif ch == ord("t"):
             v = _prompt(stdscr, "folder template: ", app.cfg.get("folderTemplate") or "")
             if v:
                 app.cfg["folderTemplate"] = v
-                _save(app, "template updated - already-synced books may look absent")
+                _save(app, "folderTemplate", "template updated - already-synced books may look absent")
 
 
-def _save(app, note):
-    config_mod.save(app.cfg)
+def _save(app, key, note):
+    # Only the setting just changed is written: app.cfg also holds the
+    # environment's values, which belong in the environment, not the file.
+    config_mod.remember(key, app.cfg[key], app.config_path)
     app.message = note
     app.refresh()
 
@@ -412,13 +443,13 @@ def _pick_device(stdscr, app):
             resolved = devices_mod.resolve(v, app.cfg.get("subdir") or "AUDIOBOOKS")
             if resolved:
                 app.cfg["devicePath"] = resolved
-                _save(app, f"device set to {resolved}")
+                _save(app, "devicePath", f"device set to {resolved}")
                 return
             app.message = f"no volume called {v!r} - is it plugged in?"
             return
         elif ch in (10, 13, curses.KEY_ENTER) and found:
             app.cfg["devicePath"] = found[cursor]["path"]
-            _save(app, f"device set to {found[cursor]['path']}")
+            _save(app, "devicePath", f"device set to {found[cursor]['path']}")
             return
 
 
@@ -431,7 +462,7 @@ def _confirm(stdscr, app):
     return _prompt(stdscr, f"delete {n} book(s) from the device? [y/N] ").lower() in ("y", "yes")
 
 
-def run(cfg):
+def run(cfg, path=None):
     # The server is required to show anything at all; the device is not,
     # because pressing "s" is how you set it.
     gaps = config_mod.missing(cfg, need_device=False)
@@ -445,7 +476,7 @@ def run(cfg):
         print("run:  pip install windows-curses")
         print("everything else works without it - try:  absh status")
         return 1
-    app = App(cfg)
+    app = App(cfg, config_path=path)
     try:
         curses.wrapper(_loop, app)
     except curses.error as e:

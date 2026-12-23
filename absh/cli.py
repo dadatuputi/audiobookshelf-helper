@@ -176,12 +176,12 @@ def cmd_config(args, cfg):
 
     if changed:
         cfg.update(changed)
-        p = config_mod.save(cfg)
+        p = config_mod.update(changed, args.config)
         print(f"wrote {p}")
     for k, v in sorted(config_mod.redacted(cfg).items()):
         print(f"  {k:16s} {v}")
     if not changed:
-        print(f"\n({config_mod.config_path()})")
+        print(f"\n({config_mod.config_path(args.config)})")
     return 0
 
 
@@ -427,7 +427,7 @@ def cmd_rm(args, cfg):
 def cmd_doctor(args, cfg):
     """Check every moving part and say which one is broken."""
     ok = True
-    print(f"config      {config_mod.config_path()}")
+    print(f"config      {config_mod.config_path(args.config)}")
     print(f"tags        {tags_mod.available()}"
           + ("" if tags_mod.available() == "mutagen" else
              "  (pip install mutagen for better coverage)"))
@@ -459,7 +459,7 @@ def cmd_doctor(args, cfg):
 
 def cmd_tui(args, cfg):
     from . import tui
-    return tui.run(cfg)
+    return tui.run(cfg, path=args.config)
 
 
 def cmd_update(args, cfg):

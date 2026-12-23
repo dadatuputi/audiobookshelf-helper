@@ -230,6 +230,8 @@ function makeProfile(grantOrigin, hostPath = resolve(root, "native/absh_host.py"
 async function launch(profile, extra = {}) {
   const ctx = await chromium.launchPersistentContext(profile, {
     ...LAUNCH,
+    // Screenshots for the docs are taken at twice the pixels.
+    ...(process.env.ABSH_SHOTS ? { deviceScaleFactor: 2 } : {}),
     ...extra,
     headless: true,
     args: [`--disable-extensions-except=${distChrome}`, `--load-extension=${distChrome}`]
@@ -791,6 +793,47 @@ test.describe("full loop in a real browser", () => {
     await page.locator("#list li", { hasText: "Redwall" })
       .locator("input[type=checkbox]").check();
     await expect(page.locator("#act")).toContainText(`Remove 1 from ${basename(env.dev)}`);
+
+    // Enter in the filter, or anywhere else, removes nothing: a delete is
+    // never a key pressed for something else.
+    await page.locator("#filter").focus();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#act")).toContainText(`Remove 1 from ${basename(env.dev)}`);
+    await expect(page.locator("#keep")).toBeHidden();
+
+    // The button asks once more, in place, and Keep lets it go.
+    await page.click("#act");
+    await expect(page.locator("#act")).toContainText(`Yes, remove 1 from ${basename(env.dev)}`);
+    await expect(page.locator("#actSub")).toHaveText("The library keeps it");
+    await expect(page.locator("#keep")).toBeFocused();
+    // Focus lands on Keep, so Keep carries the question for a screen reader.
+    await expect(page.locator("#keep"))
+      .toHaveAccessibleDescription(`Yes, remove 1 from ${basename(env.dev)} The library keeps it`);
+    await expect(page.locator("#again")).toBeHidden();
+    if (process.env.ABSH_SHOTS) {
+      await page.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-remove-confirm.png") });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-remove-confirm-dark.png") });
+      await page.emulateMedia({ colorScheme: "light" });
+    }
+    await page.click("#keep");
+    await expect(page.locator("#act")).toContainText(`Remove 1 from ${basename(env.dev)}`);
+    await expect(page.locator("#keep")).toBeHidden();
+    // Escape lets it go too.
+    await page.click("#act");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#keep")).toBeHidden();
+    // Left alone, the question lapses; focus on Keep moves to the button
+    // rather than falling to the page as Keep is hidden.
+    await page.click("#act");
+    await expect(page.locator("#keep")).toBeFocused();
+    await expect(page.locator("#keep")).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator("#act")).toBeFocused();
+    expect(deviceFiles(env.dev)).toContain("Brian Jacques - Redwall.m4a");
+
+    await page.click("#act");
     await page.click("#act");
     await expect(page.locator("#jobBox")).toContainText(`Removed 1 from ${basename(env.dev)}`, { timeout: 20_000 });
 
@@ -1471,7 +1514,33 @@ test.describe("updating an installed helper from the options page", () => {
   });
 
   test("the options page offers it, installs it, and the new helper answers", async () => {
-    const page = await optionsPage(ctx);
+    const page = await ctx.newPage();
+    // The update's port is one the background also tells about the copy
+    // queue and the shelf, unasked, as it tells every open popup. Those
+    // arrive here, mid-update, as they would when a copy is running.
+    await page.addInitScript(() => {
+      const connect = chrome.runtime.connect.bind(chrome.runtime);
+      chrome.runtime.connect = (...args) => {
+        const port = connect(...args);
+        const heard = [];
+        const listen = port.onMessage.addListener.bind(port.onMessage);
+        port.onMessage.addListener = (fn) => { heard.push(fn); listen(fn); };
+        const post = port.postMessage.bind(port);
+        port.postMessage = (m) => {
+          post(m);
+          if (!m || m.type !== "update") return;
+          setTimeout(() => {
+            for (const fn of heard) {
+              fn({ event: "job", job: { current: null, queue: [], last: null } }, port);
+              fn({ event: "status", status: { both: [], serverOnly: [], deviceOnly: [] } }, port);
+              fn({ ok: false, error: "an answer to someone else", rid: m.rid + 1000 }, port);
+            }
+          }, 0);
+        };
+        return port;
+      };
+    });
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
     await expect(page.locator("#helperVersion")).toHaveText("Helper version 1.0.0-alpha.1",
                                                             { timeout: 20_000 });
     await expect(page.locator("#updateState"))
