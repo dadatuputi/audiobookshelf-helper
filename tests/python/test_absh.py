@@ -1121,6 +1121,38 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(config_mod.load(path=self.path)["apiKey"], "secret")
         self.assertEqual([p.name for p in self.tmp.iterdir()], ["config.json"])
 
+    def test_a_config_held_open_elsewhere_is_retried_briefly(self):
+        """On Windows os.replace fails with PermissionError while another
+        process - the other helper, an editor, a virus scanner - has the file
+        open. That lasts a moment; giving up at once lost the setting."""
+        real_replace = os.replace
+        calls = []
+
+        def replace(src, dst, *a, **kw):
+            calls.append(1)
+            if len(calls) < 3:
+                raise PermissionError(13, "The process cannot access the file")
+            return real_replace(src, dst, *a, **kw)
+        with mock.patch.object(config_mod.os, "replace", replace), \
+                mock.patch.object(config_mod.time, "sleep") as sleep:
+            config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(config_mod.load(path=self.path)["absUrl"], "http://x")
+
+    def test_a_config_that_stays_locked_is_an_error_and_leaves_nothing_behind(self):
+        self.path.write_text(json.dumps({"absUrl": "http://old"}))
+        with mock.patch.object(config_mod.os, "replace",
+                               side_effect=PermissionError(13, "locked")) as rep, \
+                mock.patch.object(config_mod.time, "sleep") as sleep:
+            with self.assertRaises(PermissionError):
+                config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
+        self.assertGreater(rep.call_count, 1)
+        total = sum(c.args[0] for c in sleep.call_args_list)
+        self.assertTrue(0.1 <= total <= 0.25, total)
+        self.assertEqual(config_mod.load(path=self.path)["absUrl"], "http://old")
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["config.json"])
+
     @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
     def test_a_config_kept_elsewhere_by_a_symlink_is_written_there(self):
         real = self.tmp / "dotfiles" / "absh.json"
