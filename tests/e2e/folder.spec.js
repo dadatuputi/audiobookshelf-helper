@@ -473,6 +473,9 @@ test.describe("without the helper, the folder backend does what the helper does"
     await page.locator('.tab[data-tab="device"]').click();
     await page.locator("#list li", { hasText: "The Hobbit" }).locator("input[type=checkbox]").check();
     await expect(page.locator("#act")).toContainText("Remove 1 from ");
+    // Once to ask, once more to be sure.
+    await page.click("#act");
+    await expect(page.locator("#act")).toContainText("Yes, remove 1 from ");
     await page.click("#act");
     await expect(page.locator("#jobBox")).toContainText("Removed 1 from", { timeout: 20_000 });
 
