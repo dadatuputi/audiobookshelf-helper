@@ -694,8 +694,17 @@
     if (!panel) {
       panel = document.createElement("div");
       panel.id = PANEL_ID;
+      panel.addEventListener("keydown", (e) => { if (e.key === "Escape" && PCONFIRM) unpanelConfirm(); });
       document.body.appendChild(panel);
     }
+    // A book that has gone from the player takes its question with it.
+    if (PCONFIRM && !only.some((e) => e.name === PCONFIRM.name)) unpanelConfirm(false);
+    // The page changes all the time; rebuild only when what the panel says
+    // has, or the focus on Keep and a click on a button would be lost to it.
+    const sig = JSON.stringify([PLAYER, PCONFIRM && PCONFIRM.name,
+      only.map((e) => [e.name, e.title, e.author, e.bytes])]);
+    if (panel.dataset.sig === sig) return;
+    panel.dataset.sig = sig;
     panel.innerHTML = "";
 
     const head = document.createElement("div");
@@ -705,6 +714,7 @@
     head.appendChild(close);
     panel.appendChild(head);
 
+    let focusKeep = null;                 // once in the page, or focus() does nothing
     for (const e of only) {
       const row = document.createElement("div");
       row.className = "absh-panel-row";
@@ -717,13 +727,45 @@
       a.className = "absh-panel-sub";
       a.textContent = [e.author, sizeOf(e.bytes)].filter(Boolean).join(" · ");
       meta.append(t, a);
-      row.append(meta,
-        button("Upload", "Add this book to Audiobookshelf", "absh-primary",
-          (b) => act(b, { type: "push", names: [e.name] }, "uploading")),
-        button("✕", "Delete from the device", "absh-danger",
-          (b) => act(b, { type: "remove", names: [e.name] }, "removing")));
+      if (PCONFIRM && PCONFIRM.name === e.name) {
+        // The library does not have this book, so the player's copy may be
+        // the only one: deleting it takes a second click, in place, as on a
+        // book's page, and lapses by itself.
+        a.textContent = `Delete from ${PLAYER}? The library doesn't have it.`;
+        a.classList.add("absh-bad-line");
+        const keep = button("Keep", "Keep it on the player", "absh-keep", () => unpanelConfirm());
+        row.append(meta,
+          button("Yes, remove", "Delete it from the player", "absh-danger absh-sure", (b) => {
+            unpanelConfirm(false);
+            act(b, { type: "remove", names: [e.name] }, "removing");
+          }),
+          keep);
+        if (PCONFIRM.focus) {
+          PCONFIRM.focus = false;
+          focusKeep = keep;
+        }
+      } else {
+        row.append(meta,
+          button("Upload", "Add this book to Audiobookshelf", "absh-primary",
+            (b) => act(b, { type: "push", names: [e.name] }, "uploading")),
+          button("✕", "Delete from the device", "absh-danger", () => {
+            unpanelConfirm(false);
+            PCONFIRM = { name: e.name, focus: true,
+                         timer: setTimeout(() => unpanelConfirm(), CONFIRM_SECONDS * 1000) };
+            renderPanel();
+          }));
+      }
       panel.appendChild(row);
     }
+    if (focusKeep) focusKeep.focus({ preventScroll: true });
+  }
+
+  /* The panel's ✕, clicked once: which book, until when. */
+  let PCONFIRM = null;
+  function unpanelConfirm(redraw = true) {
+    if (PCONFIRM) clearTimeout(PCONFIRM.timer);
+    PCONFIRM = null;
+    if (redraw) renderPanel();
   }
 
   function sizeOf(n) {

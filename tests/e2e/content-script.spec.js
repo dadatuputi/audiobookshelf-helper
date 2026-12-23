@@ -16,7 +16,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { readFileSync, existsSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -54,6 +54,9 @@ const stubBrowser = (target) => target.addInitScript(() => {
 /* These run under both projects and do not need the extension installed -
  * they pin the DOM contract the content script relies on. */
 test.describe("content script behaviour", () => {
+  // Screenshots for the docs are taken at twice the pixels.
+  test.use({ deviceScaleFactor: process.env.ABSH_SHOTS ? 2 : 1 });
+
   test("injects exactly once, even after the toolbar re-renders", async ({ page }) => {
     await stubRoute(page);
     await stubBrowser(page);
@@ -262,6 +265,43 @@ test.describe("content script behaviour", () => {
     await page.waitForTimeout(300);
     const adds = await page.evaluate(() => SENT.filter((m) => m.type === "jobAdd"));
     expect(adds.map((a) => a.items.map((i) => i.ref))).toEqual([["li_2"]]);
+  });
+
+  test("a book only on the player is deleted from the panel only once confirmed",
+    async ({ page }) => {
+    await page.clock.install();
+    await shelfPage(page, [{ name: "Ann - Lost.m4a", title: "Lost", author: "Ann", bytes: 3e8 }]);
+    await page.addStyleTag({ content: readFileSync(resolve(root, "extension/src/content.css"), "utf8") });
+    const panel = page.locator("#absh-panel");
+    const row = panel.locator(".absh-panel-row", { hasText: "Lost" });
+    const removes = () => page.evaluate(() => SENT.filter((m) => m.type === "remove"));
+
+    // One click asks, in the row; Keep lets it go.
+    await row.getByRole("button", { name: "✕" }).click();
+    await expect(row).toContainText("Delete from the player?");
+    await expect(row.getByRole("button", { name: "Keep" })).toBeFocused();
+    if (process.env.ABSH_SHOTS) {
+      await panel.screenshot({ path: join(process.env.ABSH_SHOTS, "abs-panel-confirm.png") });
+    }
+    await row.getByRole("button", { name: "Keep" }).click();
+    await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
+    expect(await removes()).toEqual([]);
+
+    // Left alone, the question lapses by itself.
+    await row.getByRole("button", { name: "✕" }).click();
+    await expect(row.getByRole("button", { name: "Yes, remove" })).toBeVisible();
+    await page.clock.runFor(7000);
+    await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
+
+    // Escape lets it go too.
+    await row.getByRole("button", { name: "✕" }).click();
+    await page.keyboard.press("Escape");
+    await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
+    expect(await removes()).toEqual([]);
+
+    await row.getByRole("button", { name: "✕" }).click();
+    await row.getByRole("button", { name: "Yes, remove" }).click();
+    await expect.poll(removes).toEqual([{ type: "remove", names: ["Ann - Lost.m4a"] }]);
   });
 
   test("a collection too big for the player says so instead of starting", async ({ page }) => {
