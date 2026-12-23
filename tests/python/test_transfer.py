@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import threading
@@ -766,6 +767,232 @@ class TestPullByBytes(unittest.TestCase):
                 return r
         rep = sync.pull(Old(), [ITEM], self.opts)
         self.assertEqual(rep["copied"], 1)
+
+
+# Files laid out the way ffmpeg writes them when Audiobookshelf embeds: an
+# MP4 with its tags in moov/udta/meta/ilst, and an MP3 behind an ID3v2 tag
+# (v2.3, latin-1 for plain text and UTF-16 for the rest; grouping in a TXXX).
+MP3_AUDIO = b"\xff\xfb\x90\x00" + bytes(400)
+
+
+def _atom(name, payload):
+    return struct.pack(">I", len(payload) + 8) + name + payload
+
+
+def mp4_file(tags, audio=b"\x00" * 64):
+    ilst = b"".join(_atom(k, _atom(b"data", struct.pack(">II", 1, 0) + v.encode()))
+                    for k, v in tags)
+    meta = struct.pack(">I", 0) + _atom(b"hdlr", bytes(25)) + _atom(b"ilst", ilst)
+    moov = _atom(b"moov", _atom(b"mvhd", bytes(100)) + _atom(b"udta", _atom(b"meta", meta)))
+    return _atom(b"ftyp", b"isom\x00\x00\x02\x00") + _atom(b"mdat", audio) + moov
+
+
+def _syncsafe(n):
+    return bytes([(n >> 21) & 0x7F, (n >> 14) & 0x7F, (n >> 7) & 0x7F, n & 0x7F])
+
+
+def _id3_str(text, major):
+    if major == 4:
+        return b"\x03" + text.encode("utf-8") + b"\x00"
+    try:
+        return b"\x00" + text.encode("latin-1") + b"\x00"
+    except UnicodeEncodeError:
+        return b"\x01" + text.encode("utf-16") + b"\x00\x00"
+
+
+def mp3_file(frames, major=3, flags=0, audio=MP3_AUDIO):
+    """frames: (id, text), or (b"TXXX", (name, text))."""
+    body = b""
+    for fid, text in frames:
+        if fid == b"TXXX":
+            name, value = text
+            enc = _id3_str(name, major)
+            payload = enc + _id3_str(value, major)[1:]
+            if enc[0] == 1:             # UTF-16: one encoding byte for the whole frame
+                payload = enc + value.encode("utf-16") + b"\x00\x00"
+        else:
+            payload = _id3_str(text, major)
+        size = _syncsafe(len(payload)) if major == 4 else struct.pack(">I", len(payload))
+        body += fid + size + b"\x00\x00" + payload
+    body += bytes(64)                   # padding
+    return b"ID3" + bytes([major, 0, flags]) + _syncsafe(len(body)) + body + audio
+
+
+def mp4_tags(m):
+    """What ffmpeg writes to an MP4 for embed.ffmetadata's keys."""
+    atoms = {"title": b"\xa9nam", "artist": b"\xa9ART", "album_artist": b"aART",
+             "album": b"\xa9alb", "composer": b"\xa9wrt", "genre": b"\xa9gen",
+             "grouping": b"\xa9grp", "date": b"\xa9day", "comment": b"\xa9cmt",
+             "description": b"desc", "copyright": b"cprt"}
+    return [(atoms[k], v) for k, v in m.items()]
+
+
+def mp3_tags(m):
+    frames = {"title": b"TIT2", "artist": b"TPE1", "album_artist": b"TPE2",
+              "album": b"TALB", "composer": b"TCOM", "genre": b"TCON", "copyright": b"TCOP"}
+    out = [(frames[k], v) for k, v in m.items() if k in frames]
+    return out + [(b"TXXX", (k, v)) for k, v in m.items() if k not in frames and k != "date"]
+
+
+class TestReadingBackAnEmbed(unittest.TestCase):
+    """embed.unwritten: whether a copy carries what the embed was to write.
+    A failed embed must show, and a good one must never be taken for one."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.full = json.loads(json.dumps(FULL))
+        m = self.full["media"]["metadata"]
+        m.update(title="Le Château d'Été", authors=[{"name": "Zoë Ångström"}, {"name": "Brian O'Brien"}],
+                 narrators=["Ñandú Pérez", "李小龍"],
+                 series=[{"name": "Sérïes; Ünö", "sequence": "3"}, {"name": "Tales", "sequence": None}])
+        self.want = embed.ffmetadata(self.full)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def file(self, name, data):
+        p = self.tmp / name
+        p.write_bytes(data)
+        return p
+
+    def test_an_mp4_as_audiobookshelf_tags_it_matches(self):
+        p = self.file("a.m4b", mp4_file(mp4_tags(self.want)))
+        self.assertEqual(embed.unwritten(self.full, [p]), [])
+
+    def test_an_mp3_as_audiobookshelf_tags_it_matches(self):
+        for major in (3, 4):
+            p = self.file(f"a{major}.mp3", mp3_file(mp3_tags(self.want), major))
+            self.assertEqual(embed.unwritten(self.full, [p]), [], f"v2.{major}")
+        plain = json.loads(json.dumps(FULL))     # every value latin-1
+        p = self.file("plain.mp3", mp3_file(mp3_tags(embed.ffmetadata(plain))))
+        self.assertEqual(embed.unwritten(plain, [p]), [])
+
+    def test_order_spacing_and_unicode_form_do_not_count(self):
+        """The server may list authors, narrators, genres and series in
+        another order than it embedded them; text may come back decomposed."""
+        import unicodedata
+        w = dict(self.want)
+        w["artist"] = "Brian O'Brien,  Zoë Ångström"
+        w["album_artist"] = w["artist"]
+        w["composer"] = "李小龍, Ñandú Pérez"
+        w["grouping"] = "Tales; Sérïes; Ünö #3"
+        w["title"] = " " + unicodedata.normalize("NFD", w["title"]) + "\n"
+        w["genre"] = "Children; Fantasy"
+        p = self.file("b.m4b", mp4_file(mp4_tags(w)))
+        self.assertEqual(embed.unwritten(self.full, [p]), [])
+
+    def test_grouping_in_another_frame_than_ffmpegs_counts(self):
+        tags = [t for t in mp3_tags(self.want) if t[0] != b"TXXX"]
+        tags += [(b"TIT1", "Something else"), (b"GRP1", self.want["grouping"])]
+        p = self.file("g.mp3", mp3_file(tags))
+        self.assertEqual(embed.unwritten(self.full, [p]), [])
+
+    def test_a_file_the_embed_never_reached_does_not_match(self):
+        old = mp4_file([(b"\xa9nam", "Chapter 1"), (b"\xa9ART", "Somebody")])
+        p = self.file("c.m4b", old)
+        [(path, keys)] = embed.unwritten(self.full, [p])
+        self.assertEqual((path, sorted(keys)), (p, sorted(embed.CHECKED)))
+        bare = self.file("bare.m4b", _atom(b"ftyp", b"isom") + _atom(b"moov", _atom(b"mvhd", bytes(100))))
+        q = self.file("bare.mp3", MP3_AUDIO)
+        self.assertEqual([f for f, _ in embed.unwritten(self.full, [bare, q])], [bare, q])
+
+    def test_one_stale_detail_is_named(self):
+        w = dict(self.want, composer="Someone Else")
+        p = self.file("d.mp3", mp3_file(mp3_tags(w)))
+        self.assertEqual(embed.unwritten(self.full, [p]), [(p, ["composer"])])
+
+    def test_only_the_details_the_book_has_are_checked(self):
+        """An empty detail is not embedded at all, so whatever the file
+        already had there stays - and is not compared."""
+        bare = {"media": {"metadata": {"title": "Holes", "authors": [], "narrators": []}}}
+        p = self.file("e.m4b", mp4_file([(b"\xa9nam", "Holes"), (b"\xa9alb", "Holes"),
+                                         (b"\xa9wrt", "Old Narrator")]))
+        self.assertEqual(embed.unwritten(bare, [p]), [])
+
+    def test_what_cannot_be_read_is_not_called_unwritten(self):
+        files = [
+            self.file("f.flac", b"fLaC" + bytes(100)),               # tagged another way
+            self.file("g.m4b", b"not an mp4 at all" + bytes(100)),
+            self.file("h.mp3", b"neither ID3 nor audio"),
+            self.file("i.mp3", b"ID3\x02\x00\x00" + _syncsafe(10) + bytes(10)),   # v2.2
+            self.file("j.mp3", mp3_file([(b"TIT2", "x")], flags=0x80)),          # unsynchronised
+            self.tmp / "gone.m4b",
+        ]
+        self.assertEqual(embed.unwritten(self.full, files), [])
+
+
+class TestPullReadsTheTagsBack(unittest.TestCase):
+    """Audiobookshelf takes a failed embed off its task list in the same
+    moment it marks it failed, so to the helper it looks done. The copy is
+    read back: untagged, it says so and records no fingerprint."""
+
+    class Tagging(Server):
+        """Embeds into real MP4s, as ffmpeg would - or, when `fails`, not at
+        all, while its task list says it is done just the same."""
+        fails = False
+
+        def embed_metadata(self, item_id):
+            self.embeds.append(item_id)
+            self.busy = 2
+            if self.fails:
+                return
+            want = embed.ffmetadata(self.item(item_id))
+            for ino in self.files:
+                self.files[ino] = mp4_file(mp4_tags(want))
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dev = self.tmp / "dev"
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        self.opts = {"devicePath": str(self.dev), "subdir": "AUDIOBOOKS", "renameM4b": False,
+                     "folderTemplate": "{author} - {title}", "writeTags": True}
+        patcher = mock.patch.object(sync.time, "sleep")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def pull(self, server):
+        rep = sync.pull(server, [ITEM], self.opts)
+        self.assertEqual(rep["errors"], [])
+        return rep
+
+    def recs(self):
+        entries = index_mod.load(str(self.dev))["entries"]
+        return [f["tags"] for e in entries.values() for f in e["files"]]
+
+    def test_a_good_embed_is_recorded_without_a_note(self):
+        s = self.Tagging({"1": mp4_file([]), "2": mp4_file([])})
+        rep = self.pull(s)
+        self.assertEqual(rep["notes"], [])
+        self.assertEqual(self.recs(), [embed.digest(s.item("li_1"))] * 2)
+
+    def test_an_embed_that_failed_quietly_is_noted_and_asked_again_next_time(self):
+        s = self.Tagging({"1": mp4_file([]), "2": mp4_file([])})
+        s.fails = True
+        rep = self.pull(s)
+        self.assertEqual(rep["copied"], 2, "the copy itself still goes ahead")
+        self.assertEqual(len(rep["notes"]), 1, rep["notes"])
+        self.assertIn("copied without tags - Audiobookshelf didn't write them", rep["notes"][0])
+        self.assertEqual(self.recs(), [None, None])
+        s.fails = False
+        rep = self.pull(s)
+        self.assertEqual(s.embeds, ["li_1", "li_1"], "did not ask for the tags again")
+        self.assertEqual(rep["notes"], [])
+        self.assertEqual(self.recs(), [embed.digest(s.item("li_1"))] * 2)
+
+    def test_one_file_left_untagged_is_enough(self):
+        s = self.Tagging({"1": mp4_file([]), "2": mp4_file([])})
+        real = s.embed_metadata
+
+        def half(item_id):
+            real(item_id)
+            s.files["2"] = mp4_file([])
+        s.embed_metadata = half
+        rep = self.pull(s)
+        self.assertEqual(len(rep["notes"]), 1)
+        self.assertEqual(self.recs(), [None, None])
 
 
 class TestEmbedApi(unittest.TestCase):

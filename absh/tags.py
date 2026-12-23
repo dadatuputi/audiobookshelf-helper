@@ -174,38 +174,135 @@ def _id3_text(payload):
     return s.replace("\x00", " ").strip()
 
 
-def _read_id3(path):
-    out = dict(EMPTY)
-    # The header says how long the tag is; the audio after it is never read.
+def _id3_frames(path):
+    """(major version, [(frame id, flags, payload)]) of the ID3v2 tag at the
+    start of a file, (None, []) when there is none. Only the tag is read: its
+    header says how long it is, and the audio after it is never touched."""
     with open(path, "rb") as f:
         data = f.read(10)
         if len(data) < 10 or data[:3] != b"ID3":
-            return out
+            return None, []
         data += f.read(_syncsafe(data[6:10]))
     major = data[3]
     size = _syncsafe(data[6:10])
     end = min(10 + size, len(data))
     i = 10
-    raw = {}
+    frames = []
     while i + 10 <= end:
         fid = data[i:i + 4]
         if not fid.strip(b"\x00"):
             break
         # v2.4 uses syncsafe frame sizes; v2.3 uses plain big-endian.
         fsize = _syncsafe(data[i + 4:i + 8]) if major >= 4 else struct.unpack(">I", data[i + 4:i + 8])[0]
+        flags = data[i + 8:i + 10]
         i += 10
         if fsize <= 0 or i + fsize > end:
             break
+        frames.append((fid, flags, data[i:i + fsize]))
+        i += fsize
+    return major, frames
+
+
+def _read_id3(path):
+    out = dict(EMPTY)
+    raw = {}
+    for fid, _flags, payload in _id3_frames(path)[1]:
         key = ID3_KEYS.get(fid)
         if key:
-            raw[key] = _id3_text(data[i:i + fsize])
-        i += fsize
+            raw[key] = _id3_text(payload)
     out["title"] = raw.get("title", "")
     out["author"] = raw.get("albumartist") or raw.get("author") or ""
     out["album"] = raw.get("album", "")
     m = re.match(r"\s*(\d+)", raw.get("track", "") or "")
     out["track"] = int(m.group(1)) if m else 0
     return out
+
+
+# ------------------------------------------------------ what an embed wrote
+# Audiobookshelf's Embed Metadata has ffmpeg write a book's details into its
+# files, under ffmpeg's names for them. These are the atoms and frames ffmpeg
+# puts those names in, for the ones a copy checks (embed.unwritten). An MP3
+# gets ID3v2.3 from it; grouping has no frame of its own there, so ffmpeg
+# writes a TXXX frame named "grouping" - TIT1 and GRP1, which other taggers
+# use, are read too, so a file whose grouping is in any of them counts.
+EMBED_MP4 = {b"\xa9nam": "title", b"\xa9ART": "artist", b"aART": "album_artist",
+             b"\xa9alb": "album", b"\xa9wrt": "composer", b"\xa9gen": "genre",
+             b"\xa9grp": "grouping"}
+EMBED_ID3 = {b"TIT2": "title", b"TPE1": "artist", b"TPE2": "album_artist",
+             b"TALB": "album", b"TCOM": "composer", b"TCON": "genre",
+             b"TIT1": "grouping", b"GRP1": "grouping"}
+
+
+def _id3_txxx(payload):
+    """(name, value) of a TXXX frame. The name ends at a terminator as wide
+    as the frame's encoding: two zero bytes, on a character boundary, for
+    UTF-16."""
+    if not payload:
+        return "", ""
+    enc, body = payload[0], payload[1:]
+    if enc in (1, 2):
+        cut = next((i for i in range(0, len(body) - 1, 2) if body[i:i + 2] == b"\x00\x00"), None)
+        width = 2
+    else:
+        cut, width = body.find(b"\x00"), 1
+        cut = None if cut < 0 else cut
+    if cut is None:
+        return _id3_text(payload), ""
+    name = _id3_text(bytes([enc]) + body[:cut])
+    return name, _id3_text(bytes([enc]) + body[cut + width:])
+
+
+def embedded(path):
+    """The text tags an embed checks, {ffmpeg's name: [values]}, read from the
+    file's own header with the built-in readers (never mutagen, whose answer
+    could differ with its version). None when this file cannot be read that
+    way: not an MP4 or an MP3 by its content, or a tag stored in a form this
+    does not decode - then nothing can be said about what was embedded."""
+    path = Path(path)
+    out = {}
+    with open(path, "rb") as f:
+        head = f.read(12)
+    if head[4:8] == b"ftyp":
+        with open(path, "rb") as f:
+            moov = _mp4_top_level(f, os.fstat(f.fileno()).st_size, b"moov")
+            if not moov:
+                return None
+            f.seek(moov[0])
+            data = f.read(moov[1] - moov[0])
+        found = _mp4_find(data, (b"udta", b"meta", b"ilst"))
+        if not found:
+            return out                     # an MP4 with no tags at all
+        for name, body, stop in _mp4_atoms(data, *found):
+            key = EMBED_MP4.get(name)
+            if key:
+                out.setdefault(key, []).append(_mp4_text(data, body, stop))
+        return out
+    if head[:3] == b"ID3":
+        major, frames = _id3_frames(path)
+        # v2.2 has three-letter frames; a tag-wide unsynchronisation or an
+        # extended header changes the bytes. ffmpeg writes none of these.
+        if major not in (3, 4) or head[5] & 0xC0:
+            return None
+        for fid, flags, payload in frames:
+            key = "grouping" if fid == b"TXXX" else EMBED_ID3.get(fid)
+            if not key:
+                continue
+            # A compressed, encrypted or unsynchronised frame is not text as it
+            # stands (v2.3 flags these in its second flag byte's top bits,
+            # v2.4 in its low ones).
+            if flags[1] & (0xE0 if major == 3 else 0x4F):
+                return None
+            if fid == b"TXXX":
+                name, value = _id3_txxx(payload)
+                if name.lower() != "grouping":
+                    continue
+            else:
+                value = _id3_text(payload)
+            out.setdefault(key, []).append(value)
+        return out
+    if len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0:
+        return out                         # MPEG audio with no tag in front
+    return None
 
 
 # --------------------------------------------------------------------- API

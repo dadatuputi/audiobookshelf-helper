@@ -480,6 +480,25 @@ on the player. **Done in the helper** (CLI, TUI, extension through the helper):
 - `absh/embed.py` keeps the server's `getFFMetadataObject` key for key, only
   to digest what an embed would write. A book is embedded again only when that
   digest differs from the one recorded on the player.
+- A failed embed looks finished: Audiobookshelf takes a failed task off
+  `/api/tasks` in the same moment it marks it failed (2.26 through 3.0.1), so
+  polling never sees `isFailed`. So after the copy each file is read back with
+  the built-in reader (headers only) and compared with what the embed was
+  asked to write: title, album, artist, album artist, composer (narrators),
+  genre and grouping (series) - from `moov/udta/meta/ilst` in .m4b/.m4a/.mp4,
+  and from ID3v2.3/2.4 in .mp3 (grouping is a `TXXX:grouping` frame there;
+  `TIT1`/`GRP1` count too). Spacing, Unicode form, case and the order of the
+  names in a list are ignored. Not compared: the description and comment
+  (long, free text), the year, and any other format (FLAC, Ogg, ...), which
+  is left unchecked rather than called untagged; so is a file whose tag is
+  stored in a form the reader does not decode. If a file differs, the copy
+  stands, the report says "copied without tags - Audiobookshelf didn't write
+  them; check its logs", and no digest is recorded, so the next copy asks
+  again. Checked against a real v3.0.1 embed on .m4b, .m4a, .mp3 and mixed
+  .m4b+.mp3 books (series, several authors and narrators, subtitles with
+  `; = # \`, non-ASCII titles, long HTML descriptions, cover art), with
+  ffmpeg 4.x and 6.1: every book matched; with the files or folder made read-only, every
+  failed embed was reported and was retried on the next copy.
 - Pulls go per file (`/api/items/:id?expanded=1`, `/file/:ino/download`).
   The index records each file's inode, size and mtime on the server and the
   tags digest; an unchanged file is not downloaded, a changed one is diffed in

@@ -686,12 +686,15 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     digest = embed.digest(full)
     had = {r.get("tags") for r in old.values()} if old else {None}
     refetch = False
+    asked = None                    # the details an embed was asked to write
     if config_mod.writes_tags(opts) and had != {digest}:
         try:
+            asked = full
             _embed_on_server(client, item["id"], step)
         except (EmbedRefused, AbsError) as e:
             report.note(title, f"copied without tags - {e}")
             digest = None
+            asked = None
         else:
             refetch = True
             full = _full_item(client, item) or full
@@ -789,6 +792,14 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                 pass
 
     step(len(files), len(files), entry_name)
+    if asked is not None and embed.unwritten(asked, dsts):
+        # The server said the embed was done, but it can say that of one that
+        # failed: Audiobookshelf takes a failed task off its list in the same
+        # moment it marks it failed. So the copies are read back. Without the
+        # fingerprint recorded, the next copy asks for the tags again.
+        report.note(title, "copied without tags - Audiobookshelf didn't write them; check its logs")
+        for r in out_files:
+            r["tags"] = None
     if kind == "dir" and rec:
         _drop_leftovers(root / entry_name, rec, {d.name for d in dsts})
     if changed or _record_differs(rec, item, out_files):
