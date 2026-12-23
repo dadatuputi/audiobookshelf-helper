@@ -517,14 +517,19 @@ def pull_cases():
                   "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": B64(b"not this")},
          "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
                                 "body": B64(zipped(disc[:2]))}}},
-        # The player is FAT or exFAT, where these two names are one file: the
-        # one written now. A recorded name that differs from it only in case
-        # is not a leftover to delete. (Both show here because this disk,
-        # and memfs, tell case apart.)
+        # The player is FAT or exFAT, where a name differing only in case
+        # opens the file written now: a recorded name like that is not a
+        # leftover to delete. The tree holds no file under the recorded
+        # name, so the outcome is the same whether the disk running this
+        # tells case apart or not (Linux does; Windows and macOS runners do
+        # not). With one there, the written file would keep the old name on
+        # those and sit beside it here. On a case-blind disk, deleting the
+        # recorded name would delete the new copy, so the vector still bites
+        # there; tests/js/folder.test.js runs it on a case-blind folder, and
+        # test_transfer covers the case-blind rule on Linux with a hard link.
         {"name": "copied again: a recorded name differing only in case is kept",
          "items": [hobbit], "opts": {"force": True},
-         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - CHAPTER ONE.m4a": B64(b"old 1"),
-                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
                   **index_tree({"J.R.R. Tolkien - The Hobbit": {
                       "itemId": "bk_h", "kind": "dir", "title": "The Hobbit",
                       "author": "J.R.R. Tolkien", "files": [

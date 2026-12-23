@@ -246,7 +246,11 @@ describe("where the browser differs on purpose", () => {
         return super.getDirectoryHandle(name, o);
       }
     }
-    const c = NAMING.pull.find((x) => x.name.includes("differing only in case"));
+    // The vector holds no file under the recorded name, so it comes out the
+    // same on any disk. On the player the old file is there, as here.
+    const v = NAMING.pull.find((x) => x.name.includes("differing only in case"));
+    const c = { ...v, tree: { ...v.tree,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - CHAPTER ONE.m4a": btoa("old 1") } };
     const dev = new FoldDir("device");
     await P.pull(F, dev, c);
     const folder = await (await dev.getDirectoryHandle("AUDIOBOOKS"))

@@ -559,9 +559,12 @@ class TestPullByBytes(unittest.TestCase):
         folder = self.tmp / "book"
         folder.mkdir()
         (folder / "001 - part 1.m4b").write_bytes(b"new")
-        # Linux tells the two names apart; a second link stands for the
-        # name the record holds, so deleting it shows as its absence.
-        os.link(folder / "001 - part 1.m4b", folder / "001 - Part 1.m4b")
+        # Windows and a Mac's own disks ignore case as the player does, so
+        # the recorded name already opens the file. Linux tells the two
+        # apart; there a second link stands for the name the record holds,
+        # so deleting it shows as its absence.
+        if not (folder / "001 - Part 1.m4b").exists():
+            os.link(folder / "001 - part 1.m4b", folder / "001 - Part 1.m4b")
         rec = {"files": [{"name": "001 - Part 1.m4b"}, {"name": "002 - Part 2.m4b"}]}
         sync._drop_leftovers(folder, rec, {"001 - part 1.m4b"})
         self.assertTrue((folder / "001 - Part 1.m4b").exists())
