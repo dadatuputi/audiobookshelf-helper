@@ -500,6 +500,21 @@ whole, with no embed. It could call the same endpoint, but its downloads are
 whole books, so it would re-copy every embedded book in full; the setting says
 it needs the helper, and the question is not asked in folder mode.
 
+### N18. Audiobookshelf v3 replaced the web client — FIXED (2026-12-23)
+v3.0.0 (2026-12-21) swapped the Vue client for a React one, moved the server
+to TypeScript on Node 24, and dropped the legacy user token. The daily
+upstream watch went red (#19): the harness could not build v3, and once it
+could, 10 of 12 real-server tests failed, all in the page UI; the API side
+was unchanged. **Status:** `58964f0` (harness) and `4cfa741` (page UI),
+merged in #20. The harness builds v3 (`build:server`,
+`fetch-client`, `REACT_CLIENT_PATH`) and reads `user.accessToken`; the page
+script tries v2's selectors first and then v3's (`[cy-id="MediaCard"]`, the
+item id from a React fiber prop, `[cy-id="library-toolbar"]`), so one script
+covers both. The real suite passes on v2.39.0, v3.0.0 and v3.0.1 in Chromium.
+Found on the way: the screenshots test passed only after an earlier test had
+ticked "Don't ask again"; run alone it waited on the tags question for good.
+It answers it now (#22). **Unverified:** Firefox against v3 locally; CI runs it.
+
 ## Todo
 
 ### T1. Consume ping's `release` and offer the update — DONE (`0138d94`)
