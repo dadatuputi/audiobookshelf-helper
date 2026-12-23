@@ -27,10 +27,13 @@ DOWNLOAD_TIMEOUT = 900  # a whole audiobook over a slow LAN
 class AbsError(RuntimeError):
     """Anything the server refused, with enough context to act on."""
 
-    def __init__(self, message, status=None, path=None):
+    def __init__(self, message, status=None, path=None, detail=None):
         super().__init__(message)
         self.status = status
         self.path = path
+        # The body the server sent with a refusal, as it sent it: some
+        # statuses mean more than one thing, and only the body says which.
+        self.detail = detail
 
 
 def _disposition_value(value):
@@ -204,7 +207,7 @@ class Client:
             elif e.code == 404:
                 hint = " - check the server URL"
             raise AbsError(f"Audiobookshelf {path} responded {e.code}{hint}. {detail}".strip(),
-                           status=e.code, path=path)
+                           status=e.code, path=path, detail=detail)
         except urllib.error.URLError as e:
             raise AbsError(f"cannot reach Audiobookshelf at {self.base}: {e.reason}", path=path)
 

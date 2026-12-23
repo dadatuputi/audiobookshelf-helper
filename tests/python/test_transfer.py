@@ -295,6 +295,40 @@ class TestPullByBytes(unittest.TestCase):
         self.assertIn("admin", rep["notes"][0])
         self.assertIsNone(self.rec()["files"][0]["tags"])
 
+    def test_a_400_for_an_embed_already_running_waits_for_it(self):
+        """Audiobookshelf answers 400 "Library item is already in queue or
+        processing" when the book is being embedded already: wait for that."""
+        s = Server({"111": book_file()})
+        real = s.embed_metadata
+
+        def busy(item_id):
+            real(item_id)
+            raise AbsError("Audiobookshelf /api/tools/... responded 400. "
+                           "Library item is already in queue or processing",
+                           status=400, detail="Library item is already in queue or processing")
+        s.embed_metadata = busy
+        rep = self.pull(s)
+        self.assertEqual(rep["notes"], [])
+        self.assertEqual(tags_in(self.book().read_bytes()), "Mossflower|1")
+        self.assertEqual(self.rec()["files"][0]["tags"], embed.digest(s.item("li_1")))
+
+    def test_a_400_for_a_book_it_cannot_embed_copies_as_is_and_says_so(self):
+        """Audiobookshelf also answers a bare 400 when the book is missing on
+        the server or has no audio tracks. Nothing is queued, so polling would
+        find nothing, call it done, and record tags that were never written."""
+        s = Server({"111": book_file()})
+
+        def refused(item_id):
+            raise AbsError("Audiobookshelf /api/tools/... responded 400. Bad Request",
+                           status=400, detail="Bad Request")
+        s.embed_metadata = refused
+        rep = self.pull(s)
+        self.assertEqual(rep["copied"], 1)
+        self.assertEqual(self.book().read_bytes(), book_file())
+        self.assertEqual(len(rep["notes"]), 1, rep)
+        self.assertIn("would not embed", rep["notes"][0])
+        self.assertIsNone(self.rec()["files"][0]["tags"])
+
     def test_an_embed_that_never_finishes_gives_up_and_copies_as_is(self):
         s = Server({"111": book_file()})
         s.embedding = lambda item_id: True

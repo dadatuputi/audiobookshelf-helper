@@ -452,6 +452,27 @@ class EmbedRefused(Exception):
     embed failed. The book is copied as it is, and the report says why."""
 
 
+_BUSY_MESSAGE = "already in queue or processing"
+
+
+def _already_embedding(client, item_id, err):
+    """Whether a 400 from embed-metadata means the book is being embedded.
+
+    Audiobookshelf (2.26 through 3.0.1) answers 400 for two things: a book
+    already queued or being embedded, with "Library item is already in queue
+    or processing"; and a book it cannot embed at all - missing on disk, no
+    audio tracks, not a book - with a bare "Bad Request". Waiting on the
+    second finds no task, calls the embed done, and records tags that were
+    never written. The message tells them apart; when a proxy has replaced
+    it, the task list does."""
+    if _BUSY_MESSAGE in (err.detail or "").lower():
+        return True
+    try:
+        return bool(client.embedding(item_id))
+    except AbsError:
+        return False
+
+
 def _embed_on_server(client, item_id, step):
     """Run Audiobookshelf's Embed Metadata on the book and wait for it.
 
@@ -462,7 +483,7 @@ def _embed_on_server(client, item_id, step):
     except AbsError as e:
         if e.status in (401, 403):
             raise EmbedRefused("embedding tags needs an API key that belongs to an admin in Audiobookshelf")
-        if e.status != 400:          # 400: already queued or running - wait for it
+        if e.status != 400 or not _already_embedding(client, item_id, e):
             raise EmbedRefused(f"Audiobookshelf would not embed: {e}")
     deadline = time.monotonic() + EMBED_TIMEOUT
     while True:
