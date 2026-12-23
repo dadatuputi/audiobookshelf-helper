@@ -270,6 +270,39 @@ class TestTags(unittest.TestCase):
         self.assertEqual(t["title"], "Chapter One")
         self.assertLess(n, 4096, f"read {n} bytes")
 
+    def test_mp4_odd_top_level_sizes(self):
+        """The walk's edge cases, read with the built-in reader directly so an
+        exception is not hidden by whatever tags.read falls back to."""
+        def atom(n, p):
+            return struct.pack(">I", len(p) + 8) + n + p
+        ftyp = atom(b"ftyp", b"M4A ")
+        tagged = mp4("Chapter One", "Brian Jacques", "Redwall")
+        moov = tagged[tagged.index(b"moov") - 4:]
+        body = moov[8:]
+
+        def read(name, blob):
+            p = self.tmp / name
+            p.write_bytes(blob)
+            return tags._read_mp4(p)
+
+        # Size 0 means "runs to the end of the file", which a last atom may say.
+        t = read("zero.m4b", ftyp + struct.pack(">I", 0) + b"moov" + body)
+        self.assertEqual((t["title"], t["album"]), ("Chapter One", "Redwall"))
+        # ...and an empty one at the very end has no tags, not an error.
+        self.assertEqual(read("zero-empty.m4b", ftyp + struct.pack(">I", 0) + b"moov"),
+                         tags.EMPTY)
+        # A moov that claims more than the file holds - a copy cut short.
+        self.assertEqual(read("cut.m4b", ftyp + moov[:len(moov) // 2]), tags.EMPTY)
+        self.assertEqual(read("cut-head.m4b", ftyp + moov[:6]), tags.EMPTY)
+        # A 64-bit header with fewer than its 16 bytes left before EOF.
+        self.assertEqual(read("short64.m4b", ftyp + struct.pack(">I", 1) + b"moov"
+                              + b"\x00\x00\x00\x00"), tags.EMPTY)
+        self.assertEqual(read("short64-mdat.m4b", ftyp + struct.pack(">I", 1)
+                              + b"mdat" + b"\x00\x00"), tags.EMPTY)
+        # Trailing bytes too few for any header after a good moov are ignored.
+        t = read("tail.m4b", ftyp + moov + b"\x00\x00\x00")
+        self.assertEqual(t["title"], "Chapter One")
+
     def test_id3_reads_the_tag_not_the_audio(self):
         tag = id3([(b"TIT2", "Holes"), (b"TPE2", "Louis Sachar"), (b"TRCK", "2")])
         p = self.sparse("big.mp3", tag, 200 * 1024 * 1024, b"\xff\xfb\x90\x00")
