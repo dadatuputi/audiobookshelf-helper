@@ -1452,7 +1452,33 @@ test.describe("updating an installed helper from the options page", () => {
   });
 
   test("the options page offers it, installs it, and the new helper answers", async () => {
-    const page = await optionsPage(ctx);
+    const page = await ctx.newPage();
+    // The update's port is one the background also tells about the copy
+    // queue and the shelf, unasked, as it tells every open popup. Those
+    // arrive here, mid-update, as they would when a copy is running.
+    await page.addInitScript(() => {
+      const connect = chrome.runtime.connect.bind(chrome.runtime);
+      chrome.runtime.connect = (...args) => {
+        const port = connect(...args);
+        const heard = [];
+        const listen = port.onMessage.addListener.bind(port.onMessage);
+        port.onMessage.addListener = (fn) => { heard.push(fn); listen(fn); };
+        const post = port.postMessage.bind(port);
+        port.postMessage = (m) => {
+          post(m);
+          if (!m || m.type !== "update") return;
+          setTimeout(() => {
+            for (const fn of heard) {
+              fn({ event: "job", job: { current: null, queue: [], last: null } }, port);
+              fn({ event: "status", status: { both: [], serverOnly: [], deviceOnly: [] } }, port);
+              fn({ ok: false, error: "an answer to someone else", rid: m.rid + 1000 }, port);
+            }
+          }, 0);
+        };
+        return port;
+      };
+    });
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
     await expect(page.locator("#helperVersion")).toHaveText("Helper version 1.0.0-alpha.1",
                                                             { timeout: 20_000 });
     await expect(page.locator("#updateState"))
