@@ -903,6 +903,17 @@ class TestRemove(DeviceBase):
         self.assertEqual(len(rep["removed"]), 1)
         self.assertEqual(len(rep["errors"]), 1)
 
+    def test_a_failure_is_kept_by_the_name_asked_for(self):
+        """The extension knows a removal by the entry's name, and the error
+        line leads with that name, not the book's title: so the failure is
+        kept by name too, or the page would call it removed."""
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        rep = sync.remove(["Brian Jacques - Redwall.m4a", "ghost", "../x"], self.opts)
+        self.assertEqual(rep["removed"], ["Brian Jacques - Redwall.m4a"])
+        self.assertEqual(rep["failed"], {"ghost": "not on the device",
+                                         "../x": "refusing a name that is not a single entry"})
+        self.assertIsNone(rep.book)
+
 
 # -------------------------------------------------------------- config
 class TestConfig(unittest.TestCase):

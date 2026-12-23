@@ -692,18 +692,21 @@ async function runJobs() {
       // The player went away partway: those were not tried, and wait for it.
       left = new Set(job.result.interrupted || []);
       if (left.size) JOBS.paused = { why: "player", player: job.player, since: Date.now() };
-      // An error line reads "<title>: why"; those items failed, the rest are done.
+      // An error line reads "<title>: why" - "<name>: why" for a removal,
+      // which knows the entry by its name; those items failed, the rest are
+      // done.
       const errs = (job.result.errors || []).map(String);
       // A note is worth saying but the book is fine - copied without tags.
       const notes = (job.result.notes || []).map(String);
       for (const it of todo) {
         if (left.has(it.ref)) { it.state = "waiting"; continue; }
-        // By id where the result says, since two editions can share a title
-        // and "<title>: why" cannot tell them apart; by title from a helper
-        // too old to say.
+        // By id (a removal's by name) where the result says, since two
+        // editions can share a title and "<title>: why" cannot tell them
+        // apart; by the line's lead from a helper too old to say.
+        const lead = job.op === "remove" ? it.ref : it.title;
         const byTitle = (lines) => {
-          const hit = lines.find((e) => e.startsWith(`${it.title}:`));
-          return hit ? hit.slice(it.title.length + 1).trim() : "";
+          const hit = lines.find((e) => e.startsWith(`${lead}:`));
+          return hit ? hit.slice(lead.length + 1).trim() : "";
         };
         const { failed, noted, wrote } = job.result;
         const bad = (failed && failed[it.ref]) || byTitle(errs);

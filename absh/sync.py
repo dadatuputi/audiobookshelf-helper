@@ -849,6 +849,10 @@ def remove(names, opts, emit=_noop):
 
     for name in names:
         name = str(name)
+        # What fails is kept by the name asked for as well: the extension
+        # knows a removal by the entry's name, and without this it found no
+        # failure under it and called the book removed.
+        report.book = name
         if not name or name in (".", "..") or Path(name).name != name:
             report.fail(name, "refusing a name that is not a single entry")
             continue
@@ -874,6 +878,7 @@ def remove(names, opts, emit=_noop):
             report["removed"].append(name)
         except OSError as e:
             report.fail(name, str(e))
+    report.book = None
 
     if report["removed"]:
         index_mod.forget(opts["devicePath"], report["removed"])

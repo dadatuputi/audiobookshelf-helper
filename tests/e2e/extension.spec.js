@@ -994,6 +994,54 @@ test.describe("full loop in a real browser", () => {
   });
 });
 
+/* What the background makes of a job's answer: a book that failed is not
+ * counted as done, whichever way it failed. */
+test.describe("a job's failures", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension and a native host");
+  let env;
+  test.beforeAll(async () => {
+    const { srv, port } = await startAbs();
+    const { lib, dev } = makeLibrary();
+    const absUrl = `http://127.0.0.1:${port}${BASE}`;
+    process.env.ABSH_DEVICE_ROOTS = dev;
+    const ctx = await launch(makeProfile(`${absUrl}/*`));
+    env = { ctx, srv, lib, dev, absUrl };
+    await (await configure(ctx, env)).close();
+  });
+  test.afterAll(async () => {
+    await env?.ctx?.close();
+    env?.srv?.close();
+  });
+
+  const run = async (job) => {
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const last = await page.evaluate(async (job) => {
+      const { data: added } = await chrome.runtime.sendMessage({ type: "jobAdd", player: "test", ...job });
+      const id = Math.max(...[added.current, ...added.queue].filter(Boolean).map((j) => j.id));
+      for (;;) {
+        const { data } = await chrome.runtime.sendMessage({ type: "jobState" });
+        if (data.last && data.last.id === id) return data.last;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }, job);
+    await page.close();
+    return Object.fromEntries(last.items.map((i) => [i.ref, [i.state, i.error || ""]]));
+  };
+
+  test("a removal that fails is not reported as removed", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    writeFileSync(join(env.dev, "AUDIOBOOKS", "Louis Sachar - Holes.m4a"), "audio");
+    const got = await run({ op: "remove", items: [
+      { key: "x", ref: "Nobody - Missing.m4a", title: "Missing" },
+      { key: "bk2", ref: "Louis Sachar - Holes.m4a", title: "Holes" }] });
+    expect(got).toEqual({ "Nobody - Missing.m4a": ["failed", "not on the device"],
+                          "Louis Sachar - Holes.m4a": ["done", ""] });
+    expect(deviceFiles(env.dev)).toEqual([]);
+  });
+});
+
 /* A device that is not plugged in must say so. The host reports a refused
  * command as ok:false rather than by failing, so it is easy to render that as
  * "nothing on the device" - which is a lie, and the exact kind that sends

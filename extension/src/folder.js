@@ -1434,6 +1434,9 @@
     const rep = report();
     for (let name of names) {
       name = String(name);
+      // Failures kept by the name asked for too, as sync.remove keeps them:
+      // the extension knows a removal by its name.
+      rep.book = name;
       if (!name || name === "." || name === ".." || pathName(name) !== name || name.includes("\\")) {
         rep.fail(name, "refusing a name that is not a single entry");
         continue;
@@ -1453,6 +1456,7 @@
         rep.fail(name, explain(e));
       }
     }
+    rep.book = null;
     if (rep.removed.length) await forgetIndex(dev, rep.removed);
     return rep;
   }
