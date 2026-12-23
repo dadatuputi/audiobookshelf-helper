@@ -139,7 +139,7 @@ test.describe("against a real Audiobookshelf", () => {
       // Sampling once for a password field raced that: on a slow load the
       // field was not there yet, login was skipped, and the run then waited
       // out its timeout for book cards on the login page.
-      await page.locator('input[type="password"], [id^="book-card-"]').first()
+      await page.locator('input[type="password"], [id^="book-card-"], [cy-id="MediaCard"]').first()
         .waitFor({ state: "attached", timeout: left() }).catch(() => {});
 
       if (await page.locator('input[type="password"]').count()) {
@@ -153,7 +153,7 @@ test.describe("against a real Audiobookshelf", () => {
         continue;
       }
 
-      cards = await page.locator('[id^="book-card-"]').first()
+      cards = await page.locator('[id^="book-card-"], [cy-id="MediaCard"]').first()
         .waitFor({ state: "attached", timeout: left() })
         .then(() => true).catch(() => false);
     }
@@ -171,7 +171,7 @@ test.describe("against a real Audiobookshelf", () => {
       // library. Guessing between those cost several rounds.
       const d = await page.evaluate(() => ({
         url: location.pathname,
-        cards: document.querySelectorAll('[id^="book-card-"]').length,
+        cards: document.querySelectorAll('[id^="book-card-"], [cy-id="MediaCard"]').length,
         script: !!document.getElementById("absh-sync-btn"),
         badges: document.querySelectorAll(".absh-badge").length,
         stamped: document.querySelectorAll("[data-absh-id]").length,
@@ -211,7 +211,7 @@ test.describe("against a real Audiobookshelf", () => {
     await expect(page.locator(".absh-badge").first())
       .toBeVisible({ timeout: 20_000 });
 
-    const cards = await page.locator('[id^="book-card-"]').count();
+    const cards = await page.locator('[id^="book-card-"], [cy-id="MediaCard"]').count();
     const badges = await page.locator(".absh-badge").count();
     expect(cards).toBeGreaterThan(0);
     expect(badges).toBe(cards);
@@ -230,7 +230,7 @@ test.describe("against a real Audiobookshelf", () => {
       .toBeVisible({ timeout: 20_000 });
 
     const pairs = await page.evaluate(() =>
-      [...document.querySelectorAll('[id^="book-card-"]')].map((card) => {
+      [...document.querySelectorAll('[id^="book-card-"], [cy-id="MediaCard"]')].map((card) => {
         const img = card.querySelector("img[alt]");
         const badge = card.querySelector(".absh-badge");
         return {
@@ -315,7 +315,7 @@ test.describe("against a real Audiobookshelf", () => {
     // Reached the way people reach it: inside the app, with no page load. A
     // content script matched against the address a page loaded at never saw
     // a book's page, which is how this went missing on a real server.
-    await page.evaluate((i) => window.$nuxt.$router.push(`/item/${i}`), id);
+    await page.evaluate((i) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(`/item/${i}`), id);
     const remove = page.locator("#absh-item button", { hasText: "Remove from" });
     await expect(remove).toBeVisible({ timeout: 30_000 });
     expect(await underPlay(page), "the buttons are not under Play").toBe(true);
@@ -360,7 +360,7 @@ test.describe("against a real Audiobookshelf", () => {
 
     damage();
     const id = await on.getAttribute("data-absh-id");
-    await page.evaluate((i) => window.$nuxt.$router.push(`/item/${i}`), id);
+    await page.evaluate((i) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(`/item/${i}`), id);
     const again = page.locator("#absh-item button", { hasText: "Force copy" });
     await expect(again).toBeVisible({ timeout: 30_000 });
     if (shots) await page.screenshot({ path: join(shots, "book-copy-again.png") });
@@ -472,7 +472,7 @@ test.describe("against a real Audiobookshelf", () => {
       .toContainText("✓ On ", { timeout: 45_000 });
     await page.screenshot({ path: join(dir, "library.png") });
     const id = await card.locator("div.absh-badge.absh-on").getAttribute("data-absh-id");
-    await page.evaluate((i) => window.$nuxt.$router.push(`/item/${i}`), id);
+    await page.evaluate((i) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(`/item/${i}`), id);
     const remove = page.locator("#absh-item button", { hasText: "Remove from" });
     await expect(remove).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: join(dir, "book-on.png") });
@@ -492,13 +492,19 @@ test.describe("against a real Audiobookshelf", () => {
     const col = await (await fetch(`${state.absUrl}/api/collections`, { method: "POST",
       headers: auth, body: JSON.stringify({ libraryId: state.libraryId,
                                             name: "Shelf of two", books: ids }) })).json();
-    await page.evaluate((p) => window.$nuxt.$router.push(p), `/collection/${col.id}`);
+    await page.evaluate((p) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(p), `/collection/${col.id}`);
     await expect(page.locator("#absh-group button")).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: join(dir, "collection.png") });
     await page.locator("#absh-group button").click();
     await expect(page.locator("#absh-group")).toContainText("✓ All 2", { timeout: 45_000 });
     await page.screenshot({ path: join(dir, "collection-done.png") });
     await fetch(`${state.absUrl}/api/collections/${col.id}`, { method: "DELETE", headers: auth });
+    const series = (await (await fetch(`${state.absUrl}/api/libraries/${state.libraryId}/series` +
+      "?limit=50", { headers: auth })).json()).results.find((x) => x.name === state.series.name);
+    await page.evaluate((p) => (window.$nuxt ? window.$nuxt.$router : window.next.router).push(p),
+                        `/library/${state.libraryId}/series/${series.id}`);
+    await expect(page.locator("#absh-group button")).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: join(dir, "series.png") });
     emptyDevice(state);
     await page.close();
   });
