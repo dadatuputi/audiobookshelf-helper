@@ -1036,5 +1036,133 @@ class TestTuiModel(unittest.TestCase):
         self.assertIn("2 selected", summarise(rows, {_key(rows[0]), _key(rows[1])}))
 
 
+class TestTuiActions(unittest.TestCase):
+    """What each key does to a selection, without a terminal: the sync calls
+    are stubbed and the screen refresh is skipped."""
+    STATUS = {
+        "both": [{"itemId": "li_1", "name": "A.m4a", "title": "Redwall",
+                  "author": "Brian Jacques", "bytes": 100, "stale": True,
+                  "item": {"id": "li_1"}},
+                 {"itemId": "li_3", "name": "B.m4a", "title": "Mossflower",
+                  "author": "Brian Jacques", "bytes": 100, "item": {"id": "li_3"}}],
+        "serverOnly": [], "deviceOnly": [], "free": {},
+    }
+
+    def setUp(self):
+        from absh import tui
+        self.tui = tui
+        self.app = tui.App({**config_mod.DEFAULTS, "absUrl": "http://x", "apiKey": "k",
+                            "writeTags": "never", "libraryId": "lib"})
+        self.app.rows = build_rows(self.STATUS)
+        self.app.refresh = lambda: None
+        for name in ("pull", "push", "remove"):
+            p = mock.patch.object(tui.sync_mod, name, return_value={})
+            setattr(self, name, p.start())
+            self.addCleanup(p.stop)
+
+    def select(self, *names):
+        self.app.selected = {_key(r) for r in self.app.rows if r["name"] in names}
+
+    def test_delete_removes_a_stale_book_instead_of_pulling_it(self):
+        self.select("A.m4a", "B.m4a")
+        self.app.act({self.tui.BOTH})
+        self.pull.assert_not_called()
+        self.assertEqual(sorted(self.remove.call_args[0][0]), ["A.m4a", "B.m4a"])
+
+    def test_pull_still_refreshes_a_stale_book(self):
+        self.select("A.m4a", "B.m4a")
+        self.app.act({self.tui.SERVER})
+        self.assertEqual(self.pull.call_args[0][1], [{"id": "li_1"}])
+        self.remove.assert_not_called()
+
+    def test_enter_never_removes(self):
+        self.select("B.m4a")
+        self.app.act()
+        self.remove.assert_not_called()
+        self.pull.assert_not_called()
+        self.assertIn("d", self.app.message)
+
+    def test_enter_pulls_a_stale_book_and_removes_nothing(self):
+        self.select("A.m4a", "B.m4a")
+        self.app.act()
+        self.assertEqual(self.pull.call_args[0][1], [{"id": "li_1"}])
+        self.remove.assert_not_called()
+
+    def test_enter_pulls_and_pushes_a_mixed_selection(self):
+        self.app.rows = build_rows({
+            "both": [], "free": {},
+            "serverOnly": [{"id": "li_9", "title": "Mattimeo"}],
+            "deviceOnly": [{"name": "C.m4a", "title": "Outcast", "path": "/d/C.m4a"}],
+        })
+        self.app.selected = {_key(r) for r in self.app.rows}
+        self.pull.return_value = {"copied": 1}
+        self.push.return_value = {"uploaded": 1}
+        self.app.cfg["folderId"] = "fold"
+        self.app.act()
+        self.assertEqual(self.pull.call_args[0][1], [{"id": "li_9", "title": "Mattimeo"}])
+        self.assertEqual(self.push.call_args[0][1][0]["name"], "C.m4a")
+        self.assertIn("copied 1", self.app.message)
+        self.assertIn("uploaded 1", self.app.message)
+
+
+class TestConfigPathIsKept(unittest.TestCase):
+    """`absh --config other.json ...` writes other.json, and writes only what
+    the file held plus what changed - never the environment's values."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.default = self.tmp / "default.json"
+        self.other = self.tmp / "other.json"
+        self.other.write_text(json.dumps({"absUrl": "http://old", "subdir": "BOOKS"}))
+        env = {"ABSH_CONFIG": str(self.default), "ABSH_API_KEY": "from-env"}
+        p = mock.patch.dict("os.environ", env)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_cli_config_writes_the_chosen_file_without_env_values(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = cli.main(["--config", str(self.other), "config", "--url", "http://new"])
+        self.assertEqual(rc, 0)
+        self.assertFalse(self.default.exists())
+        data = json.loads(self.other.read_text())
+        self.assertEqual(data["absUrl"], "http://new")
+        self.assertEqual(data["subdir"], "BOOKS")
+        self.assertNotEqual(data.get("apiKey"), "from-env")
+
+    def test_cli_config_names_the_chosen_file(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli.main(["--config", str(self.other), "config"])
+        self.assertIn(str(self.other), buf.getvalue())
+
+    def test_tui_settings_save_to_the_chosen_file_without_env_values(self):
+        from absh import tui
+        cfg = config_mod.load(path=self.other)
+        app = tui.App(cfg, config_path=self.other)
+        app.refresh = lambda: None
+        app.cfg["subdir"] = "AUDIO"
+        tui._save(app, "subdir", "folder set")
+        self.assertFalse(self.default.exists())
+        data = json.loads(self.other.read_text())
+        self.assertEqual(data["subdir"], "AUDIO")
+        self.assertEqual(data["absUrl"], "http://old")
+        self.assertNotEqual(data.get("apiKey"), "from-env")
+
+    def test_update_keeps_the_files_own_keys_and_writes_no_defaults(self):
+        self.other.write_text(json.dumps({"absUrl": "http://old", "futureKey": 7}))
+        config_mod.update({"subdir": "AUDIO"}, path=self.other)
+        self.assertEqual(json.loads(self.other.read_text()),
+                         {"absUrl": "http://old", "futureKey": 7, "subdir": "AUDIO"})
+
+    def test_tui_tag_answer_is_remembered_in_the_chosen_file(self):
+        from absh import tui
+        app = tui.App(config_mod.load(path=self.other), config_path=self.other)
+        app.ask = lambda label: "a"
+        self.assertTrue(app.write_tags())
+        self.assertFalse(self.default.exists())
+        self.assertEqual(json.loads(self.other.read_text())["writeTags"], "always")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
