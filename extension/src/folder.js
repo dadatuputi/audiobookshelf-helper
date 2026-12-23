@@ -605,10 +605,17 @@
   }
 
   /** device._dir_stats: every file under a folder, at any depth. */
+  /* Anything hidden inside a book folder - a name, or a folder on its way,
+     starting with a dot - is not a track of it: macOS writes an AppleDouble
+     "._01.mp3" beside each file it copies to a FAT card, and a stopped copy
+     leaves its ".absh-part-" folder. Both end in an audio suffix, and sorting
+     first they were read for the book's tags and uploaded on push. The
+     helper's device._dir_stats skips the same. */
   async function dirStats(dir, prefix) {
     const all = [];
     const walk = async (d, parts) => {
       for (const [name, h] of await sortedChildren(d)) {
+        if (name.startsWith(".")) continue;
         if (h.kind === "directory") await walk(h, parts.concat(name));
         else all.push({ parts: parts.concat(name), handle: h, size: (await h.getFile()).size });
       }

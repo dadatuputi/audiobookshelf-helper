@@ -681,6 +681,8 @@ def push_cases():
                   "AUDIOBOOKS/Big Book/01.m4a": B64(mp4({b"\xa9nam": "Part 1",
                                                           b"\xa9alb": "Big", b"aART": "Au"})),
                   "AUDIOBOOKS/Big Book/cover.jpg": B64(b"x"),
+                  "AUDIOBOOKS/Big Book/._01.m4a": B64(b"AppleDouble"),
+                  "AUDIOBOOKS/Big Book/.absh-part-1/01.m4a": B64(b"half"),
                   "AUDIOBOOKS/Big Book/sub/03.mp3": B64(b"tagless")}},
         {"name": "a book this tool put there keeps its index record", "push": ["Holes.m4a"],
          "tree": {"AUDIOBOOKS/Holes.m4a": B64(audio(50)),
@@ -845,6 +847,9 @@ def device_cases():
         "AUDIOBOOKS/Hobbit parts/Disc 10/01.m4a": B64(audio(11)),
         "AUDIOBOOKS/Hobbit parts/Disc 2/01.m4a": B64(audio(12)),
         "AUDIOBOOKS/Hobbit parts/._01.m4a": B64(audio(4)),
+        # Hidden inside a book: not one of its tracks, at any depth.
+        "AUDIOBOOKS/Hobbit parts/.absh-part-x/00.m4a": B64(audio(3)),
+        "AUDIOBOOKS/Hobbit parts/Disc 2/._01.m4a": B64(audio(2)),
         "AUDIOBOOKS/Hobbit parts/Cover.JPG": B64(audio(9)),
         # Clutter the shelf ignores.
         "AUDIOBOOKS/Player.db": B64(b"db"),

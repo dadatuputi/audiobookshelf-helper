@@ -14,6 +14,11 @@
       "name": "Brian Jacques - Redwall.m4a"
      },
      {
+      "itemId": "li_t",
+      "matchedBy": "tags",
+      "name": "Hobbit parts"
+     },
+     {
       "itemId": "li_h",
       "matchedBy": "tags",
       "name": "Holes_rip.m4a"
@@ -30,7 +35,6 @@
      }
     ],
     "deviceOnly": [
-     "Hobbit parts",
      "Scruffy_rip.m4a",
      "Untagged.WAV",
      "Vol.2 of Something"
@@ -81,14 +85,13 @@
       "title": "Redwall"
      },
      {
-      "author": "",
-      "bytes": 289,
-      "files": 6,
+      "author": "JRR Tolkien",
+      "bytes": 285,
+      "files": 5,
       "itemId": null,
       "kind": "dir",
       "name": "Hobbit parts",
       "paths": [
-       "AUDIOBOOKS/Hobbit parts/._01.m4a",
        "AUDIOBOOKS/Hobbit parts/Disc 1/01.m4a",
        "AUDIOBOOKS/Hobbit parts/Disc 1.m4a",
        "AUDIOBOOKS/Hobbit parts/Disc 10/01.m4a",
@@ -96,7 +99,7 @@
       ],
       "series": "",
       "source": "tags",
-      "title": "Hobbit parts"
+      "title": "Hobbit, The"
      },
      {
       "author": "Louis Sachar",
@@ -186,7 +189,6 @@
      }
     ],
     "serverOnly": [
-     "li_t",
      "li_d2"
     ]
    },
@@ -203,10 +205,12 @@
     "AUDIOBOOKS/Cover.jpg": "anBn",
     "AUDIOBOOKS/Empty folder": null,
     "AUDIOBOOKS/Hobbit parts/._01.m4a": "HyYtNA==",
+    "AUDIOBOOKS/Hobbit parts/.absh-part-x/00.m4a": "HyYt",
     "AUDIOBOOKS/Hobbit parts/Cover.JPG": "HyYtNDtCSVBX",
     "AUDIOBOOKS/Hobbit parts/Disc 1.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAFJtb292AAAASnVkdGEAAABCbWV0YQAAAAAAAAA2aWxzdAAAAC6pbmFtAAAAJmRhdGEAAAABAAAAAFNvcnRzIGFmdGVyIHRoZSBmb2xkZXI=",
     "AUDIOBOOKS/Hobbit parts/Disc 1/01.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAIttb292AAAAg3VkdGEAAAB7bWV0YQAAAAAAAABvaWxzdAAAACGpbmFtAAAAGWRhdGEAAAABAAAAAENoYXB0ZXIgMQAAACOpYWxiAAAAG2RhdGEAAAABAAAAAEhvYmJpdCwgVGhlAAAAI2FBUlQAAAAbZGF0YQAAAAEAAAAASlJSIFRvbGtpZW4=",
     "AUDIOBOOKS/Hobbit parts/Disc 10/01.m4a": "HyYtNDtCSVBXXmU=",
+    "AUDIOBOOKS/Hobbit parts/Disc 2/._01.m4a": "HyY=",
     "AUDIOBOOKS/Hobbit parts/Disc 2/01.m4a": "HyYtNDtCSVBXXmVs",
     "AUDIOBOOKS/Holes_rip.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAGVtb292AAAAXXVkdGEAAABVbWV0YQAAAAAAAABJaWxzdAAAAB2pbmFtAAAAFWRhdGEAAAABAAAAAEhvbGVzAAAAJGFBUlQAAAAcZGF0YQAAAAEAAAAATG91aXMgU2FjaGFy",
     "AUDIOBOOKS/Only a cover/cover.jpg": "Yw==",
@@ -294,13 +298,12 @@
      },
      {
       "author": "",
-      "bytes": 289,
-      "files": 6,
+      "bytes": 285,
+      "files": 5,
       "itemId": null,
       "kind": "dir",
       "name": "Hobbit parts",
       "paths": [
-       "AUDIOBOOKS/Hobbit parts/._01.m4a",
        "AUDIOBOOKS/Hobbit parts/Disc 1/01.m4a",
        "AUDIOBOOKS/Hobbit parts/Disc 1.m4a",
        "AUDIOBOOKS/Hobbit parts/Disc 10/01.m4a",
@@ -417,10 +420,12 @@
     "AUDIOBOOKS/Cover.jpg": "anBn",
     "AUDIOBOOKS/Empty folder": null,
     "AUDIOBOOKS/Hobbit parts/._01.m4a": "HyYtNA==",
+    "AUDIOBOOKS/Hobbit parts/.absh-part-x/00.m4a": "HyYt",
     "AUDIOBOOKS/Hobbit parts/Cover.JPG": "HyYtNDtCSVBX",
     "AUDIOBOOKS/Hobbit parts/Disc 1.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAFJtb292AAAASnVkdGEAAABCbWV0YQAAAAAAAAA2aWxzdAAAAC6pbmFtAAAAJmRhdGEAAAABAAAAAFNvcnRzIGFmdGVyIHRoZSBmb2xkZXI=",
     "AUDIOBOOKS/Hobbit parts/Disc 1/01.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAIttb292AAAAg3VkdGEAAAB7bWV0YQAAAAAAAABvaWxzdAAAACGpbmFtAAAAGWRhdGEAAAABAAAAAENoYXB0ZXIgMQAAACOpYWxiAAAAG2RhdGEAAAABAAAAAEhvYmJpdCwgVGhlAAAAI2FBUlQAAAAbZGF0YQAAAAEAAAAASlJSIFRvbGtpZW4=",
     "AUDIOBOOKS/Hobbit parts/Disc 10/01.m4a": "HyYtNDtCSVBXXmU=",
+    "AUDIOBOOKS/Hobbit parts/Disc 2/._01.m4a": "HyY=",
     "AUDIOBOOKS/Hobbit parts/Disc 2/01.m4a": "HyYtNDtCSVBXXmVs",
     "AUDIOBOOKS/Holes_rip.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAGVtb292AAAAXXVkdGEAAABVbWV0YQAAAAAAAABJaWxzdAAAAB2pbmFtAAAAFWRhdGEAAAABAAAAAEhvbGVzAAAAJGFBUlQAAAAcZGF0YQAAAAEAAAAATG91aXMgU2FjaGFy",
     "AUDIOBOOKS/Only a cover/cover.jpg": "Yw==",
