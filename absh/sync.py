@@ -25,7 +25,7 @@ from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
-from .device import device_root
+from .device import device_root, stale
 from .naming import AUDIO_EXT, MAX_NAME, clean, fit, free_name, out_ext, source_ext, target_name
 
 
@@ -158,25 +158,41 @@ def pull_book(client, item, opts, report, emit=_noop):
     if full is not None:
         return _pull_files(client, item, full, opts, report, step, root, name, rename)
 
-    if not opts.get("force"):
-        have = already_on_device(opts, item)
-        if have:
-            report["skipped"] += 1
-            step(1, 1, have)
-            return have
+    force = bool(opts.get("force"))
+    have = already_on_device(opts, item)
+    was = index_mod.load(opts["devicePath"]).get("entries", {}).get(have) if have else None
+    was = was if isinstance(was, dict) else {}
+    # Changed on the server since it was copied: fetched again and compared,
+    # and only what differs is written, as a forced copy does. Skipping it
+    # would leave "Update on player" doing nothing, for good.
+    changed = bool(have) and stale({"source": "index", "itemUpdatedAt": was.get("itemUpdatedAt")}, item)
+    if have and not force and not changed:
+        report["skipped"] += 1
+        step(1, 1, have)
+        return have
 
-    try:
-        name = free_name(name, item, taken_names(opts["devicePath"], root))
-    except ValueError as e:
-        report.fail(title, str(e))
-        return None
-    was = index_mod.load(opts["devicePath"]).get("entries", {}).get(name)
+    if have:
+        # Into the place it already has, so it is not copied twice, and
+        # under the names its files have there now, which may be ones given
+        # them on the player.
+        name = Path(have).stem if was.get("kind") == "file" else have
+        have_names = [have] if was.get("kind") == "file" else \
+            [n for n in (f.get("name") if isinstance(f, dict) else None
+                         for f in was.get("files") or []) if n]
+    else:
+        try:
+            name = free_name(name, item, taken_names(opts["devicePath"], root))
+        except ValueError as e:
+            report.fail(title, str(e))
+            return None
+        have_names = []
     got = _download(client, item, root, name, rename, report, step, opts["devicePath"],
-                    force=bool(opts.get("force")))
+                    force=force or changed, have=have,
+                    have_kind=was.get("kind") if have else None, have_names=have_names)
     if got is None:
         return None
     written, entry_name, kind, src_ext = got
-    if kind == "dir" and isinstance(was, dict) and was.get("itemId") == item.get("id"):
+    if kind == "dir" and was.get("kind") == "dir":
         _drop_leftovers(root / entry_name, was, {p.name for p in written})
 
     index_mod.record(opts["devicePath"], entry_name, item,
@@ -186,8 +202,37 @@ def pull_book(client, item, opts, report, emit=_noop):
     return entry_name
 
 
-def _download(client, item, root, name, rename, report, step, device_path, force=False):
+def _valid_name(n):
+    """A plain file name, as the index should hold: none that leads out."""
+    return isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n
+
+
+def _put(dst, src_open, force, report):
+    """Write one file of a downloaded book to the player: whole when it is
+    not there, only the sectors that differ when forced, else left be.
+    Written whole or not at all, so one that exists is complete."""
+    if dst.exists() and force:
+        with src_open() as src:
+            n = _diff_write(dst, src)
+        report["written"] += n
+        report["copied" if n else "skipped"] += 1
+    elif dst.exists():
+        report["skipped"] += 1
+    else:
+        with src_open() as src:
+            _write_whole(dst, lambda out: shutil.copyfileobj(src, out))
+        report["written"] += dst.stat().st_size
+        report["copied"] += 1
+
+
+def _download(client, item, root, name, rename, report, step, device_path, force=False,
+              have=None, have_kind=None, have_names=()):
     """Fetch over the API. One file, or a zip for a multi-file book.
+
+    `have` is the book's entry on the player when it is there already, and
+    `have_names` the names its files have there, kept when there is one for
+    each file downloaded: a book renamed on the player is written over, not
+    copied beside itself.
 
     Raises DeviceGone if the player is not there to write to, rather than
     making its folders again: on a Mac that would put /Volumes/<player> on
@@ -209,7 +254,8 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             raise DeviceGone()
         if "zip" in ctype or srcname.lower().endswith(".zip"):
             target = root / name
-            target.mkdir(parents=True, exist_ok=True)
+            if have_kind != "file":
+                target.mkdir(parents=True, exist_ok=True)
             written = []
             src_ext = ""
             with zipfile.ZipFile(tmp) as z:
@@ -217,35 +263,50 @@ def _download(client, item, root, name, rename, report, step, device_path, force
                 if not members:
                     report.fail(title, "download contained no audio files")
                     return None
+                if have_kind == "file":
+                    # One file on the player. Still one on the server - zipped
+                    # because its folder holds a cover too - it goes over it;
+                    # more than one, and a folder made beside the file would
+                    # leave the book there twice, so as _pull_files says it.
+                    if len(members) != 1:
+                        report.fail(title, f"the book is now {len(members)} file(s) on the server "
+                                           f"but not on the player; remove it from the player and "
+                                           f"copy it again")
+                        return None
+                    dst = root / have
+                    step(1, 1, dst.name)
+                    _put(dst, lambda: z.open(members[0]), force, report)
+                    return [dst], have, "file", Path(members[0]).suffix.lower()
+                keep = len(have_names) == len(members)
                 for i, member in enumerate(sorted(members), 1):
                     src_ext = src_ext or Path(member).suffix.lower()
                     ext = out_ext(member, rename)
                     # Names are rebuilt from the index, never taken from the
                     # archive, so a crafted zip cannot escape the target dir.
                     part = fit(clean(Path(member).stem), MAX_NAME - 6 - len(ext))
-                    dst = target / f"{i:03d} - {part}{ext}"
+                    dst = target / (have_names[i - 1] if keep and _valid_name(have_names[i - 1])
+                                    else f"{i:03d} - {part}{ext}")
                     step(i, len(members), dst.name)
-                    # Written whole or not at all, so one that exists is
-                    # complete: a book cut off at file 20 carries on at 21.
-                    if dst.exists() and force:
-                        # Forced: only the sectors that differ are written.
-                        with z.open(member) as src:
-                            n = _diff_write(dst, src)
-                        report["written"] += n
-                        report["copied" if n else "skipped"] += 1
-                    elif dst.exists():
-                        report["skipped"] += 1
-                    else:
-                        with z.open(member) as src:
-                            _write_whole(dst, lambda out: shutil.copyfileobj(src, out))
-                        report["written"] += dst.stat().st_size
-                        report["copied"] += 1
+                    # One that exists is complete: a book cut off at file 20
+                    # carries on at 21. Forced, only what differs is written.
+                    _put(dst, lambda: z.open(member), force, report)
                     written.append(dst)
             return written, name, "dir", src_ext
 
         src_ext = Path(srcname).suffix.lower()
         ext = out_ext(srcname, rename)
-        dst = root / f"{name}{ext}"
+        if have_kind == "dir":
+            # One file now, in a folder of its own on the player: it stays
+            # there, as _pull_files keeps it, rather than land beside it.
+            target = root / name
+            target.mkdir(parents=True, exist_ok=True)
+            part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - len(ext))
+            dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
+                            else f"001 - {part}{ext}")
+            step(1, 1, dst.name)
+            _put(dst, lambda: open(tmp, "rb"), force, report)
+            return [dst], name, "dir", src_ext
+        dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
         dst.parent.mkdir(parents=True, exist_ok=True)
         step(1, 1, dst.name)
         if dst.exists() and force:

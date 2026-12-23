@@ -1073,17 +1073,21 @@
 
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item);
     let haveNames = [];
-    let was = null;
-    if (have && !opts.force) {
+    const was = have ? ((await loadIndex(dev)).entries[have] || {}) : null;
+    // Changed on the server since it was copied: fetched again and compared,
+    // and only what differs is written, as a forced copy does. Skipping it
+    // would leave "Update on player" doing nothing, for good.
+    const changed = !!have && stale({ source: "index", itemUpdatedAt: was.itemUpdatedAt }, item);
+    const force = !!opts.force || changed;
+    if (have && !force) {
       rep.skipped += 1;
       step(1, 1, have);
       return have;
     }
 
     if (have) {
-      // Force copy: into the place it already has, so it is not made twice.
-      const rec = (await loadIndex(dev)).entries[have] || {};
-      was = rec;
+      // Into the place it already has, so it is not made twice.
+      const rec = was;
       name = rec.kind === "file" ? stem(have) : have;
       // The names its files have now, which may not be the ones this would
       // give them: kept, so they are written over rather than copied twice.
@@ -1105,7 +1109,19 @@
       const srcname = m ? m[1] : title + ".bin";
       const root = await dirAt(dev, sub, true);
       if (r.contentType.toLowerCase().includes("zip") || srcname.toLowerCase().endsWith(".zip")) {
-        got = await unzipBook(r.blob, root, name, rename, rep, title, step, !!opts.force, haveNames);
+        got = await unzipBook(r.blob, root, name, rename, rep, title, step, force, haveNames,
+                              was && was.kind, have);
+      } else if (was && was.kind === "dir") {
+        // One file now, in a folder of its own on the player: it stays there,
+        // as the helper keeps it, rather than land beside it.
+        const srcExt = suffix(srcname).toLowerCase();
+        const ext = outExt(srcname, rename);
+        const target = await root.getDirectoryHandle(name, { create: true });
+        const dstName = haveNames.length === 1 && validName(haveNames[0]) ? haveNames[0]
+          : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - ext.length)}${ext}`;
+        step(1, 1, dstName);
+        await putBlob(target, dstName, r.blob, force, rep);
+        got = { written: [[target, dstName]], entry: name, kind: "dir", srcExt };
       } else {
         const srcExt = suffix(srcname).toLowerCase();
         const dstName = haveNames.length === 1 && haveNames[0] === have ? have
@@ -1113,7 +1129,7 @@
         step(1, 1, dstName);
         const there = await child(root, dstName);
         if (there && there.kind === "file" && (await there.getFile()).size === r.blob.size
-            && (!opts.force || (await sameBytes(await there.getFile(), r.blob)))) {
+            && (!force || (await sameBytes(await there.getFile(), r.blob)))) {
           rep.skipped += 1;
         } else if (there) {
           await writeBlob(there, r.blob);
@@ -1182,8 +1198,30 @@
     return typeof n === "string" && n !== "" && n !== "." && n !== ".." && !/[/\\]/.test(n);
   }
 
-  async function unzipBook(blob, root, name, rename, rep, title, step, force = false, haveNames = []) {
-    const target = await root.getDirectoryHandle(name, { create: true });
+  /** sync._put: one file of a book onto the player. Whole when it is not
+   *  there, rewritten when forced and its bytes differ, else left be. */
+  async function putBlob(dir, name, blob, force, rep) {
+    const there = await child(dir, name);
+    if (there && force) {
+      if (there.kind === "file" && (await sameBytes(await there.getFile(), blob))) {
+        rep.skipped += 1;
+      } else {
+        await writeBlob(there, blob);
+        rep.written += blob.size;
+        rep.copied += 1;
+      }
+    } else if (there) {
+      rep.skipped += 1;
+    } else {
+      await createWhole(dir, name, (fh) => writeBlob(fh, blob));
+      rep.written += blob.size;
+      rep.copied += 1;
+    }
+  }
+
+  async function unzipBook(blob, root, name, rename, rep, title, step, force = false, haveNames = [],
+                           haveKind = null, have = null) {
+    const target = haveKind === "file" ? null : await root.getDirectoryHandle(name, { create: true });
     const all = await zipEntries(blob);
     // zipfile.getinfo: the last member of a given name is the one opened.
     const byName = new Map(all.map((e) => [e.name, e]));
@@ -1193,6 +1231,20 @@
     if (!members.length) {
       rep.fail(title, "download contained no audio files");
       return null;
+    }
+    if (haveKind === "file") {
+      // One file on the player. Still one on the server - zipped because its
+      // folder holds a cover too - it goes over it; more than one, and a
+      // folder made beside the file would leave the book there twice.
+      if (members.length !== 1) {
+        rep.fail(title, `the book is now ${members.length} file(s) on the server but not on the `
+                        + "player; remove it from the player and copy it again");
+        return null;
+      }
+      step(1, 1, have);
+      const part = await new Response(await zipMemberStream(blob, byName.get(members[0]))).blob();
+      await putBlob(root, have, part, force, rep);
+      return { written: [[root, have]], entry: have, kind: "file", srcExt: suffix(members[0]).toLowerCase() };
     }
     const written = [];
     let srcExt = "";
