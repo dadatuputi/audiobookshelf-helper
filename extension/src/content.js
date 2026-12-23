@@ -981,7 +981,9 @@
       // The copy queue moved on, or a copy finished and the player changed.
       if (msg && msg.type === "job" && msg.job) setJob(msg.job);
       // The shelf the background read for everyone is for one library; a
-      // page on another keeps its own.
+      // page on another keeps its own. That needs status.libraryId: a helper
+      // older than that field sends none, and its shelf is taken whatever
+      // library this page is on.
       if (msg && msg.type === "status" && msg.status &&
           !(STATUS_LIB && msg.status.libraryId && msg.status.libraryId !== STATUS_LIB)) {
         STATUS = msg.status;
