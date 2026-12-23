@@ -180,8 +180,14 @@ class TestDispatch(unittest.TestCase):
             n = struct.unpack("<I", p.stdout.read(4))[0]
             got.append(json.loads(p.stdout.read(n)))
         try:
-            p.stdin.write(frame([{"cmd": "pull", "rid": 1}, {"cmd": "update", "rid": 2},
-                                 {"cmd": "ping", "rid": 3}]))
+            p.stdin.write(frame([{"cmd": "pull", "rid": 1}]))
+            p.stdin.flush()
+            # Let the pull get going first, as a copy has when the page asks
+            # for an update. An update read with nothing ahead of it starts
+            # at once, and a ping read beside it rightly waits.
+            import time
+            time.sleep(1)
+            p.stdin.write(frame([{"cmd": "update", "rid": 2}, {"cmd": "ping", "rid": 3}]))
             p.stdin.flush()
             t = threading.Thread(target=read, daemon=True)
             t.start()
