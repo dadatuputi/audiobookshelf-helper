@@ -64,11 +64,15 @@
     return out;
   }
 
-  /** Serves a case's downloads exactly as fetch would hand them over. */
-  function fakeClient(downloads) {
+  /** Serves a case's downloads exactly as fetch would hand them over, and
+   *  its expanded items, for their chapters. */
+  function fakeClient(downloads, expanded = {}) {
     const uploads = [];
     return {
       uploads,
+      async item(id) {
+        return Object.prototype.hasOwnProperty.call(expanded, id) ? expanded[id] : null;
+      },
       async download(id) {
         const d = downloads[id];
         return { contentType: d.contentType || "", disposition: d.disposition || "",
@@ -87,7 +91,8 @@
     const opts = { subdir: "AUDIOBOOKS", renameM4b: true,
                    folderTemplate: "{author} - {title}", ...c.opts };
     const events = [];
-    const rep = await F.pull(fakeClient(c.downloads), dev, c.items, opts, (e) => events.push(e));
+    const rep = await F.pull(fakeClient(c.downloads, c.expanded), dev, c.items, opts,
+                             (e) => events.push(e));
     return { report: view(rep), tree: await readTree(F, dev), index: await readIndex(F, dev),
              events: plain(events) };
   }

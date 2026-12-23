@@ -69,10 +69,13 @@ def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def record(device_path, name, item, files, kind, source_ext=""):
-    """Note that `name` on the device is library item `item`."""
+def record(device_path, name, item, files, kind, source_ext="", cues=None):
+    """Note that `name` on the device is library item `item`.
+
+    `cues` are the cue sheets written beside it, when cue sheets are on; a
+    record without the key is of a book copied while they were off."""
     data = load(device_path)
-    data.setdefault("entries", {})[name] = {
+    rec = data.setdefault("entries", {})[name] = {
         "itemId": item.get("id"),
         "title": item.get("title") or "",
         "author": item.get("author") or "",
@@ -84,6 +87,8 @@ def record(device_path, name, item, files, kind, source_ext=""):
         "itemUpdatedAt": item.get("updatedAt") or 0,
         "syncedAt": _now(),
     }
+    if cues is not None:
+        rec["cues"] = cues
     save(device_path, data)
     return data
 

@@ -706,7 +706,7 @@
     }
   }
 
-  async function recordIndex(dev, name, item, files, kind, srcExt) {
+  async function recordIndex(dev, name, item, files, kind, srcExt, cues = null) {
     const data = await loadIndex(dev);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
@@ -714,6 +714,7 @@
       kind, sourceExt: srcExt || "",
       bytes: files.reduce((n, f) => n + (f.size || 0), 0),
       files, itemUpdatedAt: item.updatedAt || 0, syncedAt: utcNow(),
+      ...(cues === null ? {} : { cues }),
     };
     await saveIndex(dev, data);
   }
@@ -874,6 +875,130 @@
     };
   }
 
+  /* -------------------------------------------------------- cue sheets
+   * absh/cues.py: a cue sheet of the book's chapters beside each file, for
+   * Rockbox, which ignores the chapters inside an .m4b. The text is held to
+   * the Python byte for byte by the cue vectors in naming.json. */
+
+  const CUE_MARK = "REM made by audiobookshelf-helper";
+  const CUE_EXT = ".cue";
+  const CUE_MAX_TRACKS = 98;
+  const CUE_SLACK = 0.5;
+  const CUE_CONTROL = /[\x00-\x1f\x7f]/g;
+
+  /** cues.text: no double quotes, plain spaces only, 80 characters at most
+   *  - counted by code point, as Python slices. */
+  function cueText(s) {
+    const t = String(s).replace(/"/g, "'").replace(CUE_CONTROL, " ")
+      .replace(/ +/g, " ").replace(/^ +| +$/g, "");
+    return Array.from(t).slice(0, 80).join("");
+  }
+
+  const pad2 = (n) => String(n).padStart(2, "0");
+
+  /** cues.index: MM:SS:FF at 75 frames a second, rounded half up. */
+  function cueIndex(seconds) {
+    const frames = Math.floor(seconds * 75 + 0.5);
+    return `${pad2(Math.floor(frames / 4500))}:${pad2(Math.floor(frames / 75) % 60)}:${pad2(frames % 75)}`;
+  }
+
+  const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+  function cueSheet(title, fileName, chapters) {
+    const step = Math.ceil(chapters.length / CUE_MAX_TRACKS);
+    const lines = [CUE_MARK, `TITLE "${title}"`, `FILE "${fileName}" WAVE`];
+    let n = 0;
+    for (let i = 0; i < chapters.length; i += step) {
+      const [start, name] = chapters[i];
+      n += 1;
+      lines.push(`  TRACK ${pad2(n)} AUDIO`, `    TITLE "${name}"`, `    INDEX 01 ${cueIndex(start)}`);
+    }
+    return "\ufeff" + lines.join("\r\n") + "\r\n";
+  }
+
+  function chaptersOf(full) {
+    const media = (full && full.media) || {};
+    const out = [];
+    (Array.isArray(media.chapters) ? media.chapters : []).forEach((c, i) => {
+      if (!isPlainObject(c) || !isNum(c.start) || c.start < 0) return;
+      const end = isNum(c.end) ? c.end : Infinity;
+      const name = typeof c.title === "string" ? cueText(c.title) : "";
+      out.push([c.start, end, name || `Chapter ${i + 1}`]);
+    });
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+
+  /** cues._copied_as: the name on the player of an audio entry's file. */
+  function copiedAs(af, pairs) {
+    const m = af.metadata || {};
+    for (const key of [m.relPath, m.filename]) {
+      if (typeof key !== "string" || !key) continue;
+      let hit = pairs.filter(([rel]) => rel === key);
+      if (!hit.length) hit = pairs.filter(([rel]) => rel.endsWith("/" + key));
+      if (hit.length === 1) return hit[0][1];
+    }
+    return null;
+  }
+
+  /** cues.sheets: { cue file name: text } for a book on the player, from
+   *  [relPath on the server, name on the player] for each file copied. */
+  function cueSheets(full, pairs) {
+    const chaps = chaptersOf(full);
+    const media = (full && full.media) || {};
+    const meta = media.metadata || {};
+    const afs = (Array.isArray(media.audioFiles) ? media.audioFiles : [])
+      .filter((af) => isPlainObject(af) && !af.exclude);
+    if (chaps.length < 2 || !afs.length || !pairs.length) return {};
+
+    let spans;
+    if (afs.length === 1 && pairs.length === 1) {
+      spans = [[pairs[0][1], 0, Infinity]];
+    } else {
+      const order = afs.map((af, i) => [isNum(af.index) ? af.index : Infinity, i, af])
+        .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] < b[0] ? -1 : 1)).map((x) => x[2]);
+      spans = [];
+      let at = 0;
+      for (const af of order) {
+        const name = copiedAs(af, pairs);
+        const length = af.duration;
+        if (name === null || !isNum(length) || length <= 0) return {};
+        spans.push([name, at, at + length]);
+        at += length;
+      }
+      if (chaps[chaps.length - 1][0] >= at - CUE_SLACK) return {};
+    }
+
+    const out = {};
+    const clash = new Set();
+    for (const [name, start, end] of spans) {
+      if (name.includes('"') || /[\x00-\x1f\x7f]/.test(name)) continue;
+      const inside = spans.length === 1 ? chaps.map(([s, , t]) => [s, t])
+        : chaps.filter(([s, e]) => s < end - CUE_SLACK && e > start + CUE_SLACK)
+          .map(([s, , t]) => [Math.max(0, s - start), t]);
+      if (inside.length < 2) continue;
+      const cue = stem(name) + CUE_EXT;
+      if (Object.prototype.hasOwnProperty.call(out, cue)) clash.add(cue);
+      out[cue] = cueSheet(cueText(meta.title || "") || cueText(stem(name)), name, inside);
+    }
+    for (const cue of clash) delete out[cue];
+    return out;
+  }
+
+  const cueName = (audioName) => stem(audioName) + CUE_EXT;
+
+  /** cues.is_ours: written by this tool, and for that file when one is named. */
+  function cueIsOurs(bytes, audioName) {
+    const got = new TextDecoder("utf-8").decode(bytes);
+    return got.includes(CUE_MARK) && (audioName == null || got.includes(`FILE "${audioName}" WAVE`));
+  }
+
+  /** config.writes_cues. */
+  function writesCues(cfg) {
+    const v = cfg.writeCues;
+    if (typeof v === "boolean") return v;
+    return ["yes", "true", "1", "on"].includes(String(v == null ? "" : v).trim().toLowerCase());
+  }
+
   /* ------------------------------------------------------- the server
    * absh/abs_api.py over fetch. Chrome makes these requests itself, so it
    * needs the host permission the options page grants for the one server -
@@ -963,6 +1088,10 @@
         }
         throw new AbsError(`unknown kind of group: ${kind}`);
       },
+      /** absh/abs_api.py item: the expanded item, for its chapters. */
+      async item(id) {
+        return json(`/api/items/${q(id)}?expanded=1`);
+      },
       async download(id) {
         const r = await request(`/api/items/${q(id)}/download`);
         return { contentType: r.headers.get("Content-Type") || "",
@@ -989,8 +1118,8 @@
    * not stop because one book is odd. */
 
   function report() {
-    const r = { copied: 0, skipped: 0, written: 0, wrote: {}, failed: {}, uploaded: 0, removed: [],
-                freed: 0, errors: [], books: 0, interrupted: [] };
+    const r = { copied: 0, skipped: 0, written: 0, wrote: {}, failed: {}, noted: {}, uploaded: 0,
+                removed: [], freed: 0, errors: [], notes: [], books: 0, interrupted: [] };
     // The book being copied, as absh/sync.py's Report.book: what goes wrong
     // with it is kept by its id too, since two editions can share a title
     // and "<title>: why" cannot say which of them it means.
@@ -998,6 +1127,11 @@
     Object.defineProperty(r, "fail", { value: (title, why) => {
       r.errors.push(`${title}: ${why}`);
       if (r.book != null) r.failed[r.book] = r.failed[r.book] ? `${r.failed[r.book]}; ${why}` : String(why);
+    } });
+    // Report.note: worth saying, but the book is fine.
+    Object.defineProperty(r, "note", { value: (title, what) => {
+      r.notes.push(`${title}: ${what}`);
+      if (r.book != null) r.noted[r.book] = r.noted[r.book] ? `${r.noted[r.book]}; ${what}` : String(what);
     } });
     return r;
   }
@@ -1095,7 +1229,7 @@
           rep.written += r.blob.size;
           rep.copied += 1;
         }
-        got = { written: [[root, dstName]], entry: dstName, kind: "file", srcExt };
+        got = { written: [[root, dstName]], entry: dstName, kind: "file", srcExt, sources: [srcname] };
       }
     } catch (e) {
       // Written whole or not at all (createWritable), so all a vanished
@@ -1105,14 +1239,76 @@
       return null;
     }
     if (!got) return null;
+    let cues = null;
+    if (writesCues(opts) && got.written.length) {
+      // The download says nothing of chapters; the item does, when the
+      // server will give it.
+      const full = await itemOf(c, item);
+      if (full) {
+        const pairs = got.sources.map((src, i) => [src, got.written[i][1]]);
+        cues = await writeCues(dev, full, pairs, got.written, rep, title);
+      }
+    }
     const files = [];
     for (const [d, n] of got.written) {
       const h = await child(d, n);
       if (h && h.kind === "file") files.push({ name: n, size: (await h.getFile()).size });
     }
-    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt);
+    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, cues);
     rep.books += 1;
     return got.entry;
+  }
+
+  /** sync._item_of: the expanded item, or null when it cannot be had. */
+  async function itemOf(c, item) {
+    if (!c.item) return null;
+    try {
+      const full = await c.item(item.id);
+      return isPlainObject(full) ? full : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** sync._put_cues: the cue sheets beside a book's files made what `want`
+   *  says. One this tool did not write is left as it is; one of ours the
+   *  book no longer needs is removed. The names of ours there now. */
+  async function putCues(folder, names, want, rep, title) {
+    const kept = [];
+    for (const n of names) {
+      const name = cueName(n);
+      const body = Object.prototype.hasOwnProperty.call(want, name) ? want[name] : null;
+      const h = await child(folder, name);
+      if (h && h.kind !== "file") continue;
+      const old = h ? new Uint8Array(await (await h.getFile()).arrayBuffer()) : null;
+      if (old && !cueIsOurs(old)) {
+        if (body !== null) rep.note(title, `left ${name} as it was: this tool did not write it`);
+        continue;
+      }
+      if (body === null) {
+        if (old) await folder.removeEntry(name);
+        continue;
+      }
+      const data = new TextEncoder().encode(body);
+      if (!old || old.length !== data.length || old.some((b, i) => b !== data[i])) {
+        if (h) await writeBlob(h, data);
+        else await createWhole(folder, name, (fh) => writeBlob(fh, data));
+      }
+      kept.push(name);
+    }
+    return kept;
+  }
+
+  /** sync._write_cues: null when they could not be written, so the next
+   *  copy tries again. Never a failure of the book. */
+  async function writeCues(dev, full, pairs, written, rep, title) {
+    try {
+      return await putCues(written[0][0], written.map(([, n]) => n), cueSheets(full, pairs), rep, title);
+    } catch (e) {
+      if (!(await present(dev))) throw new DeviceGone();
+      rep.note(title, `no cue sheet - ${explain(e)}`);
+      return null;
+    }
   }
 
   /* Whether a file on the player already holds exactly these bytes. Read in
@@ -1148,6 +1344,7 @@
       return null;
     }
     const written = [];
+    const sources = [];
     let srcExt = "";
     for (let i = 0; i < members.length; i++) {
       const member = members[i];
@@ -1180,8 +1377,9 @@
         rep.copied += 1;
       }
       written.push([target, dst]);
+      sources.push(member);
     }
-    return { written, entry: name, kind: "dir", srcExt };
+    return { written, entry: name, kind: "dir", srcExt, sources };
   }
 
   /* absh/sync.py DeviceGone: the player went away. Not a failure of the
@@ -1279,6 +1477,20 @@
     return rep;
   }
 
+  /** sync._remove_cue: the sheet this tool wrote for `audioName`; what it freed. */
+  async function removeCue(root, audioName) {
+    try {
+      const h = await child(root, cueName(audioName));
+      if (!h || h.kind !== "file") return 0;
+      const data = new Uint8Array(await (await h.getFile()).arrayBuffer());
+      if (!cueIsOurs(data, audioName)) return 0;
+      await root.removeEntry(cueName(audioName));
+      return data.length;
+    } catch {
+      return 0;
+    }
+  }
+
   async function treeSize(h) {
     if (h.kind === "file") return (await h.getFile()).size;
     let n = 0;
@@ -1306,8 +1518,10 @@
       }
       try {
         emit({ event: "item", title: name, op: "remove" });
-        const size = await treeSize(h);
+        let size = await treeSize(h);
         await root.removeEntry(name, { recursive: true });
+        // Its cue sheet, if this tool wrote one. A folder's went with it.
+        if (h.kind === "file") size += await removeCue(root, name);
         rep.freed += size;
         rep.removed.push(name);
       } catch (e) {
@@ -1398,7 +1612,7 @@
 
   const DEFAULTS = { absUrl: "", apiKey: "", libraryId: "", folderId: "",
                      subdir: "AUDIOBOOKS", folderTemplate: "{author} - {title}",
-                     renameM4b: true, restoreM4b: true };
+                     renameM4b: true, restoreM4b: true, writeCues: false };
 
   /** host.settings: what the request says, unless it says nothing. */
   function settings(msg) {
@@ -1523,6 +1737,8 @@
     // naming
     AUDIO_EXT, MAX_NAME, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, targetName, freeName,
     normKey, normalizeItem, pyStrip, cmpCodePoints, cmpParts,
+    // cue sheets
+    cueText, cueIndex, cueSheet, cueSheets, writesCues,
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,
     // the device

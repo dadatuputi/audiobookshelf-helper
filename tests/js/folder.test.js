@@ -65,6 +65,17 @@ describe("naming matches absh/naming.py", () => {
   });
 });
 
+describe("cue sheets match absh/cues.py byte for byte", () => {
+  it.each(NAMING.cue.map((c) => [c.name, c]))("%s", (_, c) => {
+    const got = F.cueSheets(c.full, c.pairs);
+    expect(got).toEqual(c.out);
+    // The same bytes, not only the same text: the BOM and CRLF are the format.
+    for (const [k, b64] of Object.entries(c.bytes)) {
+      expect(Buffer.from(new TextEncoder().encode(got[k])).toString("base64")).toBe(b64);
+    }
+  });
+});
+
 describe("tags match the built-in readers in absh/tags.py", () => {
   let got;
   beforeAll(async () => { got = await P.tags(F, TAGS); });
@@ -296,6 +307,25 @@ describe("the commands, with a server and no browser", () => {
       "http://abs.local:13378/api/libraries", "http://abs.local:13378/api/libraries",
       "http://abs.local:13378/api/libraries/lib1"]);
     expect(seen[0][1]).toBe("Bearer k");
+  });
+
+  it("asks for a book's chapters at the address abs_api.py does", async () => {
+    const seen = [];
+    const c = F.client({ absUrl: "http://abs.local", apiKey: "k" }, async (url) => {
+      seen.push(url);
+      return new Response(JSON.stringify({ media: { chapters: [] } }));
+    });
+    expect(await c.item("li 1")).toEqual({ media: { chapters: [] } });
+    expect(seen).toEqual(["http://abs.local/api/items/li%201?expanded=1"]);
+  });
+
+  it("takes cue sheets from the settings as config.writes_cues does, off unless said", () => {
+    expect(F.settings({}).writeCues).toBe(false);
+    expect(F.settings({ writeCues: true }).writeCues).toBe(true);
+    for (const v of [true, "true", "on", "1", "yes"]) expect(F.writesCues({ writeCues: v })).toBe(true);
+    for (const v of [false, "", null, undefined, "false", "off", "0"]) {
+      expect(F.writesCues({ writeCues: v })).toBe(false);
+    }
   });
 
   it("asks for a series, author, collection or playlist as abs_api.py does", async () => {

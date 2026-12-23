@@ -15,6 +15,7 @@ from pathlib import Path
 from . import config as config_mod
 from . import device as device_mod
 from . import devices as devices_mod
+from . import index as index_mod
 from . import sync as sync_mod
 from . import tags as tags_mod
 from .abs_api import AbsError, Client
@@ -170,6 +171,8 @@ def cmd_config(args, cfg):
         changed["renameM4b"] = args.rename_m4b
     if args.write_tags is not None:
         changed["writeTags"] = args.write_tags
+    if args.cues is not None:
+        changed["writeCues"] = args.cues
 
     if changed:
         cfg.update(changed)
@@ -323,6 +326,15 @@ def cmd_pull(args, cfg):
     write_tags = tags_choice(args, cfg, ask=bool(chosen or untagged) and not args.dry_run)
     if write_tags:
         chosen += untagged
+    # Likewise books copied before cue sheets were turned on: nothing of
+    # theirs is downloaded again, only the item asked for its chapters.
+    write_cues = args.cues if args.cues is not None else config_mod.writes_cues(cfg)
+    if write_cues and not args.force:
+        recs = index_mod.load(cfg["devicePath"]).get("entries", {})
+        have = {i["id"] for i in chosen}
+        chosen += [b["item"] for b in st["both"]
+                   if b.get("source") == "index" and "cues" not in (recs.get(b["name"]) or {})
+                   and b["item"]["id"] not in have and want(b["item"])]
     if not chosen:
         print("nothing matches" if args.query else "device is already up to date")
         return 0
@@ -335,7 +347,8 @@ def cmd_pull(args, cfg):
             print(f"  would {'update' if i['id'] in on else 'pull'}  {i.get('title')}")
         return 0
     emit = progress_printer(args.quiet)
-    rep = sync_mod.pull(client, chosen, dict(cfg, force=args.force, writeTags=write_tags), emit)
+    rep = sync_mod.pull(client, chosen, dict(cfg, force=args.force, writeTags=write_tags,
+                                              writeCues=write_cues), emit)
     emit.finish()
     return show_report(rep, "pull")
 
@@ -515,6 +528,10 @@ def build_parser():
                    help="keep .m4b as-is")
     c.add_argument("--write-tags", choices=["ask", "always", "never"],
                    help="write Audiobookshelf's tags into copies (default: ask)")
+    c.add_argument("--cues", dest="cues", action="store_true", default=None,
+                   help="write a chapter cue sheet beside each book, for Rockbox")
+    c.add_argument("--no-cues", dest="cues", action="store_false",
+                   help="write no cue sheets (default)")
     c.set_defaults(fn=cmd_config)
 
     s = sub.add_parser("status", help="what is on the server, the device, or both")
@@ -535,6 +552,10 @@ def build_parser():
                    help="write Audiobookshelf's tags into the copies, without asking")
     p.add_argument("--no-tags", dest="tags", action="store_false",
                    help="leave the files' tags as they are on the server")
+    p.add_argument("--cues", dest="cues", action="store_true", default=None,
+                   help="write a chapter cue sheet beside each book, for Rockbox")
+    p.add_argument("--no-cues", dest="cues", action="store_false",
+                   help="write no cue sheets, whatever the setting says")
     p.set_defaults(fn=cmd_pull)
 
     u = sub.add_parser("push", help="upload device-only books to the server")

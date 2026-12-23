@@ -227,9 +227,10 @@ function makeProfile(grantOrigin, hostPath = resolve(root, "native/absh_host.py"
   return profile;
 }
 
-async function launch(profile) {
+async function launch(profile, extra = {}) {
   const ctx = await chromium.launchPersistentContext(profile, {
     ...LAUNCH,
+    ...extra,
     headless: true,
     args: [`--disable-extensions-except=${distChrome}`, `--load-extension=${distChrome}`]
   });
@@ -1140,6 +1141,58 @@ test.describe("before access is granted", () => {
 
     await page.reload();
     await expect(page.locator("#folderTemplate")).toHaveValue("{title}");
+    await page.close();
+  });
+
+  test("cue sheets for Rockbox are off until ticked, and kept once saved", async () => {
+    const page = await ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    await page.waitForFunction(
+      () => (document.getElementById("permState")?.textContent || "") !== "",
+      null, { timeout: 15_000 });
+    await page.click("#sec-naming .sec-head");
+    // Off by default: other players list the .cue files as clutter.
+    await expect(page.locator("#writeCues")).not.toBeChecked();
+    await expect(page.locator("#sum-naming")).not.toContainText("cue sheets");
+    await page.check("#writeCues");
+    await page.click("#saveNaming");
+    await expect(page.locator("#msgNaming")).toHaveText("Saved cue sheets.");
+    await expect(page.locator("#sum-naming")).toHaveText(/ · cue sheets$/);
+    await expect.poll(() => stored(page, "writeCues")).toBe(true);
+
+    await page.reload();
+    await page.click("#sec-naming .sec-head");
+    await expect(page.locator("#writeCues")).toBeChecked();
+    if (process.env.ABSH_SHOTS) {
+      // In a browser of its own at twice the pixels: a persistent context
+      // takes its scale when it starts, and nothing else here wants it.
+      const big = await launch(makeProfile(null), { deviceScaleFactor: 2,
+                                                    viewport: { width: 760, height: 1000 } });
+      try {
+        const shot = await configure(big, { absUrl, dev, lib });
+        await shot.evaluate(() => chrome.storage.local.set({ writeCues: true }));
+        await shot.reload();
+        await shot.waitForFunction(
+          () => (document.getElementById("permState")?.textContent || "") !== "",
+          null, { timeout: 15_000 });
+        await shot.click("#sec-naming .sec-head");
+        await expect(shot.locator("#writeCues")).toBeChecked();
+        const row = shot.locator("#sec-naming");
+        for (const [scheme, name] of [["light", "options-cue-sheets.png"],
+                                      ["dark", "options-cue-sheets-dark.png"]]) {
+          await shot.emulateMedia({ colorScheme: scheme });
+          await row.screenshot({ path: join(process.env.ABSH_SHOTS, name), animations: "disabled" });
+        }
+      } finally {
+        await big.close();
+      }
+    }
+
+    // Unticked and saved, it is off again.
+    await page.uncheck("#writeCues");
+    await page.click("#saveNaming");
+    await expect.poll(() => stored(page, "writeCues")).toBe(false);
+    await expect(page.locator("#sum-naming")).not.toContainText("cue sheets");
     await page.close();
   });
 

@@ -291,6 +291,34 @@ are saved). `--tags` and `--no-tags` answer for one run, and `absh config
 --write-tags ask|always|never` sets it. With nobody at the keyboard it does not
 embed. The TUI asks the same way, and <kbd>w</kbd> in its settings changes it.
 
+#### Chapters on Rockbox
+
+Rockbox plays an `.m4b` (or the `.m4a` this tool renames it to) but ignores the
+chapters inside it, so Next and Previous jump to the next book. It does read a
+cue sheet: a `.cue` file with the same name, beside the book. Turn on **Write
+chapter cue sheets (for Rockbox)** in Settings, or `absh config --cues`, and
+each book copied gets one, made from the chapters Audiobookshelf has for it.
+
+On the player, turn on **Settings → Playback Settings → Cuesheet Support**.
+Then Next and Previous move between chapters, and the menu on the playing
+screen has **Browse Cuesheet**, a list of them to pick from. With **General Settings →
+File View → Show Files** set to music, the `.cue` files stay out of the file browser.
+
+- A book in one file gets `<book>.cue` beside it. A book in several files gets
+  one for each file that holds two chapters or more, inside its folder.
+- A book with fewer than two chapters gets none. Rockbox reads 98 tracks at
+  most, so a book with more gets every second or third chapter.
+- A cue sheet this tool did not write is never touched. Ours start with
+  `REM made by audiobookshelf-helper`; they are rewritten when the chapters
+  change and removed with the book.
+- It is off by default: other players may list the `.cue` files as tracks.
+- Books already on the player get theirs the next time they are copied.
+  `absh pull --all` with the setting on goes over them for their chapters
+  alone, without fetching the audio again. `--cues` and `--no-cues` on
+  `pull` answer for one run; <kbd>c</kbd> in the TUI's settings changes it.
+
+<img src="docs/screenshots/options-cue-sheets.png" alt="The Naming section of Settings, with Write chapter cue sheets (for Rockbox) ticked" width="480">
+
 In the TUI: <kbd>space</kbd> selects, <kbd>/</kbd> filters, <kbd>p</kbd> pulls,
 <kbd>u</kbd> pushes, <kbd>d</kbd> deletes, <kbd>r</kbd> refreshes,
 <kbd>s</kbd> opens settings, <kbd>q</kbd> quits. Settings is also where you pick

@@ -500,6 +500,37 @@ whole, with no embed. It could call the same endpoint, but its downloads are
 whole books, so it would re-copy every embedded book in full; the setting says
 it needs the helper, and the question is not asked in folder mode.
 
+### N18. Rockbox skips a book's chapters — ADDED, OFF BY DEFAULT (2026-12-23)
+Seen on the Clip Zip: Rockbox plays the `.m4a` but ignores the chapters inside
+it, so Next and Previous go to the next book and a 20-hour book has no way in
+but fast-forward. Rockbox does read a cue sheet with the same name beside the
+file when Settings → Playback Settings → Cuesheet Support is on. A standalone
+script, `make-cues.py`, wrote them from `ffprobe` and proved the format on the
+player. **Done:** a setting, **Write chapter cue sheets (for Rockbox)** (`absh
+config --cues`, `pull --cues`/`--no-cues`, <kbd>c</kbd> in the TUI, a box in
+Settings), off by default since another player may list the `.cue` files.
+`absh/cues.py` writes the script's format - UTF-8 with a BOM,
+CRLF, at most 98 tracks, titles without double quotes cut to 80 characters -
+from Audiobookshelf's own chapters (`media.chapters` on the expanded item), not
+from the file, with `REM made by audiobookshelf-helper` as its first line. A
+sheet without that line is never written over or removed, so the script's own
+sheets stay until deleted by hand. Ours is rewritten when the chapters change,
+removed when they fall under two, and removed with its book. A book of
+several files gets a sheet for each file that holds two chapters or more,
+timed from that file's start, a chapter carried over from the file before
+starting it at 0; the files are placed by Audiobookshelf's play order and
+lengths, and if any length or file is missing the book gets none, since one
+wrong length would put every later chapter in the wrong file. A book whose
+chapters are one per file gets none: Next already moves between files.
+Chrome's folder mode writes the same bytes, held to the helper by the cue
+vectors in `tests/fixtures/parity/naming.json`. **Not done:** books already
+on the player get sheets when next copied; `absh pull` also goes over every
+book it copied without them, asking only for its chapters, but the extension
+waits for a book to change or a Force copy. **Unverified:** not yet tried on a
+real player. The format is the one the script proved, but these sheets have
+been checked only against that format, not loaded by Rockbox; nor has a book
+of several files with chapters inside each.
+
 ## Todo
 
 ### T1. Consume ping's `release` and offer the update — DONE (`0138d94`)
@@ -567,6 +598,8 @@ ever been committed on any ref, and `.claude/` is ignored since `22711c5`.
 
 ## Still unverified
 
+- Cue sheets (N18) have not been loaded by Rockbox on a real player; they
+  follow the format `make-cues.py` proved there, and no more than that.
 - Chrome Web Store v2: the exact upload-state spellings and error shapes;
   Google's reference pages were unreachable when this was written.
 - Whether AMO's first listed submission needs listing details (summary,

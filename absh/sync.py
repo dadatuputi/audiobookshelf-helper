@@ -21,6 +21,7 @@ import zipfile
 from pathlib import Path
 
 from . import config as config_mod
+from . import cues as cues_mod
 from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
@@ -174,11 +175,19 @@ def pull_book(client, item, opts, report, emit=_noop):
                     force=bool(opts.get("force")))
     if got is None:
         return None
-    written, entry_name, kind, src_ext = got
+    written, entry_name, kind, src_ext, sources = got
 
+    cues = None
+    if config_mod.writes_cues(opts):
+        # The download says nothing of chapters; the item does, when the
+        # server will give it.
+        full = _item_of(client, item)
+        if full is not None:
+            cues = _write_cues(full, list(zip(sources, (p.name for p in written))), written,
+                               report, title, opts["devicePath"])
     index_mod.record(opts["devicePath"], entry_name, item,
                      [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
-                     kind, source_ext=src_ext)
+                     kind, source_ext=src_ext, cues=cues)
     report["books"] += 1
     return entry_name
 
@@ -208,6 +217,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             target = root / name
             target.mkdir(parents=True, exist_ok=True)
             written = []
+            sources = []
             src_ext = ""
             with zipfile.ZipFile(tmp) as z:
                 members = [n for n in z.namelist() if Path(n).suffix.lower() in AUDIO_EXT]
@@ -238,7 +248,8 @@ def _download(client, item, root, name, rename, report, step, device_path, force
                         report["written"] += dst.stat().st_size
                         report["copied"] += 1
                     written.append(dst)
-            return written, name, "dir", src_ext
+                    sources.append(member)
+            return written, name, "dir", src_ext, sources
 
         src_ext = Path(srcname).suffix.lower()
         ext = out_ext(srcname, rename)
@@ -261,7 +272,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
                 _write_whole(dst, lambda out: shutil.copyfileobj(src, out))
             report["written"] += dst.stat().st_size
             report["copied"] += 1
-        return [dst], dst.name, "file", src_ext
+        return [dst], dst.name, "file", src_ext, [srcname]
 
     except DeviceGone:
         raise
@@ -303,14 +314,70 @@ EMBED_TIMEOUT = 1800 # a long book on a slow disk; ffmpeg only copies streams
 def _full_item(client, item):
     """The item with its files, or None when the server (or a test double)
     cannot say - then the whole-book download is used, as before."""
+    if getattr(client, "open_file", None) is None:
+        return None
+    full = _item_of(client, item)
+    return full if full is not None and embed.audio_files(full) else None
+
+
+def _item_of(client, item):
+    """GET /api/items/:id?expanded=1, or None when it cannot be had."""
     get = getattr(client, "item", None)
-    if get is None or getattr(client, "open_file", None) is None:
+    if get is None:
         return None
     try:
         full = get(item["id"])
     except AbsError:
         return None
-    return full if isinstance(full, dict) and embed.audio_files(full) else None
+    return full if isinstance(full, dict) else None
+
+
+# Cue sheets (absh/cues.py) are written after the book's files, and only for
+# the files this copy laid out: what they say depends on the names there.
+
+def _put_cues(folder, names, want, report, title):
+    """Make the cue sheets beside a book's files what `want` says.
+
+    A sheet this tool did not write is left as it is, whatever it says:
+    someone put it there on purpose. One of ours that the book no longer
+    needs - its chapters went, or fell under two - is removed. Returns the
+    names of ours that are there now."""
+    kept = []
+    for n in names:
+        p = folder / cues_mod.cue_name(n)
+        body = want.get(p.name)
+        if p.is_symlink() or (p.exists() and not p.is_file()):
+            continue
+        old = p.read_bytes() if p.is_file() else None
+        if old is not None and not cues_mod.is_ours(old):
+            if body is not None:
+                report.note(title, f"left {p.name} as it was: this tool did not write it")
+            continue
+        if body is None:
+            if old is not None:
+                p.unlink()
+            continue
+        data = body.encode("utf-8", "replace")
+        if old != data:
+            _write_whole(p, lambda out: out.write(data))
+        kept.append(p.name)
+    return kept
+
+
+def _write_cues(full, pairs, dsts, report, title, device_path):
+    """The cue sheets for a book just copied, or None when they could not be
+    written - then the next copy tries again. Never a failure of the book:
+    its audio is on the player either way."""
+    if not dsts:
+        return None
+    try:
+        return _put_cues(dsts[0].parent, [d.name for d in dsts], cues_mod.sheets(full, pairs),
+                         report, title)
+    except OSError as e:
+        if not device_present(device_path):
+            raise DeviceGone() from e
+        report.note(title, f"no cue sheet - {e}")
+        return None
 
 
 def _blocks(src, size=BLOCK):
@@ -544,10 +611,16 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                 pass
 
     step(len(files), len(files), entry_name)
+    cues = (rec or {}).get("cues")
+    if config_mod.writes_cues(opts):
+        cues = _write_cues(full, [(f["relPath"], d.name) for f, d in zip(files, dsts)], dsts,
+                           report, title, device_path)
     if changed or not rec or [x.get("name") for x in rec.get("files") or []] != \
             [x["name"] for x in out_files] or any("ino" not in x for x in rec.get("files") or []) \
-            or [x.get("tags") for x in rec.get("files") or []] != [x["tags"] for x in out_files]:
-        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext)
+            or [x.get("tags") for x in rec.get("files") or []] != [x["tags"] for x in out_files] \
+            or rec.get("cues") != cues:
+        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext,
+                         cues=cues)
     if changed or not have:
         report["books"] += 1
     else:
@@ -638,6 +711,21 @@ def push(client, entries, opts, emit=_noop):
 
 
 # ----------------------------------------------------------------- remove
+def _remove_cue(p, audio_name):
+    """Remove the cue sheet this tool wrote for `audio_name`; what it freed.
+    book.mp3 and book.m4a would share book.cue, so it has to name the file."""
+    try:
+        if p.is_symlink() or not p.is_file():
+            return 0
+        data = p.read_bytes()
+        if not cues_mod.is_ours(data, audio_name):
+            return 0
+        p.unlink()
+        return len(data)
+    except OSError:
+        return 0
+
+
 def remove(names, opts, emit=_noop):
     """Delete entries from the device.
 
@@ -674,6 +762,9 @@ def remove(names, opts, emit=_noop):
             else:
                 size = p.stat().st_size
                 p.unlink()
+                # Its cue sheet, if this tool wrote one: alone it would be a
+                # list of chapters for nothing. A folder's went with it.
+                size += _remove_cue(root / cues_mod.cue_name(name), name)
             report["freed"] += size
             report["removed"].append(name)
         except OSError as e:

@@ -42,7 +42,7 @@ class TestParityVectors(unittest.TestCase):
 
     def test_naming(self):
         self.compare("naming.json", "clean", "targetName", "safeSubdir", "path", "outExt",
-                     "sourceExt", "normKey", "normalizeItem", "pull", "push", "remove")
+                     "sourceExt", "normKey", "normalizeItem", "cue", "pull", "push", "remove")
 
     def test_device_scan_and_classification(self):
         self.compare("device.json", "server", "cases")
@@ -107,6 +107,22 @@ class TestParityVectors(unittest.TestCase):
         # ID3 encoding 0 is Latin-1, not the windows-1252 a browser means by it.
         files = {f["name"]: f["out"] for f in self.fresh["tags.json"]["files"]}
         self.assertEqual(files["latin1.mp3"]["author"], "\x80\x93\x9f\xe9\xff")
+        # A cue sheet is UTF-8 with a BOM and CRLFs; a port that writes the
+        # text another way gives Rockbox a different file.
+        cue = {c["name"]: c for c in n["cue"]}
+        one = cue["one file, all its chapters"]["out"]["A - Book.cue"]
+        self.assertTrue(one.startswith("\ufeffREM made by audiobookshelf-helper\r\n"))
+        self.assertIn("INDEX 01 62:05:38", one)
+        self.assertIn("INDEX 01 116:40:00", one)
+        # Half a frame rounds up, which Python's round() does not do.
+        self.assertIn('TITLE "0.03333333333333333"\r\n    INDEX 01 00:00:03',
+                      cue["frames round half up"]["out"]["A - Book.cue"])
+        # 80 characters are code points: an emoji is one, not two.
+        titles = cue["titles: quotes, controls, spaces, 80 code points"]["out"]["A - Book.cue"]
+        self.assertIn('TITLE "' + "x" * 79 + "\U0001f600" + '"', titles)
+        # A chapter carried across a join starts the next file at 0.
+        join = cue["two files, a chapter across the join"]["out"]["002 - 01.cue"]
+        self.assertIn('TITLE "Chapter 3: \'2\'"\r\n    INDEX 01 00:00:00', join)
         # str.strip() keeps a BOM and drops \x1c, unlike String.trim().
         self.assertEqual(files["whitespace.m4a"]["title"], "﻿Title")
 

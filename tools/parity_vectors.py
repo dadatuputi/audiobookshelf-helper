@@ -8,7 +8,8 @@ once, here in Python, and this script records what the real absh code does
 with a set of inputs:
 
     tests/fixtures/parity/naming.json   names, extensions, normalize_item,
-                                        and the files pull/push/remove produce
+                                        cue sheet text, and the files
+                                        pull/push/remove produce
     tests/fixtures/parity/device.json   scan + classification of device trees
     tests/fixtures/parity/tags.json     the built-in MP4/ID3 readers
 
@@ -43,7 +44,7 @@ sys.path.insert(0, str(ROOT))
 
 from absh import device as device_mod   # noqa: E402
 from absh import index as index_mod     # noqa: E402
-from absh import naming, sync, tags     # noqa: E402
+from absh import cues, naming, sync, tags  # noqa: E402
 from absh.abs_api import normalize_item  # noqa: E402
 
 OUT = ROOT / "tests" / "fixtures" / "parity"
@@ -249,9 +250,16 @@ class FakeClient:
     """Serves the vector's download exactly as the browser will receive it:
     the same body bytes and the same two headers."""
 
-    def __init__(self, downloads=None):
+    def __init__(self, downloads=None, expanded=None):
         self.downloads = downloads or {}
+        self.expanded = expanded or {}
         self.uploads = []
+
+    def item(self, item_id):
+        """The expanded item, for its chapters; None when the case has none.
+        No open_file: the helper takes the whole-book download, which is
+        what folder mode mirrors."""
+        return self.expanded.get(item_id)
 
     def open_download(self, item_id, timeout=None):
         d = self.downloads[item_id]
@@ -501,12 +509,56 @@ def pull_cases():
          "downloads": {"bk_long": {"contentType": "application/zip", "disposition": None,
                                    "body": B64(zipped([("Part " * 30 + "1.m4b", audio(40)),
                                                        ("Part " * 30 + "2.m4b", audio(41))]))}}},
+        {"name": "cue sheet beside a single file", "items": [redwall],
+         "opts": {"writeCues": True},
+         "expanded": {"bk_r": expanded(chapters(0, 61.5, 3725.25, end=4000),
+                                       [("Redwall.m4b", 4000, 1)], "Redwall")},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "cue sheets off: chapters or not, none written", "items": [redwall], "opts": {},
+         "expanded": {"bk_r": expanded(chapters(0, 61.5, end=100), [("Redwall.m4b", 100, 1)])},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "cue sheet someone else wrote is left alone", "items": [redwall],
+         "opts": {"writeCues": True},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.cue": B64(b"REM made by make-cues.py\r\n")},
+         "expanded": {"bk_r": expanded(chapters(0, 61.5, end=100), [("Redwall.m4b", 100, 1)])},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "an old cue sheet of ours goes when the chapters do", "items": [redwall],
+         "opts": {"writeCues": True},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.cue": B64(cues.sheet(
+             "Redwall", "Brian Jacques - Redwall.m4a", [(0, "a"), (5, "b")]).encode("utf-8"))},
+         "expanded": {"bk_r": expanded(chapters(0, end=100), [("Redwall.m4b", 100, 1)])},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "cue sheets for a zip, chapters across its files", "items": [hobbit],
+         "opts": {"writeCues": True},
+         "expanded": {"bk_h": expanded(
+             chapters(0, 100, 250, 380, 500, 700, end=800),
+             [("Disc 1/01 - Chapter One.m4b", 300, 1), ("Disc 1/02 - Chapter Two.M4B", 200, 2),
+              ("Disc 2/10 - Chapter Ten.m4b", 150, 4), ("Disc 2/9 - Chapter Nine.m4b", 150, 3)],
+             "The Hobbit")},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc))}}},
         {"name": "zip into a folder that has some parts", "items": [hobbit], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a":
                   B64(b"partial")},
          "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
                                 "body": B64(zipped(disc[:2]))}}},
     ]
+
+
+def chapters(*starts, end):
+    """Chapters starting at `starts`, each ending where the next starts."""
+    ends = list(starts[1:]) + [end]
+    return [{"id": i, "start": s, "end": e, "title": f"Chapter {i + 1}: \"{i}\""}
+            for i, (s, e) in enumerate(zip(starts, ends))]
+
+
+def expanded(chaps, files, title="", **extra):
+    """An expanded item: GET /api/items/:id?expanded=1, the parts cues use.
+    `files` are (relPath, duration, index)."""
+    return {"media": {"metadata": {"title": title}, "chapters": chaps, "audioFiles": [
+        {"index": ix, "ino": str(n), "duration": d,
+         "metadata": {"filename": rel.split("/")[-1], "relPath": rel}}
+        for n, (rel, d, ix) in enumerate(files, 1)], **extra}}
 
 
 def run_pull(case):
@@ -516,7 +568,8 @@ def run_pull(case):
         opts = {"devicePath": str(base), "subdir": "AUDIOBOOKS", "renameM4b": True,
                 "folderTemplate": "{author} - {title}", **case["opts"]}
         events = []
-        rep = sync.pull(FakeClient(case["downloads"]), case["items"], opts, events.append)
+        rep = sync.pull(FakeClient(case["downloads"], case.get("expanded")), case["items"], opts,
+                        events.append)
         return {"report": report_view(rep), "tree": read_tree(base),
                 "index": read_index(base), "events": events}
     finally:
@@ -578,6 +631,14 @@ def remove_cases():
         {"name": "nothing that is not a single entry",
          "names": ["..", ".", "", "a/b", "/outside.mp3", "../outside.mp3", "B - Two/001.m4a",
                    "missing.m4a", "keep.mp3"], "tree": tree},
+        {"name": "a cue sheet of ours goes with its book; anyone else's stays",
+         "names": ["A - One.m4a", "keep.mp3"],
+         "tree": {**tree,
+                  "AUDIOBOOKS/A - One.cue": B64(cues.sheet("One", "A - One.m4a",
+                                                           [(0, "a"), (9, "b")]).encode("utf-8")),
+                  "AUDIOBOOKS/keep.cue": B64(b"FILE \"keep.mp3\" WAVE\r\n"),
+                  "AUDIOBOOKS/B - Two/001.cue": B64(cues.sheet("Two", "001.m4a",
+                                                               [(0, "a"), (9, "b")]).encode("utf-8"))}},
         {"name": "no books folder at all", "names": ["anything"],
          "tree": {"other/x.mp3": B64(b"x")}},
     ]
@@ -635,6 +696,82 @@ def pinned(cases, committed):
     return out
 
 
+def cue_cases():
+    """(name, expanded item, [relPath, name on the player]) for cues.sheets."""
+    one = [("Book.m4b", "A - Book.m4a")]
+    two = [("CD1/01.mp3", "001 - 01.mp3"), ("CD2/01.mp3", "002 - 01.mp3")]
+    titled = lambda *ts: [{"start": i * 60.0, "end": i * 60.0 + 60, "title": t}  # noqa: E731
+                          for i, t in enumerate(ts)]
+    return [
+        ("one file, all its chapters", expanded(chapters(0, 61.5, 3725.5, 7000.004, end=8000),
+                                                [("Book.m4b", 8000, 1)], "Book"), one),
+        ("titles: quotes, controls, spaces, 80 code points",
+         expanded(titled('Say "hi"', "tab\there\nnewline\x7f", "  lots    of   space  ",
+                         "x" * 79 + "\U0001f600tail", "", None, 5, "Crème brûlée – ☕"),
+                  [("Book.m4b", 0, 1)], '  The "Book"\t'), one),
+        ("no book title: the file's name", expanded(chapters(0, 5, end=9), [("Book.m4b", 9, 1)]), one),
+        ("frames round half up", expanded(
+            [{"start": t, "end": t + 1, "title": str(t)} for t in
+             (0, 2.5 / 75, 0.5 / 75, 1 / 150, 59.995, 3599.99, 0.1 + 0.2, 1e-9)],
+            [("Book.m4b", 4000, 1)], "Book"), one),
+        ("unsorted chapters, one with no end", expanded(
+            [{"start": 50, "title": "b"}, {"start": 0, "end": 50, "title": "a"},
+             {"start": -1, "title": "bad"}, {"start": "7", "title": "text"}, "junk",
+             {"start": True, "title": "bool"}], [("Book.m4b", 100, 1)], "Book"), one),
+        ("200 chapters, every third", expanded(chapters(*[i * 30 for i in range(200)], end=6030),
+                                               [("Book.m4b", 6030, 1)], "Long"), one),
+        ("98 chapters, all of them", expanded(chapters(*[i * 30 for i in range(98)], end=2970),
+                                              [("Book.m4b", 2970, 1)], "Just"), one),
+        ("one chapter: none", expanded(chapters(0, end=9), [("Book.m4b", 9, 1)], "B"), one),
+        ("two files, a chapter across the join",
+         expanded(chapters(0, 120, 250, 400, end=600),
+                  [("CD1/01.mp3", 300.25, 1), ("CD2/01.mp3", 299.75, 2)], "Two"), two),
+        ("two files, played in index order, not name order",
+         expanded(chapters(0, 50, 100, 150, end=200),
+                  [("CD1/01.mp3", 100, 2), ("CD2/01.mp3", 100, 1)], "Two"), two),
+        ("a file with no length: none",
+         expanded(chapters(0, 50, 150, 250, end=300),
+                  [("CD1/01.mp3", 150, 1), ("CD2/01.mp3", None, 2)], "Two"), two),
+        ("a file not copied: none",
+         expanded(chapters(0, 50, 150, 250, end=300),
+                  [("CD1/01.mp3", 150, 1), ("CD3/01.mp3", 150, 2)], "Two"), two),
+        ("chapters past the end of the files: none",
+         expanded(chapters(0, 50, 150, 250, end=300),
+                  [("CD1/01.mp3", 100, 1), ("CD2/01.mp3", 100, 2)], "Two"), two),
+        ("an excluded file is not counted",
+         expanded(chapters(0, 50, 150, 250, end=300),
+                  [("CD1/01.mp3", 150, 1), ("x.mp3", 999, 2), ("CD2/01.mp3", 150, 3)], "Two",
+                  ), two),
+        ("one chapter a file: none",
+         expanded(chapters(0, 300, end=600), [("CD1/01.mp3", 300, 1), ("CD2/01.mp3", 300, 2)]),
+         two),
+        ("zip members under the book's folder",
+         expanded(chapters(0, 50, 150, 250, end=300),
+                  [("01.mp3", 150, 1), ("02.mp3", 150, 2)], "Z"),
+         [("Z/01.mp3", "001 - 01.mp3"), ("Z/02.mp3", "002 - 02.mp3")]),
+        ("two files would share a cue sheet: neither has one",
+         expanded(chapters(0, 50, 150, 250, end=300),
+                  [("a.mp3", 150, 1), ("a.m4b", 150, 2)], "Same"),
+         [("a.mp3", "a.mp3"), ("a.m4b", "a.m4a")]),
+        ("a name with a double quote gets none",
+         expanded(chapters(0, 50, end=100), [("Book.m4b", 100, 1)], "B"),
+         [("Book.m4b", 'say "hi".m4a')]),
+    ]
+
+
+def cue_vectors():
+    out = []
+    for name, full, pairs in cue_cases():
+        if name == "an excluded file is not counted":
+            full["media"]["audioFiles"][1]["exclude"] = True
+        got = cues.sheets(full, pairs)
+        # The bytes as written to the player, as well as the text: the byte
+        # order mark and the CRLFs are the format.
+        out.append({"name": name, "full": full, "pairs": [list(p) for p in pairs], "out": got,
+                    "bytes": {k: B64(v.encode("utf-8")) for k, v in got.items()}})
+    return out
+
+
 def naming_vectors(committed=None):
     p = lambda s: naming.Path(s)   # noqa: E731
     pulls = pinned(pull_cases(), (committed or {}).get("pull"))
@@ -654,6 +791,7 @@ def naming_vectors(committed=None):
         "freeName": [{"name": n, "item": i, "taken": t, "out": naming.free_name(n, i, t)}
                      for n, i, t in FREE],
         "fit": [{"in": s, "n": n, "out": naming.fit(s, n)} for s, n in FIT],
+        "cue": cue_vectors(),
         "pull": [{**c, "expect": run_pull(c)} for c in pulls],
         "push": [{**c, "expect": run_push(c)} for c in push_cases()],
         "remove": [{**c, "expect": run_remove(c)} for c in remove_cases()],

@@ -21,7 +21,9 @@
     renameM4b: true, folderTemplate: "{author} - {title}",
     subdir: "AUDIOBOOKS",
     // Write Audiobookshelf's own tags into the copies: "ask", "always", "never".
-    writeTags: "ask"
+    writeTags: "ask",
+    // A cue sheet of the chapters beside each book, for Rockbox.
+    writeCues: false
   };
 
   /** Trim a trailing slash so URL joining never doubles up. */

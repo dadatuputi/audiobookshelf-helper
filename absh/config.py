@@ -24,6 +24,10 @@ DEFAULTS = {
     # Write Audiobookshelf's own tags into books as they are copied:
     # "ask" each time, "always" or "never".
     "writeTags": "ask",
+    # Write a cue sheet of the book's chapters beside it, for Rockbox, which
+    # plays .m4b but ignores the chapters inside. Off: other players show
+    # the .cue files as clutter.
+    "writeCues": False,
 }
 
 
@@ -34,6 +38,16 @@ def writes_tags(cfg):
     if isinstance(v, bool):
         return v
     return str(v or "").strip().lower() in ("always", "yes", "true", "1", "on")
+
+
+def writes_cues(cfg):
+    """Whether a copy writes cue sheets: a plain yes or no, or words for one
+    from a hand-edited file or the environment."""
+    v = cfg.get("writeCues")
+    if isinstance(v, bool):
+        return v
+    return str(v or "").strip().lower() in ("yes", "true", "1", "on")
+
 
 # Everything is settable from the environment, which is how you drive this in
 # a script or a container without writing a config file.

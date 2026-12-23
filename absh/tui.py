@@ -333,13 +333,14 @@ def _settings(stdscr, app):
             ("f", "folder on device", cfg.get("subdir") or "AUDIOBOOKS"),
             ("t", "folder template", cfg.get("folderTemplate") or ""),
             ("w", "write tags", cfg.get("writeTags") or "ask"),
+            ("c", "cue sheets", "on (for Rockbox)" if config_mod.writes_cues(cfg) else "off"),
             ("", "server", cfg.get("absUrl") or "(not set)"),
         ]
         for i, (key, label, value) in enumerate(lines):
             prefix = f" [{key}] " if key else "     "
             stdscr.addnstr(i + 2, 0, f"{prefix}{label:<18} {value}"[:w - 1], w - 1)
         stdscr.addnstr(h - 2, 0,
-                       " d device   f folder   t template   w tags   q back".ljust(w - 1),
+                       " d device   f folder   t template   w tags   c cues   q back".ljust(w - 1),
                        w - 1, curses.A_REVERSE)
         stdscr.addnstr(h - 1, 0, (" " + app.message)[:w - 1], w - 1)
         stdscr.refresh()
@@ -359,6 +360,10 @@ def _settings(stdscr, app):
             nxt = TAG_CHOICES[(TAG_CHOICES.index(now) + 1) % 3 if now in TAG_CHOICES else 0]
             app.cfg["writeTags"] = nxt
             _save(app, f"write tags: {nxt}")
+        elif ch == ord("c"):
+            app.cfg["writeCues"] = not config_mod.writes_cues(app.cfg)
+            _save(app, "cue sheets: " + ("on - written as books are copied"
+                                         if app.cfg["writeCues"] else "off"))
         elif ch == ord("t"):
             v = _prompt(stdscr, "folder template: ", app.cfg.get("folderTemplate") or "")
             if v:

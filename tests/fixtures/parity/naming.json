@@ -105,6 +105,2893 @@
    "out": "ff"
   }
  ],
+ "cue": [
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiQm9vayINCkZJTEUgIkEgLSBCb29rLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE6ICcwJyINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDI6ICcxJyINCiAgICBJTkRFWCAwMSAwMTowMTozOA0KICBUUkFDSyAwMyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDM6ICcyJyINCiAgICBJTkRFWCAwMSA2MjowNTozOA0KICBUUkFDSyAwNCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQ6ICczJyINCiAgICBJTkRFWCAwMSAxMTY6NDA6MDANCg=="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 8000,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 61.5,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 3725.5,
+       "id": 1,
+       "start": 61.5,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 7000.004,
+       "id": 2,
+       "start": 3725.5,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 8000,
+       "id": 3,
+       "start": 7000.004,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Book"
+     }
+    }
+   },
+   "name": "one file, all its chapters",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Book\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 01:01:38\r\n  TRACK 03 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 62:05:38\r\n  TRACK 04 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 116:40:00\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVGhlICdCb29rJyINCkZJTEUgIkEgLSBCb29rLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJTYXkgJ2hpJyINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJ0YWIgaGVyZSBuZXdsaW5lIg0KICAgIElOREVYIDAxIDAxOjAwOjAwDQogIFRSQUNLIDAzIEFVRElPDQogICAgVElUTEUgImxvdHMgb2Ygc3BhY2UiDQogICAgSU5ERVggMDEgMDI6MDA6MDANCiAgVFJBQ0sgMDQgQVVESU8NCiAgICBUSVRMRSAieHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4ePCfmIAiDQogICAgSU5ERVggMDEgMDM6MDA6MDANCiAgVFJBQ0sgMDUgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA1Ig0KICAgIElOREVYIDAxIDA0OjAwOjAwDQogIFRSQUNLIDA2IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNiINCiAgICBJTkRFWCAwMSAwNTowMDowMA0KICBUUkFDSyAwNyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDciDQogICAgSU5ERVggMDEgMDY6MDA6MDANCiAgVFJBQ0sgMDggQVVESU8NCiAgICBUSVRMRSAiQ3LDqG1lIGJyw7tsw6llIOKAkyDimJUiDQogICAgSU5ERVggMDEgMDc6MDA6MDANCg=="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 0,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 60.0,
+       "start": 0.0,
+       "title": "Say \"hi\""
+      },
+      {
+       "end": 120.0,
+       "start": 60.0,
+       "title": "tab\there\nnewline\u007f"
+      },
+      {
+       "end": 180.0,
+       "start": 120.0,
+       "title": "  lots    of   space  "
+      },
+      {
+       "end": 240.0,
+       "start": 180.0,
+       "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d\ude00tail"
+      },
+      {
+       "end": 300.0,
+       "start": 240.0,
+       "title": ""
+      },
+      {
+       "end": 360.0,
+       "start": 300.0,
+       "title": null
+      },
+      {
+       "end": 420.0,
+       "start": 360.0,
+       "title": 5
+      },
+      {
+       "end": 480.0,
+       "start": 420.0,
+       "title": "Cr\u00e8me br\u00fbl\u00e9e \u2013 \u2615"
+      }
+     ],
+     "metadata": {
+      "title": "  The \"Book\"\t"
+     }
+    }
+   },
+   "name": "titles: quotes, controls, spaces, 80 code points",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"The 'Book'\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Say 'hi'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"tab here newline\"\r\n    INDEX 01 01:00:00\r\n  TRACK 03 AUDIO\r\n    TITLE \"lots of space\"\r\n    INDEX 01 02:00:00\r\n  TRACK 04 AUDIO\r\n    TITLE \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ud83d\ude00\"\r\n    INDEX 01 03:00:00\r\n  TRACK 05 AUDIO\r\n    TITLE \"Chapter 5\"\r\n    INDEX 01 04:00:00\r\n  TRACK 06 AUDIO\r\n    TITLE \"Chapter 6\"\r\n    INDEX 01 05:00:00\r\n  TRACK 07 AUDIO\r\n    TITLE \"Chapter 7\"\r\n    INDEX 01 06:00:00\r\n  TRACK 08 AUDIO\r\n    TITLE \"Cr\u00e8me br\u00fbl\u00e9e \u2013 \u2615\"\r\n    INDEX 01 07:00:00\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiQSAtIEJvb2siDQpGSUxFICJBIC0gQm9vay5tNGEiIFdBVkUNCiAgVFJBQ0sgMDEgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxOiAnMCciDQogICAgSU5ERVggMDEgMDA6MDA6MDANCiAgVFJBQ0sgMDIgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAyOiAnMSciDQogICAgSU5ERVggMDEgMDA6MDU6MDANCg=="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 9,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 5,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 9,
+       "id": 1,
+       "start": 5,
+       "title": "Chapter 2: \"1\""
+      }
+     ],
+     "metadata": {
+      "title": ""
+     }
+    }
+   },
+   "name": "no book title: the file's name",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"A - Book\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 00:05:00\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiQm9vayINCkZJTEUgIkEgLSBCb29rLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICIwIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIjFlLTA5Ig0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAzIEFVRElPDQogICAgVElUTEUgIjAuMDA2NjY2NjY2NjY2NjY2NjY3Ig0KICAgIElOREVYIDAxIDAwOjAwOjAxDQogIFRSQUNLIDA0IEFVRElPDQogICAgVElUTEUgIjAuMDA2NjY2NjY2NjY2NjY2NjY3Ig0KICAgIElOREVYIDAxIDAwOjAwOjAxDQogIFRSQUNLIDA1IEFVRElPDQogICAgVElUTEUgIjAuMDMzMzMzMzMzMzMzMzMzMzMiDQogICAgSU5ERVggMDEgMDA6MDA6MDMNCiAgVFJBQ0sgMDYgQVVESU8NCiAgICBUSVRMRSAiMC4zMDAwMDAwMDAwMDAwMDAwNCINCiAgICBJTkRFWCAwMSAwMDowMDoyMw0KICBUUkFDSyAwNyBBVURJTw0KICAgIFRJVExFICI1OS45OTUiDQogICAgSU5ERVggMDEgMDE6MDA6MDANCiAgVFJBQ0sgMDggQVVESU8NCiAgICBUSVRMRSAiMzU5OS45OSINCiAgICBJTkRFWCAwMSA1OTo1OTo3NA0K"
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 4000,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 1,
+       "start": 0,
+       "title": "0"
+      },
+      {
+       "end": 1.0333333333333334,
+       "start": 0.03333333333333333,
+       "title": "0.03333333333333333"
+      },
+      {
+       "end": 1.0066666666666666,
+       "start": 0.006666666666666667,
+       "title": "0.006666666666666667"
+      },
+      {
+       "end": 1.0066666666666666,
+       "start": 0.006666666666666667,
+       "title": "0.006666666666666667"
+      },
+      {
+       "end": 60.995,
+       "start": 59.995,
+       "title": "59.995"
+      },
+      {
+       "end": 3600.99,
+       "start": 3599.99,
+       "title": "3599.99"
+      },
+      {
+       "end": 1.3,
+       "start": 0.30000000000000004,
+       "title": "0.30000000000000004"
+      },
+      {
+       "end": 1.000000001,
+       "start": 1e-09,
+       "title": "1e-09"
+      }
+     ],
+     "metadata": {
+      "title": "Book"
+     }
+    }
+   },
+   "name": "frames round half up",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Book\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"0\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"1e-09\"\r\n    INDEX 01 00:00:00\r\n  TRACK 03 AUDIO\r\n    TITLE \"0.006666666666666667\"\r\n    INDEX 01 00:00:01\r\n  TRACK 04 AUDIO\r\n    TITLE \"0.006666666666666667\"\r\n    INDEX 01 00:00:01\r\n  TRACK 05 AUDIO\r\n    TITLE \"0.03333333333333333\"\r\n    INDEX 01 00:00:03\r\n  TRACK 06 AUDIO\r\n    TITLE \"0.30000000000000004\"\r\n    INDEX 01 00:00:23\r\n  TRACK 07 AUDIO\r\n    TITLE \"59.995\"\r\n    INDEX 01 01:00:00\r\n  TRACK 08 AUDIO\r\n    TITLE \"3599.99\"\r\n    INDEX 01 59:59:74\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiQm9vayINCkZJTEUgIkEgLSBCb29rLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJhIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgImIiDQogICAgSU5ERVggMDEgMDA6NTA6MDANCg=="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 100,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "start": 50,
+       "title": "b"
+      },
+      {
+       "end": 50,
+       "start": 0,
+       "title": "a"
+      },
+      {
+       "start": -1,
+       "title": "bad"
+      },
+      {
+       "start": "7",
+       "title": "text"
+      },
+      "junk",
+      {
+       "start": true,
+       "title": "bool"
+      }
+     ],
+     "metadata": {
+      "title": "Book"
+     }
+    }
+   },
+   "name": "unsorted chapters, one with no end",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Book\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"a\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"b\"\r\n    INDEX 01 00:50:00\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiTG9uZyINCkZJTEUgIkEgLSBCb29rLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE6ICcwJyINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQ6ICczJyINCiAgICBJTkRFWCAwMSAwMTozMDowMA0KICBUUkFDSyAwMyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDc6ICc2JyINCiAgICBJTkRFWCAwMSAwMzowMDowMA0KICBUUkFDSyAwNCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDEwOiAnOSciDQogICAgSU5ERVggMDEgMDQ6MzA6MDANCiAgVFJBQ0sgMDUgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxMzogJzEyJyINCiAgICBJTkRFWCAwMSAwNjowMDowMA0KICBUUkFDSyAwNiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE2OiAnMTUnIg0KICAgIElOREVYIDAxIDA3OjMwOjAwDQogIFRSQUNLIDA3IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTk6ICcxOCciDQogICAgSU5ERVggMDEgMDk6MDA6MDANCiAgVFJBQ0sgMDggQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAyMjogJzIxJyINCiAgICBJTkRFWCAwMSAxMDozMDowMA0KICBUUkFDSyAwOSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDI1OiAnMjQnIg0KICAgIElOREVYIDAxIDEyOjAwOjAwDQogIFRSQUNLIDEwIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjg6ICcyNyciDQogICAgSU5ERVggMDEgMTM6MzA6MDANCiAgVFJBQ0sgMTEgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAzMTogJzMwJyINCiAgICBJTkRFWCAwMSAxNTowMDowMA0KICBUUkFDSyAxMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDM0OiAnMzMnIg0KICAgIElOREVYIDAxIDE2OjMwOjAwDQogIFRSQUNLIDEzIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzc6ICczNiciDQogICAgSU5ERVggMDEgMTg6MDA6MDANCiAgVFJBQ0sgMTQgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA0MDogJzM5JyINCiAgICBJTkRFWCAwMSAxOTozMDowMA0KICBUUkFDSyAxNSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQzOiAnNDInIg0KICAgIElOREVYIDAxIDIxOjAwOjAwDQogIFRSQUNLIDE2IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDY6ICc0NSciDQogICAgSU5ERVggMDEgMjI6MzA6MDANCiAgVFJBQ0sgMTcgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA0OTogJzQ4JyINCiAgICBJTkRFWCAwMSAyNDowMDowMA0KICBUUkFDSyAxOCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDUyOiAnNTEnIg0KICAgIElOREVYIDAxIDI1OjMwOjAwDQogIFRSQUNLIDE5IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNTU6ICc1NCciDQogICAgSU5ERVggMDEgMjc6MDA6MDANCiAgVFJBQ0sgMjAgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA1ODogJzU3JyINCiAgICBJTkRFWCAwMSAyODozMDowMA0KICBUUkFDSyAyMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDYxOiAnNjAnIg0KICAgIElOREVYIDAxIDMwOjAwOjAwDQogIFRSQUNLIDIyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNjQ6ICc2MyciDQogICAgSU5ERVggMDEgMzE6MzA6MDANCiAgVFJBQ0sgMjMgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA2NzogJzY2JyINCiAgICBJTkRFWCAwMSAzMzowMDowMA0KICBUUkFDSyAyNCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDcwOiAnNjknIg0KICAgIElOREVYIDAxIDM0OjMwOjAwDQogIFRSQUNLIDI1IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNzM6ICc3MiciDQogICAgSU5ERVggMDEgMzY6MDA6MDANCiAgVFJBQ0sgMjYgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA3NjogJzc1JyINCiAgICBJTkRFWCAwMSAzNzozMDowMA0KICBUUkFDSyAyNyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDc5OiAnNzgnIg0KICAgIElOREVYIDAxIDM5OjAwOjAwDQogIFRSQUNLIDI4IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgODI6ICc4MSciDQogICAgSU5ERVggMDEgNDA6MzA6MDANCiAgVFJBQ0sgMjkgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA4NTogJzg0JyINCiAgICBJTkRFWCAwMSA0MjowMDowMA0KICBUUkFDSyAzMCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDg4OiAnODcnIg0KICAgIElOREVYIDAxIDQzOjMwOjAwDQogIFRSQUNLIDMxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgOTE6ICc5MCciDQogICAgSU5ERVggMDEgNDU6MDA6MDANCiAgVFJBQ0sgMzIgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA5NDogJzkzJyINCiAgICBJTkRFWCAwMSA0NjozMDowMA0KICBUUkFDSyAzMyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDk3OiAnOTYnIg0KICAgIElOREVYIDAxIDQ4OjAwOjAwDQogIFRSQUNLIDM0IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTAwOiAnOTknIg0KICAgIElOREVYIDAxIDQ5OjMwOjAwDQogIFRSQUNLIDM1IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTAzOiAnMTAyJyINCiAgICBJTkRFWCAwMSA1MTowMDowMA0KICBUUkFDSyAzNiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDEwNjogJzEwNSciDQogICAgSU5ERVggMDEgNTI6MzA6MDANCiAgVFJBQ0sgMzcgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxMDk6ICcxMDgnIg0KICAgIElOREVYIDAxIDU0OjAwOjAwDQogIFRSQUNLIDM4IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTEyOiAnMTExJyINCiAgICBJTkRFWCAwMSA1NTozMDowMA0KICBUUkFDSyAzOSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDExNTogJzExNCciDQogICAgSU5ERVggMDEgNTc6MDA6MDANCiAgVFJBQ0sgNDAgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxMTg6ICcxMTcnIg0KICAgIElOREVYIDAxIDU4OjMwOjAwDQogIFRSQUNLIDQxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTIxOiAnMTIwJyINCiAgICBJTkRFWCAwMSA2MDowMDowMA0KICBUUkFDSyA0MiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDEyNDogJzEyMyciDQogICAgSU5ERVggMDEgNjE6MzA6MDANCiAgVFJBQ0sgNDMgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxMjc6ICcxMjYnIg0KICAgIElOREVYIDAxIDYzOjAwOjAwDQogIFRSQUNLIDQ0IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTMwOiAnMTI5JyINCiAgICBJTkRFWCAwMSA2NDozMDowMA0KICBUUkFDSyA0NSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDEzMzogJzEzMiciDQogICAgSU5ERVggMDEgNjY6MDA6MDANCiAgVFJBQ0sgNDYgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxMzY6ICcxMzUnIg0KICAgIElOREVYIDAxIDY3OjMwOjAwDQogIFRSQUNLIDQ3IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTM5OiAnMTM4JyINCiAgICBJTkRFWCAwMSA2OTowMDowMA0KICBUUkFDSyA0OCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE0MjogJzE0MSciDQogICAgSU5ERVggMDEgNzA6MzA6MDANCiAgVFJBQ0sgNDkgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxNDU6ICcxNDQnIg0KICAgIElOREVYIDAxIDcyOjAwOjAwDQogIFRSQUNLIDUwIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTQ4OiAnMTQ3JyINCiAgICBJTkRFWCAwMSA3MzozMDowMA0KICBUUkFDSyA1MSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE1MTogJzE1MCciDQogICAgSU5ERVggMDEgNzU6MDA6MDANCiAgVFJBQ0sgNTIgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxNTQ6ICcxNTMnIg0KICAgIElOREVYIDAxIDc2OjMwOjAwDQogIFRSQUNLIDUzIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTU3OiAnMTU2JyINCiAgICBJTkRFWCAwMSA3ODowMDowMA0KICBUUkFDSyA1NCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE2MDogJzE1OSciDQogICAgSU5ERVggMDEgNzk6MzA6MDANCiAgVFJBQ0sgNTUgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxNjM6ICcxNjInIg0KICAgIElOREVYIDAxIDgxOjAwOjAwDQogIFRSQUNLIDU2IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTY2OiAnMTY1JyINCiAgICBJTkRFWCAwMSA4MjozMDowMA0KICBUUkFDSyA1NyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE2OTogJzE2OCciDQogICAgSU5ERVggMDEgODQ6MDA6MDANCiAgVFJBQ0sgNTggQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxNzI6ICcxNzEnIg0KICAgIElOREVYIDAxIDg1OjMwOjAwDQogIFRSQUNLIDU5IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTc1OiAnMTc0JyINCiAgICBJTkRFWCAwMSA4NzowMDowMA0KICBUUkFDSyA2MCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE3ODogJzE3NyciDQogICAgSU5ERVggMDEgODg6MzA6MDANCiAgVFJBQ0sgNjEgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxODE6ICcxODAnIg0KICAgIElOREVYIDAxIDkwOjAwOjAwDQogIFRSQUNLIDYyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTg0OiAnMTgzJyINCiAgICBJTkRFWCAwMSA5MTozMDowMA0KICBUUkFDSyA2MyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE4NzogJzE4NiciDQogICAgSU5ERVggMDEgOTM6MDA6MDANCiAgVFJBQ0sgNjQgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxOTA6ICcxODknIg0KICAgIElOREVYIDAxIDk0OjMwOjAwDQogIFRSQUNLIDY1IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTkzOiAnMTkyJyINCiAgICBJTkRFWCAwMSA5NjowMDowMA0KICBUUkFDSyA2NiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE5NjogJzE5NSciDQogICAgSU5ERVggMDEgOTc6MzA6MDANCiAgVFJBQ0sgNjcgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxOTk6ICcxOTgnIg0KICAgIElOREVYIDAxIDk5OjAwOjAwDQo="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 6030,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 30,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 60,
+       "id": 1,
+       "start": 30,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 90,
+       "id": 2,
+       "start": 60,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 120,
+       "id": 3,
+       "start": 90,
+       "title": "Chapter 4: \"3\""
+      },
+      {
+       "end": 150,
+       "id": 4,
+       "start": 120,
+       "title": "Chapter 5: \"4\""
+      },
+      {
+       "end": 180,
+       "id": 5,
+       "start": 150,
+       "title": "Chapter 6: \"5\""
+      },
+      {
+       "end": 210,
+       "id": 6,
+       "start": 180,
+       "title": "Chapter 7: \"6\""
+      },
+      {
+       "end": 240,
+       "id": 7,
+       "start": 210,
+       "title": "Chapter 8: \"7\""
+      },
+      {
+       "end": 270,
+       "id": 8,
+       "start": 240,
+       "title": "Chapter 9: \"8\""
+      },
+      {
+       "end": 300,
+       "id": 9,
+       "start": 270,
+       "title": "Chapter 10: \"9\""
+      },
+      {
+       "end": 330,
+       "id": 10,
+       "start": 300,
+       "title": "Chapter 11: \"10\""
+      },
+      {
+       "end": 360,
+       "id": 11,
+       "start": 330,
+       "title": "Chapter 12: \"11\""
+      },
+      {
+       "end": 390,
+       "id": 12,
+       "start": 360,
+       "title": "Chapter 13: \"12\""
+      },
+      {
+       "end": 420,
+       "id": 13,
+       "start": 390,
+       "title": "Chapter 14: \"13\""
+      },
+      {
+       "end": 450,
+       "id": 14,
+       "start": 420,
+       "title": "Chapter 15: \"14\""
+      },
+      {
+       "end": 480,
+       "id": 15,
+       "start": 450,
+       "title": "Chapter 16: \"15\""
+      },
+      {
+       "end": 510,
+       "id": 16,
+       "start": 480,
+       "title": "Chapter 17: \"16\""
+      },
+      {
+       "end": 540,
+       "id": 17,
+       "start": 510,
+       "title": "Chapter 18: \"17\""
+      },
+      {
+       "end": 570,
+       "id": 18,
+       "start": 540,
+       "title": "Chapter 19: \"18\""
+      },
+      {
+       "end": 600,
+       "id": 19,
+       "start": 570,
+       "title": "Chapter 20: \"19\""
+      },
+      {
+       "end": 630,
+       "id": 20,
+       "start": 600,
+       "title": "Chapter 21: \"20\""
+      },
+      {
+       "end": 660,
+       "id": 21,
+       "start": 630,
+       "title": "Chapter 22: \"21\""
+      },
+      {
+       "end": 690,
+       "id": 22,
+       "start": 660,
+       "title": "Chapter 23: \"22\""
+      },
+      {
+       "end": 720,
+       "id": 23,
+       "start": 690,
+       "title": "Chapter 24: \"23\""
+      },
+      {
+       "end": 750,
+       "id": 24,
+       "start": 720,
+       "title": "Chapter 25: \"24\""
+      },
+      {
+       "end": 780,
+       "id": 25,
+       "start": 750,
+       "title": "Chapter 26: \"25\""
+      },
+      {
+       "end": 810,
+       "id": 26,
+       "start": 780,
+       "title": "Chapter 27: \"26\""
+      },
+      {
+       "end": 840,
+       "id": 27,
+       "start": 810,
+       "title": "Chapter 28: \"27\""
+      },
+      {
+       "end": 870,
+       "id": 28,
+       "start": 840,
+       "title": "Chapter 29: \"28\""
+      },
+      {
+       "end": 900,
+       "id": 29,
+       "start": 870,
+       "title": "Chapter 30: \"29\""
+      },
+      {
+       "end": 930,
+       "id": 30,
+       "start": 900,
+       "title": "Chapter 31: \"30\""
+      },
+      {
+       "end": 960,
+       "id": 31,
+       "start": 930,
+       "title": "Chapter 32: \"31\""
+      },
+      {
+       "end": 990,
+       "id": 32,
+       "start": 960,
+       "title": "Chapter 33: \"32\""
+      },
+      {
+       "end": 1020,
+       "id": 33,
+       "start": 990,
+       "title": "Chapter 34: \"33\""
+      },
+      {
+       "end": 1050,
+       "id": 34,
+       "start": 1020,
+       "title": "Chapter 35: \"34\""
+      },
+      {
+       "end": 1080,
+       "id": 35,
+       "start": 1050,
+       "title": "Chapter 36: \"35\""
+      },
+      {
+       "end": 1110,
+       "id": 36,
+       "start": 1080,
+       "title": "Chapter 37: \"36\""
+      },
+      {
+       "end": 1140,
+       "id": 37,
+       "start": 1110,
+       "title": "Chapter 38: \"37\""
+      },
+      {
+       "end": 1170,
+       "id": 38,
+       "start": 1140,
+       "title": "Chapter 39: \"38\""
+      },
+      {
+       "end": 1200,
+       "id": 39,
+       "start": 1170,
+       "title": "Chapter 40: \"39\""
+      },
+      {
+       "end": 1230,
+       "id": 40,
+       "start": 1200,
+       "title": "Chapter 41: \"40\""
+      },
+      {
+       "end": 1260,
+       "id": 41,
+       "start": 1230,
+       "title": "Chapter 42: \"41\""
+      },
+      {
+       "end": 1290,
+       "id": 42,
+       "start": 1260,
+       "title": "Chapter 43: \"42\""
+      },
+      {
+       "end": 1320,
+       "id": 43,
+       "start": 1290,
+       "title": "Chapter 44: \"43\""
+      },
+      {
+       "end": 1350,
+       "id": 44,
+       "start": 1320,
+       "title": "Chapter 45: \"44\""
+      },
+      {
+       "end": 1380,
+       "id": 45,
+       "start": 1350,
+       "title": "Chapter 46: \"45\""
+      },
+      {
+       "end": 1410,
+       "id": 46,
+       "start": 1380,
+       "title": "Chapter 47: \"46\""
+      },
+      {
+       "end": 1440,
+       "id": 47,
+       "start": 1410,
+       "title": "Chapter 48: \"47\""
+      },
+      {
+       "end": 1470,
+       "id": 48,
+       "start": 1440,
+       "title": "Chapter 49: \"48\""
+      },
+      {
+       "end": 1500,
+       "id": 49,
+       "start": 1470,
+       "title": "Chapter 50: \"49\""
+      },
+      {
+       "end": 1530,
+       "id": 50,
+       "start": 1500,
+       "title": "Chapter 51: \"50\""
+      },
+      {
+       "end": 1560,
+       "id": 51,
+       "start": 1530,
+       "title": "Chapter 52: \"51\""
+      },
+      {
+       "end": 1590,
+       "id": 52,
+       "start": 1560,
+       "title": "Chapter 53: \"52\""
+      },
+      {
+       "end": 1620,
+       "id": 53,
+       "start": 1590,
+       "title": "Chapter 54: \"53\""
+      },
+      {
+       "end": 1650,
+       "id": 54,
+       "start": 1620,
+       "title": "Chapter 55: \"54\""
+      },
+      {
+       "end": 1680,
+       "id": 55,
+       "start": 1650,
+       "title": "Chapter 56: \"55\""
+      },
+      {
+       "end": 1710,
+       "id": 56,
+       "start": 1680,
+       "title": "Chapter 57: \"56\""
+      },
+      {
+       "end": 1740,
+       "id": 57,
+       "start": 1710,
+       "title": "Chapter 58: \"57\""
+      },
+      {
+       "end": 1770,
+       "id": 58,
+       "start": 1740,
+       "title": "Chapter 59: \"58\""
+      },
+      {
+       "end": 1800,
+       "id": 59,
+       "start": 1770,
+       "title": "Chapter 60: \"59\""
+      },
+      {
+       "end": 1830,
+       "id": 60,
+       "start": 1800,
+       "title": "Chapter 61: \"60\""
+      },
+      {
+       "end": 1860,
+       "id": 61,
+       "start": 1830,
+       "title": "Chapter 62: \"61\""
+      },
+      {
+       "end": 1890,
+       "id": 62,
+       "start": 1860,
+       "title": "Chapter 63: \"62\""
+      },
+      {
+       "end": 1920,
+       "id": 63,
+       "start": 1890,
+       "title": "Chapter 64: \"63\""
+      },
+      {
+       "end": 1950,
+       "id": 64,
+       "start": 1920,
+       "title": "Chapter 65: \"64\""
+      },
+      {
+       "end": 1980,
+       "id": 65,
+       "start": 1950,
+       "title": "Chapter 66: \"65\""
+      },
+      {
+       "end": 2010,
+       "id": 66,
+       "start": 1980,
+       "title": "Chapter 67: \"66\""
+      },
+      {
+       "end": 2040,
+       "id": 67,
+       "start": 2010,
+       "title": "Chapter 68: \"67\""
+      },
+      {
+       "end": 2070,
+       "id": 68,
+       "start": 2040,
+       "title": "Chapter 69: \"68\""
+      },
+      {
+       "end": 2100,
+       "id": 69,
+       "start": 2070,
+       "title": "Chapter 70: \"69\""
+      },
+      {
+       "end": 2130,
+       "id": 70,
+       "start": 2100,
+       "title": "Chapter 71: \"70\""
+      },
+      {
+       "end": 2160,
+       "id": 71,
+       "start": 2130,
+       "title": "Chapter 72: \"71\""
+      },
+      {
+       "end": 2190,
+       "id": 72,
+       "start": 2160,
+       "title": "Chapter 73: \"72\""
+      },
+      {
+       "end": 2220,
+       "id": 73,
+       "start": 2190,
+       "title": "Chapter 74: \"73\""
+      },
+      {
+       "end": 2250,
+       "id": 74,
+       "start": 2220,
+       "title": "Chapter 75: \"74\""
+      },
+      {
+       "end": 2280,
+       "id": 75,
+       "start": 2250,
+       "title": "Chapter 76: \"75\""
+      },
+      {
+       "end": 2310,
+       "id": 76,
+       "start": 2280,
+       "title": "Chapter 77: \"76\""
+      },
+      {
+       "end": 2340,
+       "id": 77,
+       "start": 2310,
+       "title": "Chapter 78: \"77\""
+      },
+      {
+       "end": 2370,
+       "id": 78,
+       "start": 2340,
+       "title": "Chapter 79: \"78\""
+      },
+      {
+       "end": 2400,
+       "id": 79,
+       "start": 2370,
+       "title": "Chapter 80: \"79\""
+      },
+      {
+       "end": 2430,
+       "id": 80,
+       "start": 2400,
+       "title": "Chapter 81: \"80\""
+      },
+      {
+       "end": 2460,
+       "id": 81,
+       "start": 2430,
+       "title": "Chapter 82: \"81\""
+      },
+      {
+       "end": 2490,
+       "id": 82,
+       "start": 2460,
+       "title": "Chapter 83: \"82\""
+      },
+      {
+       "end": 2520,
+       "id": 83,
+       "start": 2490,
+       "title": "Chapter 84: \"83\""
+      },
+      {
+       "end": 2550,
+       "id": 84,
+       "start": 2520,
+       "title": "Chapter 85: \"84\""
+      },
+      {
+       "end": 2580,
+       "id": 85,
+       "start": 2550,
+       "title": "Chapter 86: \"85\""
+      },
+      {
+       "end": 2610,
+       "id": 86,
+       "start": 2580,
+       "title": "Chapter 87: \"86\""
+      },
+      {
+       "end": 2640,
+       "id": 87,
+       "start": 2610,
+       "title": "Chapter 88: \"87\""
+      },
+      {
+       "end": 2670,
+       "id": 88,
+       "start": 2640,
+       "title": "Chapter 89: \"88\""
+      },
+      {
+       "end": 2700,
+       "id": 89,
+       "start": 2670,
+       "title": "Chapter 90: \"89\""
+      },
+      {
+       "end": 2730,
+       "id": 90,
+       "start": 2700,
+       "title": "Chapter 91: \"90\""
+      },
+      {
+       "end": 2760,
+       "id": 91,
+       "start": 2730,
+       "title": "Chapter 92: \"91\""
+      },
+      {
+       "end": 2790,
+       "id": 92,
+       "start": 2760,
+       "title": "Chapter 93: \"92\""
+      },
+      {
+       "end": 2820,
+       "id": 93,
+       "start": 2790,
+       "title": "Chapter 94: \"93\""
+      },
+      {
+       "end": 2850,
+       "id": 94,
+       "start": 2820,
+       "title": "Chapter 95: \"94\""
+      },
+      {
+       "end": 2880,
+       "id": 95,
+       "start": 2850,
+       "title": "Chapter 96: \"95\""
+      },
+      {
+       "end": 2910,
+       "id": 96,
+       "start": 2880,
+       "title": "Chapter 97: \"96\""
+      },
+      {
+       "end": 2940,
+       "id": 97,
+       "start": 2910,
+       "title": "Chapter 98: \"97\""
+      },
+      {
+       "end": 2970,
+       "id": 98,
+       "start": 2940,
+       "title": "Chapter 99: \"98\""
+      },
+      {
+       "end": 3000,
+       "id": 99,
+       "start": 2970,
+       "title": "Chapter 100: \"99\""
+      },
+      {
+       "end": 3030,
+       "id": 100,
+       "start": 3000,
+       "title": "Chapter 101: \"100\""
+      },
+      {
+       "end": 3060,
+       "id": 101,
+       "start": 3030,
+       "title": "Chapter 102: \"101\""
+      },
+      {
+       "end": 3090,
+       "id": 102,
+       "start": 3060,
+       "title": "Chapter 103: \"102\""
+      },
+      {
+       "end": 3120,
+       "id": 103,
+       "start": 3090,
+       "title": "Chapter 104: \"103\""
+      },
+      {
+       "end": 3150,
+       "id": 104,
+       "start": 3120,
+       "title": "Chapter 105: \"104\""
+      },
+      {
+       "end": 3180,
+       "id": 105,
+       "start": 3150,
+       "title": "Chapter 106: \"105\""
+      },
+      {
+       "end": 3210,
+       "id": 106,
+       "start": 3180,
+       "title": "Chapter 107: \"106\""
+      },
+      {
+       "end": 3240,
+       "id": 107,
+       "start": 3210,
+       "title": "Chapter 108: \"107\""
+      },
+      {
+       "end": 3270,
+       "id": 108,
+       "start": 3240,
+       "title": "Chapter 109: \"108\""
+      },
+      {
+       "end": 3300,
+       "id": 109,
+       "start": 3270,
+       "title": "Chapter 110: \"109\""
+      },
+      {
+       "end": 3330,
+       "id": 110,
+       "start": 3300,
+       "title": "Chapter 111: \"110\""
+      },
+      {
+       "end": 3360,
+       "id": 111,
+       "start": 3330,
+       "title": "Chapter 112: \"111\""
+      },
+      {
+       "end": 3390,
+       "id": 112,
+       "start": 3360,
+       "title": "Chapter 113: \"112\""
+      },
+      {
+       "end": 3420,
+       "id": 113,
+       "start": 3390,
+       "title": "Chapter 114: \"113\""
+      },
+      {
+       "end": 3450,
+       "id": 114,
+       "start": 3420,
+       "title": "Chapter 115: \"114\""
+      },
+      {
+       "end": 3480,
+       "id": 115,
+       "start": 3450,
+       "title": "Chapter 116: \"115\""
+      },
+      {
+       "end": 3510,
+       "id": 116,
+       "start": 3480,
+       "title": "Chapter 117: \"116\""
+      },
+      {
+       "end": 3540,
+       "id": 117,
+       "start": 3510,
+       "title": "Chapter 118: \"117\""
+      },
+      {
+       "end": 3570,
+       "id": 118,
+       "start": 3540,
+       "title": "Chapter 119: \"118\""
+      },
+      {
+       "end": 3600,
+       "id": 119,
+       "start": 3570,
+       "title": "Chapter 120: \"119\""
+      },
+      {
+       "end": 3630,
+       "id": 120,
+       "start": 3600,
+       "title": "Chapter 121: \"120\""
+      },
+      {
+       "end": 3660,
+       "id": 121,
+       "start": 3630,
+       "title": "Chapter 122: \"121\""
+      },
+      {
+       "end": 3690,
+       "id": 122,
+       "start": 3660,
+       "title": "Chapter 123: \"122\""
+      },
+      {
+       "end": 3720,
+       "id": 123,
+       "start": 3690,
+       "title": "Chapter 124: \"123\""
+      },
+      {
+       "end": 3750,
+       "id": 124,
+       "start": 3720,
+       "title": "Chapter 125: \"124\""
+      },
+      {
+       "end": 3780,
+       "id": 125,
+       "start": 3750,
+       "title": "Chapter 126: \"125\""
+      },
+      {
+       "end": 3810,
+       "id": 126,
+       "start": 3780,
+       "title": "Chapter 127: \"126\""
+      },
+      {
+       "end": 3840,
+       "id": 127,
+       "start": 3810,
+       "title": "Chapter 128: \"127\""
+      },
+      {
+       "end": 3870,
+       "id": 128,
+       "start": 3840,
+       "title": "Chapter 129: \"128\""
+      },
+      {
+       "end": 3900,
+       "id": 129,
+       "start": 3870,
+       "title": "Chapter 130: \"129\""
+      },
+      {
+       "end": 3930,
+       "id": 130,
+       "start": 3900,
+       "title": "Chapter 131: \"130\""
+      },
+      {
+       "end": 3960,
+       "id": 131,
+       "start": 3930,
+       "title": "Chapter 132: \"131\""
+      },
+      {
+       "end": 3990,
+       "id": 132,
+       "start": 3960,
+       "title": "Chapter 133: \"132\""
+      },
+      {
+       "end": 4020,
+       "id": 133,
+       "start": 3990,
+       "title": "Chapter 134: \"133\""
+      },
+      {
+       "end": 4050,
+       "id": 134,
+       "start": 4020,
+       "title": "Chapter 135: \"134\""
+      },
+      {
+       "end": 4080,
+       "id": 135,
+       "start": 4050,
+       "title": "Chapter 136: \"135\""
+      },
+      {
+       "end": 4110,
+       "id": 136,
+       "start": 4080,
+       "title": "Chapter 137: \"136\""
+      },
+      {
+       "end": 4140,
+       "id": 137,
+       "start": 4110,
+       "title": "Chapter 138: \"137\""
+      },
+      {
+       "end": 4170,
+       "id": 138,
+       "start": 4140,
+       "title": "Chapter 139: \"138\""
+      },
+      {
+       "end": 4200,
+       "id": 139,
+       "start": 4170,
+       "title": "Chapter 140: \"139\""
+      },
+      {
+       "end": 4230,
+       "id": 140,
+       "start": 4200,
+       "title": "Chapter 141: \"140\""
+      },
+      {
+       "end": 4260,
+       "id": 141,
+       "start": 4230,
+       "title": "Chapter 142: \"141\""
+      },
+      {
+       "end": 4290,
+       "id": 142,
+       "start": 4260,
+       "title": "Chapter 143: \"142\""
+      },
+      {
+       "end": 4320,
+       "id": 143,
+       "start": 4290,
+       "title": "Chapter 144: \"143\""
+      },
+      {
+       "end": 4350,
+       "id": 144,
+       "start": 4320,
+       "title": "Chapter 145: \"144\""
+      },
+      {
+       "end": 4380,
+       "id": 145,
+       "start": 4350,
+       "title": "Chapter 146: \"145\""
+      },
+      {
+       "end": 4410,
+       "id": 146,
+       "start": 4380,
+       "title": "Chapter 147: \"146\""
+      },
+      {
+       "end": 4440,
+       "id": 147,
+       "start": 4410,
+       "title": "Chapter 148: \"147\""
+      },
+      {
+       "end": 4470,
+       "id": 148,
+       "start": 4440,
+       "title": "Chapter 149: \"148\""
+      },
+      {
+       "end": 4500,
+       "id": 149,
+       "start": 4470,
+       "title": "Chapter 150: \"149\""
+      },
+      {
+       "end": 4530,
+       "id": 150,
+       "start": 4500,
+       "title": "Chapter 151: \"150\""
+      },
+      {
+       "end": 4560,
+       "id": 151,
+       "start": 4530,
+       "title": "Chapter 152: \"151\""
+      },
+      {
+       "end": 4590,
+       "id": 152,
+       "start": 4560,
+       "title": "Chapter 153: \"152\""
+      },
+      {
+       "end": 4620,
+       "id": 153,
+       "start": 4590,
+       "title": "Chapter 154: \"153\""
+      },
+      {
+       "end": 4650,
+       "id": 154,
+       "start": 4620,
+       "title": "Chapter 155: \"154\""
+      },
+      {
+       "end": 4680,
+       "id": 155,
+       "start": 4650,
+       "title": "Chapter 156: \"155\""
+      },
+      {
+       "end": 4710,
+       "id": 156,
+       "start": 4680,
+       "title": "Chapter 157: \"156\""
+      },
+      {
+       "end": 4740,
+       "id": 157,
+       "start": 4710,
+       "title": "Chapter 158: \"157\""
+      },
+      {
+       "end": 4770,
+       "id": 158,
+       "start": 4740,
+       "title": "Chapter 159: \"158\""
+      },
+      {
+       "end": 4800,
+       "id": 159,
+       "start": 4770,
+       "title": "Chapter 160: \"159\""
+      },
+      {
+       "end": 4830,
+       "id": 160,
+       "start": 4800,
+       "title": "Chapter 161: \"160\""
+      },
+      {
+       "end": 4860,
+       "id": 161,
+       "start": 4830,
+       "title": "Chapter 162: \"161\""
+      },
+      {
+       "end": 4890,
+       "id": 162,
+       "start": 4860,
+       "title": "Chapter 163: \"162\""
+      },
+      {
+       "end": 4920,
+       "id": 163,
+       "start": 4890,
+       "title": "Chapter 164: \"163\""
+      },
+      {
+       "end": 4950,
+       "id": 164,
+       "start": 4920,
+       "title": "Chapter 165: \"164\""
+      },
+      {
+       "end": 4980,
+       "id": 165,
+       "start": 4950,
+       "title": "Chapter 166: \"165\""
+      },
+      {
+       "end": 5010,
+       "id": 166,
+       "start": 4980,
+       "title": "Chapter 167: \"166\""
+      },
+      {
+       "end": 5040,
+       "id": 167,
+       "start": 5010,
+       "title": "Chapter 168: \"167\""
+      },
+      {
+       "end": 5070,
+       "id": 168,
+       "start": 5040,
+       "title": "Chapter 169: \"168\""
+      },
+      {
+       "end": 5100,
+       "id": 169,
+       "start": 5070,
+       "title": "Chapter 170: \"169\""
+      },
+      {
+       "end": 5130,
+       "id": 170,
+       "start": 5100,
+       "title": "Chapter 171: \"170\""
+      },
+      {
+       "end": 5160,
+       "id": 171,
+       "start": 5130,
+       "title": "Chapter 172: \"171\""
+      },
+      {
+       "end": 5190,
+       "id": 172,
+       "start": 5160,
+       "title": "Chapter 173: \"172\""
+      },
+      {
+       "end": 5220,
+       "id": 173,
+       "start": 5190,
+       "title": "Chapter 174: \"173\""
+      },
+      {
+       "end": 5250,
+       "id": 174,
+       "start": 5220,
+       "title": "Chapter 175: \"174\""
+      },
+      {
+       "end": 5280,
+       "id": 175,
+       "start": 5250,
+       "title": "Chapter 176: \"175\""
+      },
+      {
+       "end": 5310,
+       "id": 176,
+       "start": 5280,
+       "title": "Chapter 177: \"176\""
+      },
+      {
+       "end": 5340,
+       "id": 177,
+       "start": 5310,
+       "title": "Chapter 178: \"177\""
+      },
+      {
+       "end": 5370,
+       "id": 178,
+       "start": 5340,
+       "title": "Chapter 179: \"178\""
+      },
+      {
+       "end": 5400,
+       "id": 179,
+       "start": 5370,
+       "title": "Chapter 180: \"179\""
+      },
+      {
+       "end": 5430,
+       "id": 180,
+       "start": 5400,
+       "title": "Chapter 181: \"180\""
+      },
+      {
+       "end": 5460,
+       "id": 181,
+       "start": 5430,
+       "title": "Chapter 182: \"181\""
+      },
+      {
+       "end": 5490,
+       "id": 182,
+       "start": 5460,
+       "title": "Chapter 183: \"182\""
+      },
+      {
+       "end": 5520,
+       "id": 183,
+       "start": 5490,
+       "title": "Chapter 184: \"183\""
+      },
+      {
+       "end": 5550,
+       "id": 184,
+       "start": 5520,
+       "title": "Chapter 185: \"184\""
+      },
+      {
+       "end": 5580,
+       "id": 185,
+       "start": 5550,
+       "title": "Chapter 186: \"185\""
+      },
+      {
+       "end": 5610,
+       "id": 186,
+       "start": 5580,
+       "title": "Chapter 187: \"186\""
+      },
+      {
+       "end": 5640,
+       "id": 187,
+       "start": 5610,
+       "title": "Chapter 188: \"187\""
+      },
+      {
+       "end": 5670,
+       "id": 188,
+       "start": 5640,
+       "title": "Chapter 189: \"188\""
+      },
+      {
+       "end": 5700,
+       "id": 189,
+       "start": 5670,
+       "title": "Chapter 190: \"189\""
+      },
+      {
+       "end": 5730,
+       "id": 190,
+       "start": 5700,
+       "title": "Chapter 191: \"190\""
+      },
+      {
+       "end": 5760,
+       "id": 191,
+       "start": 5730,
+       "title": "Chapter 192: \"191\""
+      },
+      {
+       "end": 5790,
+       "id": 192,
+       "start": 5760,
+       "title": "Chapter 193: \"192\""
+      },
+      {
+       "end": 5820,
+       "id": 193,
+       "start": 5790,
+       "title": "Chapter 194: \"193\""
+      },
+      {
+       "end": 5850,
+       "id": 194,
+       "start": 5820,
+       "title": "Chapter 195: \"194\""
+      },
+      {
+       "end": 5880,
+       "id": 195,
+       "start": 5850,
+       "title": "Chapter 196: \"195\""
+      },
+      {
+       "end": 5910,
+       "id": 196,
+       "start": 5880,
+       "title": "Chapter 197: \"196\""
+      },
+      {
+       "end": 5940,
+       "id": 197,
+       "start": 5910,
+       "title": "Chapter 198: \"197\""
+      },
+      {
+       "end": 5970,
+       "id": 198,
+       "start": 5940,
+       "title": "Chapter 199: \"198\""
+      },
+      {
+       "end": 6030,
+       "id": 199,
+       "start": 5970,
+       "title": "Chapter 200: \"199\""
+      }
+     ],
+     "metadata": {
+      "title": "Long"
+     }
+    }
+   },
+   "name": "200 chapters, every third",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Long\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 01:30:00\r\n  TRACK 03 AUDIO\r\n    TITLE \"Chapter 7: '6'\"\r\n    INDEX 01 03:00:00\r\n  TRACK 04 AUDIO\r\n    TITLE \"Chapter 10: '9'\"\r\n    INDEX 01 04:30:00\r\n  TRACK 05 AUDIO\r\n    TITLE \"Chapter 13: '12'\"\r\n    INDEX 01 06:00:00\r\n  TRACK 06 AUDIO\r\n    TITLE \"Chapter 16: '15'\"\r\n    INDEX 01 07:30:00\r\n  TRACK 07 AUDIO\r\n    TITLE \"Chapter 19: '18'\"\r\n    INDEX 01 09:00:00\r\n  TRACK 08 AUDIO\r\n    TITLE \"Chapter 22: '21'\"\r\n    INDEX 01 10:30:00\r\n  TRACK 09 AUDIO\r\n    TITLE \"Chapter 25: '24'\"\r\n    INDEX 01 12:00:00\r\n  TRACK 10 AUDIO\r\n    TITLE \"Chapter 28: '27'\"\r\n    INDEX 01 13:30:00\r\n  TRACK 11 AUDIO\r\n    TITLE \"Chapter 31: '30'\"\r\n    INDEX 01 15:00:00\r\n  TRACK 12 AUDIO\r\n    TITLE \"Chapter 34: '33'\"\r\n    INDEX 01 16:30:00\r\n  TRACK 13 AUDIO\r\n    TITLE \"Chapter 37: '36'\"\r\n    INDEX 01 18:00:00\r\n  TRACK 14 AUDIO\r\n    TITLE \"Chapter 40: '39'\"\r\n    INDEX 01 19:30:00\r\n  TRACK 15 AUDIO\r\n    TITLE \"Chapter 43: '42'\"\r\n    INDEX 01 21:00:00\r\n  TRACK 16 AUDIO\r\n    TITLE \"Chapter 46: '45'\"\r\n    INDEX 01 22:30:00\r\n  TRACK 17 AUDIO\r\n    TITLE \"Chapter 49: '48'\"\r\n    INDEX 01 24:00:00\r\n  TRACK 18 AUDIO\r\n    TITLE \"Chapter 52: '51'\"\r\n    INDEX 01 25:30:00\r\n  TRACK 19 AUDIO\r\n    TITLE \"Chapter 55: '54'\"\r\n    INDEX 01 27:00:00\r\n  TRACK 20 AUDIO\r\n    TITLE \"Chapter 58: '57'\"\r\n    INDEX 01 28:30:00\r\n  TRACK 21 AUDIO\r\n    TITLE \"Chapter 61: '60'\"\r\n    INDEX 01 30:00:00\r\n  TRACK 22 AUDIO\r\n    TITLE \"Chapter 64: '63'\"\r\n    INDEX 01 31:30:00\r\n  TRACK 23 AUDIO\r\n    TITLE \"Chapter 67: '66'\"\r\n    INDEX 01 33:00:00\r\n  TRACK 24 AUDIO\r\n    TITLE \"Chapter 70: '69'\"\r\n    INDEX 01 34:30:00\r\n  TRACK 25 AUDIO\r\n    TITLE \"Chapter 73: '72'\"\r\n    INDEX 01 36:00:00\r\n  TRACK 26 AUDIO\r\n    TITLE \"Chapter 76: '75'\"\r\n    INDEX 01 37:30:00\r\n  TRACK 27 AUDIO\r\n    TITLE \"Chapter 79: '78'\"\r\n    INDEX 01 39:00:00\r\n  TRACK 28 AUDIO\r\n    TITLE \"Chapter 82: '81'\"\r\n    INDEX 01 40:30:00\r\n  TRACK 29 AUDIO\r\n    TITLE \"Chapter 85: '84'\"\r\n    INDEX 01 42:00:00\r\n  TRACK 30 AUDIO\r\n    TITLE \"Chapter 88: '87'\"\r\n    INDEX 01 43:30:00\r\n  TRACK 31 AUDIO\r\n    TITLE \"Chapter 91: '90'\"\r\n    INDEX 01 45:00:00\r\n  TRACK 32 AUDIO\r\n    TITLE \"Chapter 94: '93'\"\r\n    INDEX 01 46:30:00\r\n  TRACK 33 AUDIO\r\n    TITLE \"Chapter 97: '96'\"\r\n    INDEX 01 48:00:00\r\n  TRACK 34 AUDIO\r\n    TITLE \"Chapter 100: '99'\"\r\n    INDEX 01 49:30:00\r\n  TRACK 35 AUDIO\r\n    TITLE \"Chapter 103: '102'\"\r\n    INDEX 01 51:00:00\r\n  TRACK 36 AUDIO\r\n    TITLE \"Chapter 106: '105'\"\r\n    INDEX 01 52:30:00\r\n  TRACK 37 AUDIO\r\n    TITLE \"Chapter 109: '108'\"\r\n    INDEX 01 54:00:00\r\n  TRACK 38 AUDIO\r\n    TITLE \"Chapter 112: '111'\"\r\n    INDEX 01 55:30:00\r\n  TRACK 39 AUDIO\r\n    TITLE \"Chapter 115: '114'\"\r\n    INDEX 01 57:00:00\r\n  TRACK 40 AUDIO\r\n    TITLE \"Chapter 118: '117'\"\r\n    INDEX 01 58:30:00\r\n  TRACK 41 AUDIO\r\n    TITLE \"Chapter 121: '120'\"\r\n    INDEX 01 60:00:00\r\n  TRACK 42 AUDIO\r\n    TITLE \"Chapter 124: '123'\"\r\n    INDEX 01 61:30:00\r\n  TRACK 43 AUDIO\r\n    TITLE \"Chapter 127: '126'\"\r\n    INDEX 01 63:00:00\r\n  TRACK 44 AUDIO\r\n    TITLE \"Chapter 130: '129'\"\r\n    INDEX 01 64:30:00\r\n  TRACK 45 AUDIO\r\n    TITLE \"Chapter 133: '132'\"\r\n    INDEX 01 66:00:00\r\n  TRACK 46 AUDIO\r\n    TITLE \"Chapter 136: '135'\"\r\n    INDEX 01 67:30:00\r\n  TRACK 47 AUDIO\r\n    TITLE \"Chapter 139: '138'\"\r\n    INDEX 01 69:00:00\r\n  TRACK 48 AUDIO\r\n    TITLE \"Chapter 142: '141'\"\r\n    INDEX 01 70:30:00\r\n  TRACK 49 AUDIO\r\n    TITLE \"Chapter 145: '144'\"\r\n    INDEX 01 72:00:00\r\n  TRACK 50 AUDIO\r\n    TITLE \"Chapter 148: '147'\"\r\n    INDEX 01 73:30:00\r\n  TRACK 51 AUDIO\r\n    TITLE \"Chapter 151: '150'\"\r\n    INDEX 01 75:00:00\r\n  TRACK 52 AUDIO\r\n    TITLE \"Chapter 154: '153'\"\r\n    INDEX 01 76:30:00\r\n  TRACK 53 AUDIO\r\n    TITLE \"Chapter 157: '156'\"\r\n    INDEX 01 78:00:00\r\n  TRACK 54 AUDIO\r\n    TITLE \"Chapter 160: '159'\"\r\n    INDEX 01 79:30:00\r\n  TRACK 55 AUDIO\r\n    TITLE \"Chapter 163: '162'\"\r\n    INDEX 01 81:00:00\r\n  TRACK 56 AUDIO\r\n    TITLE \"Chapter 166: '165'\"\r\n    INDEX 01 82:30:00\r\n  TRACK 57 AUDIO\r\n    TITLE \"Chapter 169: '168'\"\r\n    INDEX 01 84:00:00\r\n  TRACK 58 AUDIO\r\n    TITLE \"Chapter 172: '171'\"\r\n    INDEX 01 85:30:00\r\n  TRACK 59 AUDIO\r\n    TITLE \"Chapter 175: '174'\"\r\n    INDEX 01 87:00:00\r\n  TRACK 60 AUDIO\r\n    TITLE \"Chapter 178: '177'\"\r\n    INDEX 01 88:30:00\r\n  TRACK 61 AUDIO\r\n    TITLE \"Chapter 181: '180'\"\r\n    INDEX 01 90:00:00\r\n  TRACK 62 AUDIO\r\n    TITLE \"Chapter 184: '183'\"\r\n    INDEX 01 91:30:00\r\n  TRACK 63 AUDIO\r\n    TITLE \"Chapter 187: '186'\"\r\n    INDEX 01 93:00:00\r\n  TRACK 64 AUDIO\r\n    TITLE \"Chapter 190: '189'\"\r\n    INDEX 01 94:30:00\r\n  TRACK 65 AUDIO\r\n    TITLE \"Chapter 193: '192'\"\r\n    INDEX 01 96:00:00\r\n  TRACK 66 AUDIO\r\n    TITLE \"Chapter 196: '195'\"\r\n    INDEX 01 97:30:00\r\n  TRACK 67 AUDIO\r\n    TITLE \"Chapter 199: '198'\"\r\n    INDEX 01 99:00:00\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "A - Book.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiSnVzdCINCkZJTEUgIkEgLSBCb29rLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE6ICcwJyINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDI6ICcxJyINCiAgICBJTkRFWCAwMSAwMDozMDowMA0KICBUUkFDSyAwMyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDM6ICcyJyINCiAgICBJTkRFWCAwMSAwMTowMDowMA0KICBUUkFDSyAwNCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQ6ICczJyINCiAgICBJTkRFWCAwMSAwMTozMDowMA0KICBUUkFDSyAwNSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDU6ICc0JyINCiAgICBJTkRFWCAwMSAwMjowMDowMA0KICBUUkFDSyAwNiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDY6ICc1JyINCiAgICBJTkRFWCAwMSAwMjozMDowMA0KICBUUkFDSyAwNyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDc6ICc2JyINCiAgICBJTkRFWCAwMSAwMzowMDowMA0KICBUUkFDSyAwOCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDg6ICc3JyINCiAgICBJTkRFWCAwMSAwMzozMDowMA0KICBUUkFDSyAwOSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDk6ICc4JyINCiAgICBJTkRFWCAwMSAwNDowMDowMA0KICBUUkFDSyAxMCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDEwOiAnOSciDQogICAgSU5ERVggMDEgMDQ6MzA6MDANCiAgVFJBQ0sgMTEgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxMTogJzEwJyINCiAgICBJTkRFWCAwMSAwNTowMDowMA0KICBUUkFDSyAxMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDEyOiAnMTEnIg0KICAgIElOREVYIDAxIDA1OjMwOjAwDQogIFRSQUNLIDEzIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTM6ICcxMiciDQogICAgSU5ERVggMDEgMDY6MDA6MDANCiAgVFJBQ0sgMTQgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxNDogJzEzJyINCiAgICBJTkRFWCAwMSAwNjozMDowMA0KICBUUkFDSyAxNSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE1OiAnMTQnIg0KICAgIElOREVYIDAxIDA3OjAwOjAwDQogIFRSQUNLIDE2IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTY6ICcxNSciDQogICAgSU5ERVggMDEgMDc6MzA6MDANCiAgVFJBQ0sgMTcgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAxNzogJzE2JyINCiAgICBJTkRFWCAwMSAwODowMDowMA0KICBUUkFDSyAxOCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE4OiAnMTcnIg0KICAgIElOREVYIDAxIDA4OjMwOjAwDQogIFRSQUNLIDE5IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTk6ICcxOCciDQogICAgSU5ERVggMDEgMDk6MDA6MDANCiAgVFJBQ0sgMjAgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAyMDogJzE5JyINCiAgICBJTkRFWCAwMSAwOTozMDowMA0KICBUUkFDSyAyMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDIxOiAnMjAnIg0KICAgIElOREVYIDAxIDEwOjAwOjAwDQogIFRSQUNLIDIyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjI6ICcyMSciDQogICAgSU5ERVggMDEgMTA6MzA6MDANCiAgVFJBQ0sgMjMgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAyMzogJzIyJyINCiAgICBJTkRFWCAwMSAxMTowMDowMA0KICBUUkFDSyAyNCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDI0OiAnMjMnIg0KICAgIElOREVYIDAxIDExOjMwOjAwDQogIFRSQUNLIDI1IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjU6ICcyNCciDQogICAgSU5ERVggMDEgMTI6MDA6MDANCiAgVFJBQ0sgMjYgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAyNjogJzI1JyINCiAgICBJTkRFWCAwMSAxMjozMDowMA0KICBUUkFDSyAyNyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDI3OiAnMjYnIg0KICAgIElOREVYIDAxIDEzOjAwOjAwDQogIFRSQUNLIDI4IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjg6ICcyNyciDQogICAgSU5ERVggMDEgMTM6MzA6MDANCiAgVFJBQ0sgMjkgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAyOTogJzI4JyINCiAgICBJTkRFWCAwMSAxNDowMDowMA0KICBUUkFDSyAzMCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDMwOiAnMjknIg0KICAgIElOREVYIDAxIDE0OjMwOjAwDQogIFRSQUNLIDMxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzE6ICczMCciDQogICAgSU5ERVggMDEgMTU6MDA6MDANCiAgVFJBQ0sgMzIgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAzMjogJzMxJyINCiAgICBJTkRFWCAwMSAxNTozMDowMA0KICBUUkFDSyAzMyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDMzOiAnMzInIg0KICAgIElOREVYIDAxIDE2OjAwOjAwDQogIFRSQUNLIDM0IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzQ6ICczMyciDQogICAgSU5ERVggMDEgMTY6MzA6MDANCiAgVFJBQ0sgMzUgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAzNTogJzM0JyINCiAgICBJTkRFWCAwMSAxNzowMDowMA0KICBUUkFDSyAzNiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDM2OiAnMzUnIg0KICAgIElOREVYIDAxIDE3OjMwOjAwDQogIFRSQUNLIDM3IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzc6ICczNiciDQogICAgSU5ERVggMDEgMTg6MDA6MDANCiAgVFJBQ0sgMzggQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciAzODogJzM3JyINCiAgICBJTkRFWCAwMSAxODozMDowMA0KICBUUkFDSyAzOSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDM5OiAnMzgnIg0KICAgIElOREVYIDAxIDE5OjAwOjAwDQogIFRSQUNLIDQwIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDA6ICczOSciDQogICAgSU5ERVggMDEgMTk6MzA6MDANCiAgVFJBQ0sgNDEgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA0MTogJzQwJyINCiAgICBJTkRFWCAwMSAyMDowMDowMA0KICBUUkFDSyA0MiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQyOiAnNDEnIg0KICAgIElOREVYIDAxIDIwOjMwOjAwDQogIFRSQUNLIDQzIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDM6ICc0MiciDQogICAgSU5ERVggMDEgMjE6MDA6MDANCiAgVFJBQ0sgNDQgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA0NDogJzQzJyINCiAgICBJTkRFWCAwMSAyMTozMDowMA0KICBUUkFDSyA0NSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQ1OiAnNDQnIg0KICAgIElOREVYIDAxIDIyOjAwOjAwDQogIFRSQUNLIDQ2IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDY6ICc0NSciDQogICAgSU5ERVggMDEgMjI6MzA6MDANCiAgVFJBQ0sgNDcgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA0NzogJzQ2JyINCiAgICBJTkRFWCAwMSAyMzowMDowMA0KICBUUkFDSyA0OCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQ4OiAnNDcnIg0KICAgIElOREVYIDAxIDIzOjMwOjAwDQogIFRSQUNLIDQ5IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDk6ICc0OCciDQogICAgSU5ERVggMDEgMjQ6MDA6MDANCiAgVFJBQ0sgNTAgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA1MDogJzQ5JyINCiAgICBJTkRFWCAwMSAyNDozMDowMA0KICBUUkFDSyA1MSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDUxOiAnNTAnIg0KICAgIElOREVYIDAxIDI1OjAwOjAwDQogIFRSQUNLIDUyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNTI6ICc1MSciDQogICAgSU5ERVggMDEgMjU6MzA6MDANCiAgVFJBQ0sgNTMgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA1MzogJzUyJyINCiAgICBJTkRFWCAwMSAyNjowMDowMA0KICBUUkFDSyA1NCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDU0OiAnNTMnIg0KICAgIElOREVYIDAxIDI2OjMwOjAwDQogIFRSQUNLIDU1IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNTU6ICc1NCciDQogICAgSU5ERVggMDEgMjc6MDA6MDANCiAgVFJBQ0sgNTYgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA1NjogJzU1JyINCiAgICBJTkRFWCAwMSAyNzozMDowMA0KICBUUkFDSyA1NyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDU3OiAnNTYnIg0KICAgIElOREVYIDAxIDI4OjAwOjAwDQogIFRSQUNLIDU4IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNTg6ICc1NyciDQogICAgSU5ERVggMDEgMjg6MzA6MDANCiAgVFJBQ0sgNTkgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA1OTogJzU4JyINCiAgICBJTkRFWCAwMSAyOTowMDowMA0KICBUUkFDSyA2MCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDYwOiAnNTknIg0KICAgIElOREVYIDAxIDI5OjMwOjAwDQogIFRSQUNLIDYxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNjE6ICc2MCciDQogICAgSU5ERVggMDEgMzA6MDA6MDANCiAgVFJBQ0sgNjIgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA2MjogJzYxJyINCiAgICBJTkRFWCAwMSAzMDozMDowMA0KICBUUkFDSyA2MyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDYzOiAnNjInIg0KICAgIElOREVYIDAxIDMxOjAwOjAwDQogIFRSQUNLIDY0IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNjQ6ICc2MyciDQogICAgSU5ERVggMDEgMzE6MzA6MDANCiAgVFJBQ0sgNjUgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA2NTogJzY0JyINCiAgICBJTkRFWCAwMSAzMjowMDowMA0KICBUUkFDSyA2NiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDY2OiAnNjUnIg0KICAgIElOREVYIDAxIDMyOjMwOjAwDQogIFRSQUNLIDY3IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNjc6ICc2NiciDQogICAgSU5ERVggMDEgMzM6MDA6MDANCiAgVFJBQ0sgNjggQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA2ODogJzY3JyINCiAgICBJTkRFWCAwMSAzMzozMDowMA0KICBUUkFDSyA2OSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDY5OiAnNjgnIg0KICAgIElOREVYIDAxIDM0OjAwOjAwDQogIFRSQUNLIDcwIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNzA6ICc2OSciDQogICAgSU5ERVggMDEgMzQ6MzA6MDANCiAgVFJBQ0sgNzEgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA3MTogJzcwJyINCiAgICBJTkRFWCAwMSAzNTowMDowMA0KICBUUkFDSyA3MiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDcyOiAnNzEnIg0KICAgIElOREVYIDAxIDM1OjMwOjAwDQogIFRSQUNLIDczIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNzM6ICc3MiciDQogICAgSU5ERVggMDEgMzY6MDA6MDANCiAgVFJBQ0sgNzQgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA3NDogJzczJyINCiAgICBJTkRFWCAwMSAzNjozMDowMA0KICBUUkFDSyA3NSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDc1OiAnNzQnIg0KICAgIElOREVYIDAxIDM3OjAwOjAwDQogIFRSQUNLIDc2IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNzY6ICc3NSciDQogICAgSU5ERVggMDEgMzc6MzA6MDANCiAgVFJBQ0sgNzcgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA3NzogJzc2JyINCiAgICBJTkRFWCAwMSAzODowMDowMA0KICBUUkFDSyA3OCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDc4OiAnNzcnIg0KICAgIElOREVYIDAxIDM4OjMwOjAwDQogIFRSQUNLIDc5IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNzk6ICc3OCciDQogICAgSU5ERVggMDEgMzk6MDA6MDANCiAgVFJBQ0sgODAgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA4MDogJzc5JyINCiAgICBJTkRFWCAwMSAzOTozMDowMA0KICBUUkFDSyA4MSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDgxOiAnODAnIg0KICAgIElOREVYIDAxIDQwOjAwOjAwDQogIFRSQUNLIDgyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgODI6ICc4MSciDQogICAgSU5ERVggMDEgNDA6MzA6MDANCiAgVFJBQ0sgODMgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA4MzogJzgyJyINCiAgICBJTkRFWCAwMSA0MTowMDowMA0KICBUUkFDSyA4NCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDg0OiAnODMnIg0KICAgIElOREVYIDAxIDQxOjMwOjAwDQogIFRSQUNLIDg1IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgODU6ICc4NCciDQogICAgSU5ERVggMDEgNDI6MDA6MDANCiAgVFJBQ0sgODYgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA4NjogJzg1JyINCiAgICBJTkRFWCAwMSA0MjozMDowMA0KICBUUkFDSyA4NyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDg3OiAnODYnIg0KICAgIElOREVYIDAxIDQzOjAwOjAwDQogIFRSQUNLIDg4IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgODg6ICc4NyciDQogICAgSU5ERVggMDEgNDM6MzA6MDANCiAgVFJBQ0sgODkgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA4OTogJzg4JyINCiAgICBJTkRFWCAwMSA0NDowMDowMA0KICBUUkFDSyA5MCBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDkwOiAnODknIg0KICAgIElOREVYIDAxIDQ0OjMwOjAwDQogIFRSQUNLIDkxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgOTE6ICc5MCciDQogICAgSU5ERVggMDEgNDU6MDA6MDANCiAgVFJBQ0sgOTIgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA5MjogJzkxJyINCiAgICBJTkRFWCAwMSA0NTozMDowMA0KICBUUkFDSyA5MyBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDkzOiAnOTInIg0KICAgIElOREVYIDAxIDQ2OjAwOjAwDQogIFRSQUNLIDk0IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgOTQ6ICc5MyciDQogICAgSU5ERVggMDEgNDY6MzA6MDANCiAgVFJBQ0sgOTUgQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA5NTogJzk0JyINCiAgICBJTkRFWCAwMSA0NzowMDowMA0KICBUUkFDSyA5NiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDk2OiAnOTUnIg0KICAgIElOREVYIDAxIDQ3OjMwOjAwDQogIFRSQUNLIDk3IEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgOTc6ICc5NiciDQogICAgSU5ERVggMDEgNDg6MDA6MDANCiAgVFJBQ0sgOTggQVVESU8NCiAgICBUSVRMRSAiQ2hhcHRlciA5ODogJzk3JyINCiAgICBJTkRFWCAwMSA0ODozMDowMA0K"
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 2970,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 30,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 60,
+       "id": 1,
+       "start": 30,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 90,
+       "id": 2,
+       "start": 60,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 120,
+       "id": 3,
+       "start": 90,
+       "title": "Chapter 4: \"3\""
+      },
+      {
+       "end": 150,
+       "id": 4,
+       "start": 120,
+       "title": "Chapter 5: \"4\""
+      },
+      {
+       "end": 180,
+       "id": 5,
+       "start": 150,
+       "title": "Chapter 6: \"5\""
+      },
+      {
+       "end": 210,
+       "id": 6,
+       "start": 180,
+       "title": "Chapter 7: \"6\""
+      },
+      {
+       "end": 240,
+       "id": 7,
+       "start": 210,
+       "title": "Chapter 8: \"7\""
+      },
+      {
+       "end": 270,
+       "id": 8,
+       "start": 240,
+       "title": "Chapter 9: \"8\""
+      },
+      {
+       "end": 300,
+       "id": 9,
+       "start": 270,
+       "title": "Chapter 10: \"9\""
+      },
+      {
+       "end": 330,
+       "id": 10,
+       "start": 300,
+       "title": "Chapter 11: \"10\""
+      },
+      {
+       "end": 360,
+       "id": 11,
+       "start": 330,
+       "title": "Chapter 12: \"11\""
+      },
+      {
+       "end": 390,
+       "id": 12,
+       "start": 360,
+       "title": "Chapter 13: \"12\""
+      },
+      {
+       "end": 420,
+       "id": 13,
+       "start": 390,
+       "title": "Chapter 14: \"13\""
+      },
+      {
+       "end": 450,
+       "id": 14,
+       "start": 420,
+       "title": "Chapter 15: \"14\""
+      },
+      {
+       "end": 480,
+       "id": 15,
+       "start": 450,
+       "title": "Chapter 16: \"15\""
+      },
+      {
+       "end": 510,
+       "id": 16,
+       "start": 480,
+       "title": "Chapter 17: \"16\""
+      },
+      {
+       "end": 540,
+       "id": 17,
+       "start": 510,
+       "title": "Chapter 18: \"17\""
+      },
+      {
+       "end": 570,
+       "id": 18,
+       "start": 540,
+       "title": "Chapter 19: \"18\""
+      },
+      {
+       "end": 600,
+       "id": 19,
+       "start": 570,
+       "title": "Chapter 20: \"19\""
+      },
+      {
+       "end": 630,
+       "id": 20,
+       "start": 600,
+       "title": "Chapter 21: \"20\""
+      },
+      {
+       "end": 660,
+       "id": 21,
+       "start": 630,
+       "title": "Chapter 22: \"21\""
+      },
+      {
+       "end": 690,
+       "id": 22,
+       "start": 660,
+       "title": "Chapter 23: \"22\""
+      },
+      {
+       "end": 720,
+       "id": 23,
+       "start": 690,
+       "title": "Chapter 24: \"23\""
+      },
+      {
+       "end": 750,
+       "id": 24,
+       "start": 720,
+       "title": "Chapter 25: \"24\""
+      },
+      {
+       "end": 780,
+       "id": 25,
+       "start": 750,
+       "title": "Chapter 26: \"25\""
+      },
+      {
+       "end": 810,
+       "id": 26,
+       "start": 780,
+       "title": "Chapter 27: \"26\""
+      },
+      {
+       "end": 840,
+       "id": 27,
+       "start": 810,
+       "title": "Chapter 28: \"27\""
+      },
+      {
+       "end": 870,
+       "id": 28,
+       "start": 840,
+       "title": "Chapter 29: \"28\""
+      },
+      {
+       "end": 900,
+       "id": 29,
+       "start": 870,
+       "title": "Chapter 30: \"29\""
+      },
+      {
+       "end": 930,
+       "id": 30,
+       "start": 900,
+       "title": "Chapter 31: \"30\""
+      },
+      {
+       "end": 960,
+       "id": 31,
+       "start": 930,
+       "title": "Chapter 32: \"31\""
+      },
+      {
+       "end": 990,
+       "id": 32,
+       "start": 960,
+       "title": "Chapter 33: \"32\""
+      },
+      {
+       "end": 1020,
+       "id": 33,
+       "start": 990,
+       "title": "Chapter 34: \"33\""
+      },
+      {
+       "end": 1050,
+       "id": 34,
+       "start": 1020,
+       "title": "Chapter 35: \"34\""
+      },
+      {
+       "end": 1080,
+       "id": 35,
+       "start": 1050,
+       "title": "Chapter 36: \"35\""
+      },
+      {
+       "end": 1110,
+       "id": 36,
+       "start": 1080,
+       "title": "Chapter 37: \"36\""
+      },
+      {
+       "end": 1140,
+       "id": 37,
+       "start": 1110,
+       "title": "Chapter 38: \"37\""
+      },
+      {
+       "end": 1170,
+       "id": 38,
+       "start": 1140,
+       "title": "Chapter 39: \"38\""
+      },
+      {
+       "end": 1200,
+       "id": 39,
+       "start": 1170,
+       "title": "Chapter 40: \"39\""
+      },
+      {
+       "end": 1230,
+       "id": 40,
+       "start": 1200,
+       "title": "Chapter 41: \"40\""
+      },
+      {
+       "end": 1260,
+       "id": 41,
+       "start": 1230,
+       "title": "Chapter 42: \"41\""
+      },
+      {
+       "end": 1290,
+       "id": 42,
+       "start": 1260,
+       "title": "Chapter 43: \"42\""
+      },
+      {
+       "end": 1320,
+       "id": 43,
+       "start": 1290,
+       "title": "Chapter 44: \"43\""
+      },
+      {
+       "end": 1350,
+       "id": 44,
+       "start": 1320,
+       "title": "Chapter 45: \"44\""
+      },
+      {
+       "end": 1380,
+       "id": 45,
+       "start": 1350,
+       "title": "Chapter 46: \"45\""
+      },
+      {
+       "end": 1410,
+       "id": 46,
+       "start": 1380,
+       "title": "Chapter 47: \"46\""
+      },
+      {
+       "end": 1440,
+       "id": 47,
+       "start": 1410,
+       "title": "Chapter 48: \"47\""
+      },
+      {
+       "end": 1470,
+       "id": 48,
+       "start": 1440,
+       "title": "Chapter 49: \"48\""
+      },
+      {
+       "end": 1500,
+       "id": 49,
+       "start": 1470,
+       "title": "Chapter 50: \"49\""
+      },
+      {
+       "end": 1530,
+       "id": 50,
+       "start": 1500,
+       "title": "Chapter 51: \"50\""
+      },
+      {
+       "end": 1560,
+       "id": 51,
+       "start": 1530,
+       "title": "Chapter 52: \"51\""
+      },
+      {
+       "end": 1590,
+       "id": 52,
+       "start": 1560,
+       "title": "Chapter 53: \"52\""
+      },
+      {
+       "end": 1620,
+       "id": 53,
+       "start": 1590,
+       "title": "Chapter 54: \"53\""
+      },
+      {
+       "end": 1650,
+       "id": 54,
+       "start": 1620,
+       "title": "Chapter 55: \"54\""
+      },
+      {
+       "end": 1680,
+       "id": 55,
+       "start": 1650,
+       "title": "Chapter 56: \"55\""
+      },
+      {
+       "end": 1710,
+       "id": 56,
+       "start": 1680,
+       "title": "Chapter 57: \"56\""
+      },
+      {
+       "end": 1740,
+       "id": 57,
+       "start": 1710,
+       "title": "Chapter 58: \"57\""
+      },
+      {
+       "end": 1770,
+       "id": 58,
+       "start": 1740,
+       "title": "Chapter 59: \"58\""
+      },
+      {
+       "end": 1800,
+       "id": 59,
+       "start": 1770,
+       "title": "Chapter 60: \"59\""
+      },
+      {
+       "end": 1830,
+       "id": 60,
+       "start": 1800,
+       "title": "Chapter 61: \"60\""
+      },
+      {
+       "end": 1860,
+       "id": 61,
+       "start": 1830,
+       "title": "Chapter 62: \"61\""
+      },
+      {
+       "end": 1890,
+       "id": 62,
+       "start": 1860,
+       "title": "Chapter 63: \"62\""
+      },
+      {
+       "end": 1920,
+       "id": 63,
+       "start": 1890,
+       "title": "Chapter 64: \"63\""
+      },
+      {
+       "end": 1950,
+       "id": 64,
+       "start": 1920,
+       "title": "Chapter 65: \"64\""
+      },
+      {
+       "end": 1980,
+       "id": 65,
+       "start": 1950,
+       "title": "Chapter 66: \"65\""
+      },
+      {
+       "end": 2010,
+       "id": 66,
+       "start": 1980,
+       "title": "Chapter 67: \"66\""
+      },
+      {
+       "end": 2040,
+       "id": 67,
+       "start": 2010,
+       "title": "Chapter 68: \"67\""
+      },
+      {
+       "end": 2070,
+       "id": 68,
+       "start": 2040,
+       "title": "Chapter 69: \"68\""
+      },
+      {
+       "end": 2100,
+       "id": 69,
+       "start": 2070,
+       "title": "Chapter 70: \"69\""
+      },
+      {
+       "end": 2130,
+       "id": 70,
+       "start": 2100,
+       "title": "Chapter 71: \"70\""
+      },
+      {
+       "end": 2160,
+       "id": 71,
+       "start": 2130,
+       "title": "Chapter 72: \"71\""
+      },
+      {
+       "end": 2190,
+       "id": 72,
+       "start": 2160,
+       "title": "Chapter 73: \"72\""
+      },
+      {
+       "end": 2220,
+       "id": 73,
+       "start": 2190,
+       "title": "Chapter 74: \"73\""
+      },
+      {
+       "end": 2250,
+       "id": 74,
+       "start": 2220,
+       "title": "Chapter 75: \"74\""
+      },
+      {
+       "end": 2280,
+       "id": 75,
+       "start": 2250,
+       "title": "Chapter 76: \"75\""
+      },
+      {
+       "end": 2310,
+       "id": 76,
+       "start": 2280,
+       "title": "Chapter 77: \"76\""
+      },
+      {
+       "end": 2340,
+       "id": 77,
+       "start": 2310,
+       "title": "Chapter 78: \"77\""
+      },
+      {
+       "end": 2370,
+       "id": 78,
+       "start": 2340,
+       "title": "Chapter 79: \"78\""
+      },
+      {
+       "end": 2400,
+       "id": 79,
+       "start": 2370,
+       "title": "Chapter 80: \"79\""
+      },
+      {
+       "end": 2430,
+       "id": 80,
+       "start": 2400,
+       "title": "Chapter 81: \"80\""
+      },
+      {
+       "end": 2460,
+       "id": 81,
+       "start": 2430,
+       "title": "Chapter 82: \"81\""
+      },
+      {
+       "end": 2490,
+       "id": 82,
+       "start": 2460,
+       "title": "Chapter 83: \"82\""
+      },
+      {
+       "end": 2520,
+       "id": 83,
+       "start": 2490,
+       "title": "Chapter 84: \"83\""
+      },
+      {
+       "end": 2550,
+       "id": 84,
+       "start": 2520,
+       "title": "Chapter 85: \"84\""
+      },
+      {
+       "end": 2580,
+       "id": 85,
+       "start": 2550,
+       "title": "Chapter 86: \"85\""
+      },
+      {
+       "end": 2610,
+       "id": 86,
+       "start": 2580,
+       "title": "Chapter 87: \"86\""
+      },
+      {
+       "end": 2640,
+       "id": 87,
+       "start": 2610,
+       "title": "Chapter 88: \"87\""
+      },
+      {
+       "end": 2670,
+       "id": 88,
+       "start": 2640,
+       "title": "Chapter 89: \"88\""
+      },
+      {
+       "end": 2700,
+       "id": 89,
+       "start": 2670,
+       "title": "Chapter 90: \"89\""
+      },
+      {
+       "end": 2730,
+       "id": 90,
+       "start": 2700,
+       "title": "Chapter 91: \"90\""
+      },
+      {
+       "end": 2760,
+       "id": 91,
+       "start": 2730,
+       "title": "Chapter 92: \"91\""
+      },
+      {
+       "end": 2790,
+       "id": 92,
+       "start": 2760,
+       "title": "Chapter 93: \"92\""
+      },
+      {
+       "end": 2820,
+       "id": 93,
+       "start": 2790,
+       "title": "Chapter 94: \"93\""
+      },
+      {
+       "end": 2850,
+       "id": 94,
+       "start": 2820,
+       "title": "Chapter 95: \"94\""
+      },
+      {
+       "end": 2880,
+       "id": 95,
+       "start": 2850,
+       "title": "Chapter 96: \"95\""
+      },
+      {
+       "end": 2910,
+       "id": 96,
+       "start": 2880,
+       "title": "Chapter 97: \"96\""
+      },
+      {
+       "end": 2970,
+       "id": 97,
+       "start": 2910,
+       "title": "Chapter 98: \"97\""
+      }
+     ],
+     "metadata": {
+      "title": "Just"
+     }
+    }
+   },
+   "name": "98 chapters, all of them",
+   "out": {
+    "A - Book.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Just\"\r\nFILE \"A - Book.m4a\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 00:30:00\r\n  TRACK 03 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 01:00:00\r\n  TRACK 04 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 01:30:00\r\n  TRACK 05 AUDIO\r\n    TITLE \"Chapter 5: '4'\"\r\n    INDEX 01 02:00:00\r\n  TRACK 06 AUDIO\r\n    TITLE \"Chapter 6: '5'\"\r\n    INDEX 01 02:30:00\r\n  TRACK 07 AUDIO\r\n    TITLE \"Chapter 7: '6'\"\r\n    INDEX 01 03:00:00\r\n  TRACK 08 AUDIO\r\n    TITLE \"Chapter 8: '7'\"\r\n    INDEX 01 03:30:00\r\n  TRACK 09 AUDIO\r\n    TITLE \"Chapter 9: '8'\"\r\n    INDEX 01 04:00:00\r\n  TRACK 10 AUDIO\r\n    TITLE \"Chapter 10: '9'\"\r\n    INDEX 01 04:30:00\r\n  TRACK 11 AUDIO\r\n    TITLE \"Chapter 11: '10'\"\r\n    INDEX 01 05:00:00\r\n  TRACK 12 AUDIO\r\n    TITLE \"Chapter 12: '11'\"\r\n    INDEX 01 05:30:00\r\n  TRACK 13 AUDIO\r\n    TITLE \"Chapter 13: '12'\"\r\n    INDEX 01 06:00:00\r\n  TRACK 14 AUDIO\r\n    TITLE \"Chapter 14: '13'\"\r\n    INDEX 01 06:30:00\r\n  TRACK 15 AUDIO\r\n    TITLE \"Chapter 15: '14'\"\r\n    INDEX 01 07:00:00\r\n  TRACK 16 AUDIO\r\n    TITLE \"Chapter 16: '15'\"\r\n    INDEX 01 07:30:00\r\n  TRACK 17 AUDIO\r\n    TITLE \"Chapter 17: '16'\"\r\n    INDEX 01 08:00:00\r\n  TRACK 18 AUDIO\r\n    TITLE \"Chapter 18: '17'\"\r\n    INDEX 01 08:30:00\r\n  TRACK 19 AUDIO\r\n    TITLE \"Chapter 19: '18'\"\r\n    INDEX 01 09:00:00\r\n  TRACK 20 AUDIO\r\n    TITLE \"Chapter 20: '19'\"\r\n    INDEX 01 09:30:00\r\n  TRACK 21 AUDIO\r\n    TITLE \"Chapter 21: '20'\"\r\n    INDEX 01 10:00:00\r\n  TRACK 22 AUDIO\r\n    TITLE \"Chapter 22: '21'\"\r\n    INDEX 01 10:30:00\r\n  TRACK 23 AUDIO\r\n    TITLE \"Chapter 23: '22'\"\r\n    INDEX 01 11:00:00\r\n  TRACK 24 AUDIO\r\n    TITLE \"Chapter 24: '23'\"\r\n    INDEX 01 11:30:00\r\n  TRACK 25 AUDIO\r\n    TITLE \"Chapter 25: '24'\"\r\n    INDEX 01 12:00:00\r\n  TRACK 26 AUDIO\r\n    TITLE \"Chapter 26: '25'\"\r\n    INDEX 01 12:30:00\r\n  TRACK 27 AUDIO\r\n    TITLE \"Chapter 27: '26'\"\r\n    INDEX 01 13:00:00\r\n  TRACK 28 AUDIO\r\n    TITLE \"Chapter 28: '27'\"\r\n    INDEX 01 13:30:00\r\n  TRACK 29 AUDIO\r\n    TITLE \"Chapter 29: '28'\"\r\n    INDEX 01 14:00:00\r\n  TRACK 30 AUDIO\r\n    TITLE \"Chapter 30: '29'\"\r\n    INDEX 01 14:30:00\r\n  TRACK 31 AUDIO\r\n    TITLE \"Chapter 31: '30'\"\r\n    INDEX 01 15:00:00\r\n  TRACK 32 AUDIO\r\n    TITLE \"Chapter 32: '31'\"\r\n    INDEX 01 15:30:00\r\n  TRACK 33 AUDIO\r\n    TITLE \"Chapter 33: '32'\"\r\n    INDEX 01 16:00:00\r\n  TRACK 34 AUDIO\r\n    TITLE \"Chapter 34: '33'\"\r\n    INDEX 01 16:30:00\r\n  TRACK 35 AUDIO\r\n    TITLE \"Chapter 35: '34'\"\r\n    INDEX 01 17:00:00\r\n  TRACK 36 AUDIO\r\n    TITLE \"Chapter 36: '35'\"\r\n    INDEX 01 17:30:00\r\n  TRACK 37 AUDIO\r\n    TITLE \"Chapter 37: '36'\"\r\n    INDEX 01 18:00:00\r\n  TRACK 38 AUDIO\r\n    TITLE \"Chapter 38: '37'\"\r\n    INDEX 01 18:30:00\r\n  TRACK 39 AUDIO\r\n    TITLE \"Chapter 39: '38'\"\r\n    INDEX 01 19:00:00\r\n  TRACK 40 AUDIO\r\n    TITLE \"Chapter 40: '39'\"\r\n    INDEX 01 19:30:00\r\n  TRACK 41 AUDIO\r\n    TITLE \"Chapter 41: '40'\"\r\n    INDEX 01 20:00:00\r\n  TRACK 42 AUDIO\r\n    TITLE \"Chapter 42: '41'\"\r\n    INDEX 01 20:30:00\r\n  TRACK 43 AUDIO\r\n    TITLE \"Chapter 43: '42'\"\r\n    INDEX 01 21:00:00\r\n  TRACK 44 AUDIO\r\n    TITLE \"Chapter 44: '43'\"\r\n    INDEX 01 21:30:00\r\n  TRACK 45 AUDIO\r\n    TITLE \"Chapter 45: '44'\"\r\n    INDEX 01 22:00:00\r\n  TRACK 46 AUDIO\r\n    TITLE \"Chapter 46: '45'\"\r\n    INDEX 01 22:30:00\r\n  TRACK 47 AUDIO\r\n    TITLE \"Chapter 47: '46'\"\r\n    INDEX 01 23:00:00\r\n  TRACK 48 AUDIO\r\n    TITLE \"Chapter 48: '47'\"\r\n    INDEX 01 23:30:00\r\n  TRACK 49 AUDIO\r\n    TITLE \"Chapter 49: '48'\"\r\n    INDEX 01 24:00:00\r\n  TRACK 50 AUDIO\r\n    TITLE \"Chapter 50: '49'\"\r\n    INDEX 01 24:30:00\r\n  TRACK 51 AUDIO\r\n    TITLE \"Chapter 51: '50'\"\r\n    INDEX 01 25:00:00\r\n  TRACK 52 AUDIO\r\n    TITLE \"Chapter 52: '51'\"\r\n    INDEX 01 25:30:00\r\n  TRACK 53 AUDIO\r\n    TITLE \"Chapter 53: '52'\"\r\n    INDEX 01 26:00:00\r\n  TRACK 54 AUDIO\r\n    TITLE \"Chapter 54: '53'\"\r\n    INDEX 01 26:30:00\r\n  TRACK 55 AUDIO\r\n    TITLE \"Chapter 55: '54'\"\r\n    INDEX 01 27:00:00\r\n  TRACK 56 AUDIO\r\n    TITLE \"Chapter 56: '55'\"\r\n    INDEX 01 27:30:00\r\n  TRACK 57 AUDIO\r\n    TITLE \"Chapter 57: '56'\"\r\n    INDEX 01 28:00:00\r\n  TRACK 58 AUDIO\r\n    TITLE \"Chapter 58: '57'\"\r\n    INDEX 01 28:30:00\r\n  TRACK 59 AUDIO\r\n    TITLE \"Chapter 59: '58'\"\r\n    INDEX 01 29:00:00\r\n  TRACK 60 AUDIO\r\n    TITLE \"Chapter 60: '59'\"\r\n    INDEX 01 29:30:00\r\n  TRACK 61 AUDIO\r\n    TITLE \"Chapter 61: '60'\"\r\n    INDEX 01 30:00:00\r\n  TRACK 62 AUDIO\r\n    TITLE \"Chapter 62: '61'\"\r\n    INDEX 01 30:30:00\r\n  TRACK 63 AUDIO\r\n    TITLE \"Chapter 63: '62'\"\r\n    INDEX 01 31:00:00\r\n  TRACK 64 AUDIO\r\n    TITLE \"Chapter 64: '63'\"\r\n    INDEX 01 31:30:00\r\n  TRACK 65 AUDIO\r\n    TITLE \"Chapter 65: '64'\"\r\n    INDEX 01 32:00:00\r\n  TRACK 66 AUDIO\r\n    TITLE \"Chapter 66: '65'\"\r\n    INDEX 01 32:30:00\r\n  TRACK 67 AUDIO\r\n    TITLE \"Chapter 67: '66'\"\r\n    INDEX 01 33:00:00\r\n  TRACK 68 AUDIO\r\n    TITLE \"Chapter 68: '67'\"\r\n    INDEX 01 33:30:00\r\n  TRACK 69 AUDIO\r\n    TITLE \"Chapter 69: '68'\"\r\n    INDEX 01 34:00:00\r\n  TRACK 70 AUDIO\r\n    TITLE \"Chapter 70: '69'\"\r\n    INDEX 01 34:30:00\r\n  TRACK 71 AUDIO\r\n    TITLE \"Chapter 71: '70'\"\r\n    INDEX 01 35:00:00\r\n  TRACK 72 AUDIO\r\n    TITLE \"Chapter 72: '71'\"\r\n    INDEX 01 35:30:00\r\n  TRACK 73 AUDIO\r\n    TITLE \"Chapter 73: '72'\"\r\n    INDEX 01 36:00:00\r\n  TRACK 74 AUDIO\r\n    TITLE \"Chapter 74: '73'\"\r\n    INDEX 01 36:30:00\r\n  TRACK 75 AUDIO\r\n    TITLE \"Chapter 75: '74'\"\r\n    INDEX 01 37:00:00\r\n  TRACK 76 AUDIO\r\n    TITLE \"Chapter 76: '75'\"\r\n    INDEX 01 37:30:00\r\n  TRACK 77 AUDIO\r\n    TITLE \"Chapter 77: '76'\"\r\n    INDEX 01 38:00:00\r\n  TRACK 78 AUDIO\r\n    TITLE \"Chapter 78: '77'\"\r\n    INDEX 01 38:30:00\r\n  TRACK 79 AUDIO\r\n    TITLE \"Chapter 79: '78'\"\r\n    INDEX 01 39:00:00\r\n  TRACK 80 AUDIO\r\n    TITLE \"Chapter 80: '79'\"\r\n    INDEX 01 39:30:00\r\n  TRACK 81 AUDIO\r\n    TITLE \"Chapter 81: '80'\"\r\n    INDEX 01 40:00:00\r\n  TRACK 82 AUDIO\r\n    TITLE \"Chapter 82: '81'\"\r\n    INDEX 01 40:30:00\r\n  TRACK 83 AUDIO\r\n    TITLE \"Chapter 83: '82'\"\r\n    INDEX 01 41:00:00\r\n  TRACK 84 AUDIO\r\n    TITLE \"Chapter 84: '83'\"\r\n    INDEX 01 41:30:00\r\n  TRACK 85 AUDIO\r\n    TITLE \"Chapter 85: '84'\"\r\n    INDEX 01 42:00:00\r\n  TRACK 86 AUDIO\r\n    TITLE \"Chapter 86: '85'\"\r\n    INDEX 01 42:30:00\r\n  TRACK 87 AUDIO\r\n    TITLE \"Chapter 87: '86'\"\r\n    INDEX 01 43:00:00\r\n  TRACK 88 AUDIO\r\n    TITLE \"Chapter 88: '87'\"\r\n    INDEX 01 43:30:00\r\n  TRACK 89 AUDIO\r\n    TITLE \"Chapter 89: '88'\"\r\n    INDEX 01 44:00:00\r\n  TRACK 90 AUDIO\r\n    TITLE \"Chapter 90: '89'\"\r\n    INDEX 01 44:30:00\r\n  TRACK 91 AUDIO\r\n    TITLE \"Chapter 91: '90'\"\r\n    INDEX 01 45:00:00\r\n  TRACK 92 AUDIO\r\n    TITLE \"Chapter 92: '91'\"\r\n    INDEX 01 45:30:00\r\n  TRACK 93 AUDIO\r\n    TITLE \"Chapter 93: '92'\"\r\n    INDEX 01 46:00:00\r\n  TRACK 94 AUDIO\r\n    TITLE \"Chapter 94: '93'\"\r\n    INDEX 01 46:30:00\r\n  TRACK 95 AUDIO\r\n    TITLE \"Chapter 95: '94'\"\r\n    INDEX 01 47:00:00\r\n  TRACK 96 AUDIO\r\n    TITLE \"Chapter 96: '95'\"\r\n    INDEX 01 47:30:00\r\n  TRACK 97 AUDIO\r\n    TITLE \"Chapter 97: '96'\"\r\n    INDEX 01 48:00:00\r\n  TRACK 98 AUDIO\r\n    TITLE \"Chapter 98: '97'\"\r\n    INDEX 01 48:30:00\r\n"
+   },
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 9,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 9,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      }
+     ],
+     "metadata": {
+      "title": "B"
+     }
+    }
+   },
+   "name": "one chapter: none",
+   "out": {},
+   "pairs": [
+    [
+     "Book.m4b",
+     "A - Book.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "001 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAxIC0gMDEubXAzIiBXQVZFDQogIFRSQUNLIDAxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTogJzAnIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjogJzEnIg0KICAgIElOREVYIDAxIDAyOjAwOjAwDQogIFRSQUNLIDAzIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzogJzInIg0KICAgIElOREVYIDAxIDA0OjEwOjAwDQo=",
+    "002 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAyIC0gMDEubXAzIiBXQVZFDQogIFRSQUNLIDAxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzogJzInIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDogJzMnIg0KICAgIElOREVYIDAxIDAxOjM5OjU2DQo="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 300.25,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": 299.75,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD2/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 120,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 250,
+       "id": 1,
+       "start": 120,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 400,
+       "id": 2,
+       "start": 250,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 600,
+       "id": 3,
+       "start": 400,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Two"
+     }
+    }
+   },
+   "name": "two files, a chapter across the join",
+   "out": {
+    "001 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Two\"\r\nFILE \"001 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 02:00:00\r\n  TRACK 03 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 04:10:00\r\n",
+    "002 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Two\"\r\nFILE \"002 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 01:39:56\r\n"
+   },
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "001 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAxIC0gMDEubXAzIiBXQVZFDQogIFRSQUNLIDAxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzogJzInIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDogJzMnIg0KICAgIElOREVYIDAxIDAwOjUwOjAwDQo=",
+    "002 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAyIC0gMDEubXAzIiBXQVZFDQogIFRSQUNLIDAxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTogJzAnIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjogJzEnIg0KICAgIElOREVYIDAxIDAwOjUwOjAwDQo="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 100,
+       "index": 2,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": 100,
+       "index": 1,
+       "ino": "2",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD2/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 100,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 150,
+       "id": 2,
+       "start": 100,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 200,
+       "id": 3,
+       "start": 150,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Two"
+     }
+    }
+   },
+   "name": "two files, played in index order, not name order",
+   "out": {
+    "001 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Two\"\r\nFILE \"001 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 00:50:00\r\n",
+    "002 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Two\"\r\nFILE \"002 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 00:50:00\r\n"
+   },
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 150,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": null,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD2/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 150,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 250,
+       "id": 2,
+       "start": 150,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 300,
+       "id": 3,
+       "start": 250,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Two"
+     }
+    }
+   },
+   "name": "a file with no length: none",
+   "out": {},
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 150,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": 150,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD3/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 150,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 250,
+       "id": 2,
+       "start": 150,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 300,
+       "id": 3,
+       "start": 250,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Two"
+     }
+    }
+   },
+   "name": "a file not copied: none",
+   "out": {},
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 100,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": 100,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD2/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 150,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 250,
+       "id": 2,
+       "start": 150,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 300,
+       "id": 3,
+       "start": 250,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Two"
+     }
+    }
+   },
+   "name": "chapters past the end of the files: none",
+   "out": {},
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "001 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAxIC0gMDEubXAzIiBXQVZFDQogIFRSQUNLIDAxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMTogJzAnIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMjogJzEnIg0KICAgIElOREVYIDAxIDAwOjUwOjAwDQo=",
+    "002 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAyIC0gMDEubXAzIiBXQVZFDQogIFRSQUNLIDAxIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgMzogJzInIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgIkNoYXB0ZXIgNDogJzMnIg0KICAgIElOREVYIDAxIDAxOjQwOjAwDQo="
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 150,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": 999,
+       "exclude": true,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "x.mp3",
+        "relPath": "x.mp3"
+       }
+      },
+      {
+       "duration": 150,
+       "index": 3,
+       "ino": "3",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD2/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 150,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 250,
+       "id": 2,
+       "start": 150,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 300,
+       "id": 3,
+       "start": 250,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Two"
+     }
+    }
+   },
+   "name": "an excluded file is not counted",
+   "out": {
+    "001 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Two\"\r\nFILE \"001 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 00:50:00\r\n",
+    "002 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Two\"\r\nFILE \"002 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 01:40:00\r\n"
+   },
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 300,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD1/01.mp3"
+       }
+      },
+      {
+       "duration": 300,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "CD2/01.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 300,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 600,
+       "id": 1,
+       "start": 300,
+       "title": "Chapter 2: \"1\""
+      }
+     ],
+     "metadata": {
+      "title": ""
+     }
+    }
+   },
+   "name": "one chapter a file: none",
+   "out": {},
+   "pairs": [
+    [
+     "CD1/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "CD2/01.mp3",
+     "002 - 01.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {
+    "001 - 01.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiWiINCkZJTEUgIjAwMSAtIDAxLm1wMyIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDE6ICcwJyINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDI6ICcxJyINCiAgICBJTkRFWCAwMSAwMDo1MDowMA0K",
+    "002 - 02.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiWiINCkZJTEUgIjAwMiAtIDAyLm1wMyIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDM6ICcyJyINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJDaGFwdGVyIDQ6ICczJyINCiAgICBJTkRFWCAwMSAwMTo0MDowMA0K"
+   },
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 150,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "01.mp3",
+        "relPath": "01.mp3"
+       }
+      },
+      {
+       "duration": 150,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "02.mp3",
+        "relPath": "02.mp3"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 150,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 250,
+       "id": 2,
+       "start": 150,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 300,
+       "id": 3,
+       "start": 250,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Z"
+     }
+    }
+   },
+   "name": "zip members under the book's folder",
+   "out": {
+    "001 - 01.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Z\"\r\nFILE \"001 - 01.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 1: '0'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 2: '1'\"\r\n    INDEX 01 00:50:00\r\n",
+    "002 - 02.cue": "\ufeffREM made by audiobookshelf-helper\r\nTITLE \"Z\"\r\nFILE \"002 - 02.mp3\" WAVE\r\n  TRACK 01 AUDIO\r\n    TITLE \"Chapter 3: '2'\"\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE \"Chapter 4: '3'\"\r\n    INDEX 01 01:40:00\r\n"
+   },
+   "pairs": [
+    [
+     "Z/01.mp3",
+     "001 - 01.mp3"
+    ],
+    [
+     "Z/02.mp3",
+     "002 - 02.mp3"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 150,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "a.mp3",
+        "relPath": "a.mp3"
+       }
+      },
+      {
+       "duration": 150,
+       "index": 2,
+       "ino": "2",
+       "metadata": {
+        "filename": "a.m4b",
+        "relPath": "a.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 150,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      },
+      {
+       "end": 250,
+       "id": 2,
+       "start": 150,
+       "title": "Chapter 3: \"2\""
+      },
+      {
+       "end": 300,
+       "id": 3,
+       "start": 250,
+       "title": "Chapter 4: \"3\""
+      }
+     ],
+     "metadata": {
+      "title": "Same"
+     }
+    }
+   },
+   "name": "two files would share a cue sheet: neither has one",
+   "out": {},
+   "pairs": [
+    [
+     "a.mp3",
+     "a.mp3"
+    ],
+    [
+     "a.m4b",
+     "a.m4a"
+    ]
+   ]
+  },
+  {
+   "bytes": {},
+   "full": {
+    "media": {
+     "audioFiles": [
+      {
+       "duration": 100,
+       "index": 1,
+       "ino": "1",
+       "metadata": {
+        "filename": "Book.m4b",
+        "relPath": "Book.m4b"
+       }
+      }
+     ],
+     "chapters": [
+      {
+       "end": 50,
+       "id": 0,
+       "start": 0,
+       "title": "Chapter 1: \"0\""
+      },
+      {
+       "end": 100,
+       "id": 1,
+       "start": 50,
+       "title": "Chapter 2: \"1\""
+      }
+     ],
+     "metadata": {
+      "title": "B"
+     }
+    }
+   },
+   "name": "a name with a double quote gets none",
+   "out": {},
+   "pairs": [
+    [
+     "Book.m4b",
+     "say \"hi\".m4a"
+    ]
+   ]
+  }
+ ],
  "fit": [
   {
    "in": "short",
@@ -3037,6 +5924,711 @@
   },
   {
    "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expanded": {
+    "bk_r": {
+     "media": {
+      "audioFiles": [
+       {
+        "duration": 4000,
+        "index": 1,
+        "ino": "1",
+        "metadata": {
+         "filename": "Redwall.m4b",
+         "relPath": "Redwall.m4b"
+        }
+       }
+      ],
+      "chapters": [
+       {
+        "end": 61.5,
+        "id": 0,
+        "start": 0,
+        "title": "Chapter 1: \"0\""
+       },
+       {
+        "end": 3725.25,
+        "id": 1,
+        "start": 61.5,
+        "title": "Chapter 2: \"1\""
+       },
+       {
+        "end": 4000,
+        "id": 2,
+        "start": 3725.25,
+        "title": "Chapter 3: \"2\""
+       }
+      ],
+      "metadata": {
+       "title": "Redwall"
+      }
+     }
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "cues": [
+       "Brian Jacques - Redwall.cue"
+      ],
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.cue": 303,
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall"
+    }
+   ],
+   "name": "cue sheet beside a single file",
+   "opts": {
+    "writeCues": true
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expanded": {
+    "bk_r": {
+     "media": {
+      "audioFiles": [
+       {
+        "duration": 100,
+        "index": 1,
+        "ino": "1",
+        "metadata": {
+         "filename": "Redwall.m4b",
+         "relPath": "Redwall.m4b"
+        }
+       }
+      ],
+      "chapters": [
+       {
+        "end": 61.5,
+        "id": 0,
+        "start": 0,
+        "title": "Chapter 1: \"0\""
+       },
+       {
+        "end": 100,
+        "id": 1,
+        "start": 61.5,
+        "title": "Chapter 2: \"1\""
+       }
+      ],
+      "metadata": {
+       "title": ""
+      }
+     }
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall"
+    }
+   ],
+   "name": "cue sheets off: chapters or not, none written",
+   "opts": {}
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expanded": {
+    "bk_r": {
+     "media": {
+      "audioFiles": [
+       {
+        "duration": 100,
+        "index": 1,
+        "ino": "1",
+        "metadata": {
+         "filename": "Redwall.m4b",
+         "relPath": "Redwall.m4b"
+        }
+       }
+      ],
+      "chapters": [
+       {
+        "end": 61.5,
+        "id": 0,
+        "start": 0,
+        "title": "Chapter 1: \"0\""
+       },
+       {
+        "end": 100,
+        "id": 1,
+        "start": 61.5,
+        "title": "Chapter 2: \"1\""
+       }
+      ],
+      "metadata": {
+       "title": ""
+      }
+     }
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "cues": [],
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.cue": 26,
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall"
+    }
+   ],
+   "name": "cue sheet someone else wrote is left alone",
+   "opts": {
+    "writeCues": true
+   },
+   "tree": {
+    "AUDIOBOOKS/Brian Jacques - Redwall.cue": "UkVNIG1hZGUgYnkgbWFrZS1jdWVzLnB5DQo="
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expanded": {
+    "bk_r": {
+     "media": {
+      "audioFiles": [
+       {
+        "duration": 100,
+        "index": 1,
+        "ino": "1",
+        "metadata": {
+         "filename": "Redwall.m4b",
+         "relPath": "Redwall.m4b"
+        }
+       }
+      ],
+      "chapters": [
+       {
+        "end": 100,
+        "id": 0,
+        "start": 0,
+        "title": "Chapter 1: \"0\""
+       }
+      ],
+      "metadata": {
+       "title": ""
+      }
+     }
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "cues": [],
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall"
+    }
+   ],
+   "name": "an old cue sheet of ours goes when the chapters do",
+   "opts": {
+    "writeCues": true
+   },
+   "tree": {
+    "AUDIOBOOKS/Brian Jacques - Redwall.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiUmVkd2FsbCINCkZJTEUgIkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJhIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgImIiDQogICAgSU5ERVggMDEgMDA6MDU6MDANCg=="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwMEFAAAAAAAAAAhUJ9AdBiMAAAAjAAAACYAAABUaGUgSG9iYml0L0Rpc2MgMi8xMCAtIENoYXB0ZXIgVGVuLm00YnyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdUEsDBBQAAAAAAAAAIVBK/73clgAAAJYAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDIvOSAtIENoYXB0ZXIgTmluZS5tNGKboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10e4KJkJeepayzusHIz9bd5Ovy+QUMExohKC82PURLUllgZ251fIOKkZifpq20u8JQSwMEFAAAAAAAAAAhUDLLcuoEAAAABAAAABQAAABUaGUgSG9iYml0L2NvdmVyLmpwZ2pwZWdQSwMEFAAAAAAAAAAhUAAAAAAAAAAAAAAAAAsAAABUaGUgSG9iYml0L1BLAQIUAxQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAAAAAAAAAAACAAQAAAABUaGUgSG9iYml0L0Rpc2MgMS8wMSAtIENoYXB0ZXIgT25lLm00YlBLAQIUAxQAAAAAAAAAIVBv/MEoggAAAIIAAAAmAAAAAAAAAAAAAACAAbwAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00QlBLAQIUAxQAAAAAAAAAIVCfQHQYjAAAAIwAAAAmAAAAAAAAAAAAAACAAYIBAABUaGUgSG9iYml0L0Rpc2MgMi8xMCAtIENoYXB0ZXIgVGVuLm00YlBLAQIUAxQAAAAAAAAAIVBK/73clgAAAJYAAAAmAAAAAAAAAAAAAACAAVICAABUaGUgSG9iYml0L0Rpc2MgMi85IC0gQ2hhcHRlciBOaW5lLm00YlBLAQIUAxQAAAAAAAAAIVAyy3LqBAAAAAQAAAAUAAAAAAAAAAAAAACAASwDAABUaGUgSG9iYml0L2NvdmVyLmpwZ1BLAQIUAxQAAAAAAAAAIVAAAAAAAAAAAAAAAAALAAAAAAAAAAAAAACAAWIDAABUaGUgSG9iYml0L1BLBQYAAAAABgAGAMsBAACLAwAAAAA=",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expanded": {
+    "bk_h": {
+     "media": {
+      "audioFiles": [
+       {
+        "duration": 300,
+        "index": 1,
+        "ino": "1",
+        "metadata": {
+         "filename": "01 - Chapter One.m4b",
+         "relPath": "Disc 1/01 - Chapter One.m4b"
+        }
+       },
+       {
+        "duration": 200,
+        "index": 2,
+        "ino": "2",
+        "metadata": {
+         "filename": "02 - Chapter Two.M4B",
+         "relPath": "Disc 1/02 - Chapter Two.M4B"
+        }
+       },
+       {
+        "duration": 150,
+        "index": 4,
+        "ino": "3",
+        "metadata": {
+         "filename": "10 - Chapter Ten.m4b",
+         "relPath": "Disc 2/10 - Chapter Ten.m4b"
+        }
+       },
+       {
+        "duration": 150,
+        "index": 3,
+        "ino": "4",
+        "metadata": {
+         "filename": "9 - Chapter Nine.m4b",
+         "relPath": "Disc 2/9 - Chapter Nine.m4b"
+        }
+       }
+      ],
+      "chapters": [
+       {
+        "end": 100,
+        "id": 0,
+        "start": 0,
+        "title": "Chapter 1: \"0\""
+       },
+       {
+        "end": 250,
+        "id": 1,
+        "start": 100,
+        "title": "Chapter 2: \"1\""
+       },
+       {
+        "end": 380,
+        "id": 2,
+        "start": 250,
+        "title": "Chapter 3: \"2\""
+       },
+       {
+        "end": 500,
+        "id": 3,
+        "start": 380,
+        "title": "Chapter 4: \"3\""
+       },
+       {
+        "end": 700,
+        "id": 4,
+        "start": 500,
+        "title": "Chapter 5: \"4\""
+       },
+       {
+        "end": 800,
+        "id": 5,
+        "start": 700,
+        "title": "Chapter 6: \"5\""
+       }
+      ],
+      "metadata": {
+       "title": "The Hobbit"
+      }
+     }
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "001 - 01 - Chapter One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 4
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "002 - 02 - Chapter Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 4
+     },
+     {
+      "done": 3,
+      "event": "progress",
+      "file": "003 - 10 - Chapter Ten.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 4
+     },
+     {
+      "done": 4,
+      "event": "progress",
+      "file": "004 - 9 - Chapter Nine.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 4
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 540,
+      "cues": [
+       "001 - 01 - Chapter One.cue",
+       "002 - 02 - Chapter Two.cue",
+       "003 - 10 - Chapter Ten.cue"
+      ],
+      "files": [
+       {
+        "name": "001 - 01 - Chapter One.m4a",
+        "size": 120
+       },
+       {
+        "name": "002 - 02 - Chapter Two.m4a",
+        "size": 130
+       },
+       {
+        "name": "003 - 10 - Chapter Ten.m4a",
+        "size": 140
+       },
+       {
+        "name": "004 - 9 - Chapter Nine.m4a",
+        "size": 150
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 4,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.cue": 305,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": 120,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.cue": 236,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": 130,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - 10 - Chapter Ten.cue": 236,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - 10 - Chapter Ten.m4a": 140,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/004 - 9 - Chapter Nine.m4a": 150
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "cue sheets for a zip, chapters across its files",
+   "opts": {
+    "writeCues": true
+   }
+  },
+  {
+   "downloads": {
     "bk_h": {
      "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
      "contentType": "application/zip",
@@ -3556,6 +7148,72 @@
     "AUDIOBOOKS/B - Two/.hidden": "HyYtNDs=",
     "AUDIOBOOKS/B - Two/001.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaQ=",
     "AUDIOBOOKS/B - Two/sub/002.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq",
+    "AUDIOBOOKS/keep.mp3": "HyYtNDtCSQ==",
+    "outside.mp3": "HyYt"
+   }
+  },
+  {
+   "expect": {
+    "events": [
+     {
+      "event": "item",
+      "op": "remove",
+      "title": "A - One.m4a"
+     },
+     {
+      "event": "item",
+      "op": "remove",
+      "title": "keep.mp3"
+     }
+    ],
+    "index": {
+     "B - Two": {
+      "itemId": "i2"
+     }
+    },
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "freed": 205,
+     "interrupted": [],
+     "removed": [
+      "A - One.m4a",
+      "keep.mp3"
+     ],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/B - Two",
+      "AUDIOBOOKS/B - Two/sub"
+     ],
+     "files": {
+      "AUDIOBOOKS/B - Two/.hidden": 5,
+      "AUDIOBOOKS/B - Two/001.cue": 184,
+      "AUDIOBOOKS/B - Two/001.m4a": 20,
+      "AUDIOBOOKS/B - Two/sub/002.m4a": 30,
+      "AUDIOBOOKS/keep.cue": 22,
+      "outside.mp3": 3
+     }
+    }
+   },
+   "name": "a cue sheet of ours goes with its book; anyone else's stays",
+   "names": [
+    "A - One.m4a",
+    "keep.mp3"
+   ],
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkEgLSBPbmUubTRhIjogeyJpdGVtSWQiOiAiaTEifSwgIkIgLSBUd28iOiB7Iml0ZW1JZCI6ICJpMiJ9LCAia2VlcC5tcDMiOiB7Iml0ZW1JZCI6ICJpMyJ9fX0=",
+    "AUDIOBOOKS/A - One.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiT25lIg0KRklMRSAiQSAtIE9uZS5tNGEiIFdBVkUNCiAgVFJBQ0sgMDEgQVVESU8NCiAgICBUSVRMRSAiYSINCiAgICBJTkRFWCAwMSAwMDowMDowMA0KICBUUkFDSyAwMiBBVURJTw0KICAgIFRJVExFICJiIg0KICAgIElOREVYIDAxIDAwOjA5OjAwDQo=",
+    "AUDIOBOOKS/A - One.m4a": "HyYtNDtCSVBXXg==",
+    "AUDIOBOOKS/B - Two/.hidden": "HyYtNDs=",
+    "AUDIOBOOKS/B - Two/001.cue": "77u/UkVNIG1hZGUgYnkgYXVkaW9ib29rc2hlbGYtaGVscGVyDQpUSVRMRSAiVHdvIg0KRklMRSAiMDAxLm00YSIgV0FWRQ0KICBUUkFDSyAwMSBBVURJTw0KICAgIFRJVExFICJhIg0KICAgIElOREVYIDAxIDAwOjAwOjAwDQogIFRSQUNLIDAyIEFVRElPDQogICAgVElUTEUgImIiDQogICAgSU5ERVggMDEgMDA6MDk6MDANCg==",
+    "AUDIOBOOKS/B - Two/001.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaQ=",
+    "AUDIOBOOKS/B - Two/sub/002.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq",
+    "AUDIOBOOKS/keep.cue": "RklMRSAia2VlcC5tcDMiIFdBVkUNCg==",
     "AUDIOBOOKS/keep.mp3": "HyYtNDtCSQ==",
     "outside.mp3": "HyYt"
    }
