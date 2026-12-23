@@ -210,6 +210,79 @@ class TestTags(unittest.TestCase):
         a.write_bytes(mp4("Chapter One", "Author", "The Whole Book"))
         self.assertEqual(tags.read_book([a, a])["title"], "The Whole Book")
 
+    def counted_reads(self, reader, path):
+        """Run a built-in reader with every byte it reads from disk counted."""
+        read = [0]
+        real_open = builtins.open
+
+        class Counting:
+            def __init__(self, f):
+                self._f = f
+
+            def read(self, n=-1):
+                got = self._f.read(n)
+                read[0] += len(got)
+                return got
+
+            def __getattr__(self, name):
+                return getattr(self._f, name)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self._f.close()
+
+        def counting_open(*a, **k):
+            return Counting(real_open(*a, **k))
+        with mock.patch.object(tags, "open", counting_open, create=True), \
+                mock.patch.object(Path, "read_bytes",
+                                  side_effect=AssertionError("read the whole file")):
+            got = reader(path)
+        return got, read[0]
+
+    def sparse(self, name, head, gap, tail=b""):
+        p = self.tmp / name
+        with open(p, "wb") as f:
+            f.write(head)
+            f.seek(len(head) + gap)
+            f.write(tail)
+        return p
+
+    def test_mp4_reads_headers_and_moov_not_the_audio(self):
+        """A status walks every book on a player, often over USB. The audio
+        sits in mdat, before or after moov; only moov holds the tags."""
+        def atom(n, p):
+            return struct.pack(">I", len(p) + 8) + n + p
+        tagged = mp4("Chapter One", "Brian Jacques", "Redwall")
+        moov = tagged[tagged.index(b"moov") - 4:]
+        gap = 200 * 1024 * 1024
+        # moov after a 200 MB mdat, the way most encoders write it.
+        p = self.sparse("late.m4b", atom(b"ftyp", b"M4A ")
+                        + struct.pack(">I", gap + 8) + b"mdat", gap, moov)
+        t, n = self.counted_reads(tags._read_mp4, p)
+        self.assertEqual((t["title"], t["album"]), ("Chapter One", "Redwall"))
+        self.assertLess(n, 4096, f"read {n} bytes")
+        # A 64-bit mdat size, which any book over 4 GB has.
+        p = self.sparse("wide.m4b", atom(b"ftyp", b"M4A ") + struct.pack(">I", 1)
+                        + b"mdat" + struct.pack(">Q", gap + 16), gap, moov)
+        t, n = self.counted_reads(tags._read_mp4, p)
+        self.assertEqual(t["title"], "Chapter One")
+        self.assertLess(n, 4096, f"read {n} bytes")
+
+    def test_id3_reads_the_tag_not_the_audio(self):
+        tag = id3([(b"TIT2", "Holes"), (b"TPE2", "Louis Sachar"), (b"TRCK", "2")])
+        p = self.sparse("big.mp3", tag, 200 * 1024 * 1024, b"\xff\xfb\x90\x00")
+        t, n = self.counted_reads(tags._read_id3, p)
+        self.assertEqual((t["title"], t["author"], t["track"]), ("Holes", "Louis Sachar", 2))
+        self.assertLessEqual(n, len(tag))
+        # A tag that claims to run past the end of the file reads only what is there.
+        p = self.tmp / "short.mp3"
+        p.write_bytes(b"ID3\x03\x00\x00\x7f\x7f\x7f\x7f" + b"TIT2")
+        t, n = self.counted_reads(tags._read_id3, p)
+        self.assertEqual(t["title"], "")
+        self.assertLessEqual(n, 14)
+
     def test_reader_is_reported(self):
         self.assertIn(tags.available(), ("mutagen", "builtin"))
 
