@@ -40,10 +40,12 @@
       "author": "Brian Jacques",
       "itemId": "li_r",
       "series": "Redwall",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      },
      "Vol.2 of Something": {
       "itemId": "li_gone",
+      "subdir": "AUDIOBOOKS",
       "title": ""
      }
     },
@@ -250,10 +252,12 @@
       "author": "Brian Jacques",
       "itemId": "li_r",
       "series": "Redwall",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      },
      "Vol.2 of Something": {
       "itemId": "li_gone",
+      "subdir": "AUDIOBOOKS",
       "title": ""
      }
     },
@@ -606,6 +610,94 @@
    "tree": {
     ".absh/index.json": "77u/eyJlbnRyaWVzIjoge319",
     "AUDIOBOOKS/Brian Jacques - Redwall.m4a": "HyYt"
+   }
+  },
+  {
+   "expect": {
+    "both": [
+     {
+      "itemId": "li_r",
+      "matchedBy": "id",
+      "name": "Here.m4a"
+     },
+     {
+      "itemId": "li_m",
+      "matchedBy": "id",
+      "name": "Marked.m4a"
+     }
+    ],
+    "deviceOnly": [],
+    "index": {
+     "Elsewhere nested.m4a": {
+      "itemId": "li_w",
+      "subdir": "Music/Books"
+     },
+     "Elsewhere.m4a": {
+      "itemId": "li_w",
+      "subdir": "Old Books"
+     },
+     "Here.m4a": {
+      "itemId": "li_r",
+      "subdir": "Audiobooks",
+      "title": "Here"
+     },
+     "Marked.m4a": {
+      "itemId": "li_m",
+      "subdir": "AUDIOBOOKS",
+      "title": "Marked"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": "li_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Here.m4a",
+      "paths": [
+       "Audiobooks/Here.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "Here"
+     },
+     {
+      "author": "",
+      "bytes": 4,
+      "files": 1,
+      "itemId": "li_m",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Marked.m4a",
+      "paths": [
+       "Audiobooks/Marked.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "Marked"
+     }
+    ],
+    "serverOnly": [
+     "li_h",
+     "li_t",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "records of another books folder are kept",
+   "readTags": false,
+   "subdir": "Audiobooks",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhlcmUubTRhIjogeyJpdGVtSWQiOiAibGlfciIsICJ0aXRsZSI6ICJIZXJlIn0sICJNYXJrZWQubTRhIjogeyJpdGVtSWQiOiAibGlfbSIsICJ0aXRsZSI6ICJNYXJrZWQiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifSwgIkdvbmUubTRhIjogeyJpdGVtSWQiOiAibGlfaCIsICJ0aXRsZSI6ICJHb25lIn0sICJHb25lIHRvby5tNGEiOiB7Iml0ZW1JZCI6ICJsaV90IiwgInN1YmRpciI6ICJhdWRpb2Jvb2tzIn0sICJFbHNld2hlcmUubTRhIjogeyJpdGVtSWQiOiAibGlfdyIsICJzdWJkaXIiOiAiT2xkIEJvb2tzIn0sICJFbHNld2hlcmUgbmVzdGVkLm00YSI6IHsiaXRlbUlkIjogImxpX3ciLCAic3ViZGlyIjogIk11c2ljL0Jvb2tzIn0sICJFbXB0eSBoZXJlLm00YSI6IHt9fX0=",
+    "Audiobooks/Here.m4a": "HyYt",
+    "Audiobooks/Marked.m4a": "HyYtNA==",
+    "Old Books/Elsewhere.m4a": "HyYtNDs="
    }
   },
   {

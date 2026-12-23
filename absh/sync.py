@@ -201,7 +201,7 @@ def pull_book(client, item, opts, report, emit=_noop):
 
     index_mod.record(opts["devicePath"], entry_name, item,
                      [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
-                     kind, source_ext=src_ext)
+                     kind, source_ext=src_ext, subdir=opts.get("subdir"))
     report["books"] += 1
     return entry_name
 
@@ -758,7 +758,8 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     if kind == "dir" and rec:
         _drop_leftovers(root / entry_name, rec, {d.name for d in dsts})
     if changed or _record_differs(rec, item, out_files):
-        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext)
+        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext,
+                         subdir=opts.get("subdir"))
     if changed or not have:
         report["books"] += 1
     else:

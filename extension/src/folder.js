@@ -718,11 +718,16 @@
     return mine;
   }
 
-  function recordIndex(dev, name, item, files, kind, srcExt) {
-    return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt));
+  /** index.py books_folder: the books folder as a record holds it. */
+  const booksFolder = (subdir) => safeSubdir(subdir).join("/");
+  /** index.py _folder_key: FAT and exFAT take "Audiobooks" for "AUDIOBOOKS". */
+  const folderKey = (subdir) => booksFolder(subdir).normalize("NFC").toLowerCase();
+
+  function recordIndex(dev, name, item, files, kind, srcExt, subdir) {
+    return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt, subdir));
   }
 
-  async function recordIndexNow(dev, name, item, files, kind, srcExt) {
+  async function recordIndexNow(dev, name, item, files, kind, srcExt, subdir) {
     const data = await loadIndex(dev);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
@@ -731,6 +736,7 @@
       bytes: files.reduce((n, f) => n + (f.size || 0), 0),
       files, itemUpdatedAt: item.updatedAt || 0, syncedAt: utcNow(),
     };
+    if (subdir !== undefined) data.entries[name].subdir = booksFolder(subdir);
     await saveIndex(dev, data);
   }
 
@@ -753,16 +759,33 @@
     return dropped;
   }
 
-  /** index.py prune: `seen` is the index as the scan found it, and a record
-   *  that has changed since was made by a copy the scan could not see. */
-  function pruneIndex(dev, present, seen = null) {
+  /** index.py prune: `present` is what the books folder `subdir` holds, so
+   *  only that folder's records are judged by it - the index is the whole
+   *  player's. A record without a folder is from before records held one,
+   *  and is this folder's: it is marked so when found here. `seen` is the
+   *  index as the scan found it, and a record that has changed since was
+   *  made by a copy the scan could not see. */
+  function pruneIndex(dev, present, seen = null, subdir = null) {
     return indexChange(async () => {
       const data = await loadIndex(dev);
+      const entries = data.entries;
+      const here = subdir === null ? null : folderKey(subdir);
       const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
-        && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(data.entries[n])));
-      const stale = Object.keys(data.entries).filter((n) => !present.has(n) && same(n));
-      for (const n of stale) delete data.entries[n];
-      if (stale.length) await saveIndex(dev, data);
+        && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(entries[n])));
+      const folderOf = (r) => (isPlainObject(r) && typeof r.subdir === "string"
+        ? folderKey(r.subdir) : null);
+      const mine = Object.keys(entries).filter((n) => {
+        if (here === null) return true;
+        const f = folderOf(entries[n]);
+        return f === null || f === here;
+      });
+      const stale = mine.filter((n) => !present.has(n) && same(n));
+      for (const n of stale) delete entries[n];
+      const claimed = here === null ? [] : mine.filter((n) => present.has(n) && same(n)
+        && isPlainObject(entries[n]) && Object.keys(entries[n]).length
+        && typeof entries[n].subdir !== "string");
+      for (const n of claimed) entries[n].subdir = booksFolder(subdir);
+      if (stale.length || claimed.length) await saveIndex(dev, data);
       return stale;
     });
   }
@@ -831,10 +854,11 @@
       }
       out.push(entry);
     }
-    // Anything the index still claims but the folder no longer has was
-    // deleted outside this tool. Only records as they were when this looked:
-    // a copy running beside it may have added one since.
-    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx);
+    // Anything the index still claims for this folder but the folder no
+    // longer has was deleted outside this tool. Only this folder's records:
+    // the index is the whole player's. Only records as they were when this
+    // looked: a copy running beside it may have added one since.
+    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx, subdir);
     return out;
   }
 
@@ -1170,7 +1194,7 @@
       const h = await child(d, n);
       if (h && h.kind === "file") files.push({ name: n, size: (await h.getFile()).size });
     }
-    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt);
+    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir);
     rep.books += 1;
     return got.entry;
   }

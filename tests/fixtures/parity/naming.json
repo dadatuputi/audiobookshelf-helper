@@ -1035,6 +1035,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -1051,6 +1052,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -1185,6 +1187,7 @@
       "kind": "dir",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -1201,6 +1204,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -1354,6 +1358,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone (3).m4a": {
@@ -1370,6 +1375,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -1386,6 +1392,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -1487,6 +1494,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -1583,6 +1591,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -1671,6 +1680,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -1755,6 +1765,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -1841,6 +1852,7 @@
       "kind": "file",
       "series": "",
       "sourceExt": ".mp3",
+      "subdir": "AUDIOBOOKS",
       "title": "Who? Me: \"Yes\" <No>"
      }
     },
@@ -1925,6 +1937,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".bin",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -2009,6 +2022,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "Music/Books",
       "title": "Redwall"
      }
     },
@@ -2133,6 +2147,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -2257,6 +2272,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -2359,6 +2375,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -2469,6 +2486,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -2580,6 +2598,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".mp3",
+      "subdir": "AUDIOBOOKS",
       "title": "Who? Me: \"Yes\" <No>"
      }
     },
@@ -2743,6 +2762,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -2833,6 +2853,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -2920,6 +2941,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -3019,6 +3041,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "A Title That Goes On And On Well Past What Any Player Shows"
      }
     },
@@ -3117,6 +3140,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -3227,6 +3251,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -3319,6 +3344,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -3408,6 +3434,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -3567,6 +3594,7 @@
       "kind": "dir",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -3659,6 +3687,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -3749,6 +3778,7 @@
       "kind": "file",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -3922,6 +3952,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -4019,6 +4050,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -4121,6 +4153,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -4225,6 +4258,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -4328,6 +4362,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },

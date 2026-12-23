@@ -699,6 +699,52 @@ class TestPullAndMatch(DeviceBase):
         device_mod.scan(str(self.dev), "AUDIOBOOKS")
         self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
 
+    def test_looking_at_another_books_folder_keeps_this_ones_records(self):
+        """The index is the whole player's. Changing the books folder in
+        settings and looking at the new one used to drop the record of every
+        book in the old one, as though each had been deleted."""
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        (self.dev / "Other").mkdir()
+        device_mod.scan(str(self.dev), "Other")
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]),
+                         ["Brian Jacques - Redwall.m4a"])
+        # Deleted from its own folder, it goes when that folder is looked at.
+        (self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall.m4a").unlink()
+        device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
+
+    def test_the_books_folder_is_matched_as_the_player_matches_it(self):
+        """FAT and exFAT take "audiobooks" for "AUDIOBOOKS"; so does the index.
+        Driven through prune, as a Linux test machine's own disk would not
+        find the folder under the other case."""
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertEqual(index_mod.prune(str(self.dev), set(), subdir="Other"), [])
+        self.assertEqual(index_mod.prune(str(self.dev), set(), subdir="audiobooks"),
+                         ["Brian Jacques - Redwall.m4a"])
+
+    def test_a_record_from_before_folders_were_recorded_is_claimed_by_the_first_look(self):
+        """Records written before this lack a folder. Every look used to drop
+        whatever its folder did not have, so what is left was in the folder
+        last looked at - the one set now. The first look claims the ones it
+        finds and drops the rest, as it always did; from then on another
+        folder leaves them be."""
+        (self.dev / "AUDIOBOOKS" / "Here.m4a").write_bytes(b"x")
+        index_mod.save(str(self.dev), {"entries": {
+            "Here.m4a": {"itemId": "li_1", "title": "Here"},
+            "Gone.m4a": {"itemId": "li_2", "title": "Gone"}}})
+        device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        entries = index_mod.load(str(self.dev))["entries"]
+        self.assertEqual(entries, {"Here.m4a": {"itemId": "li_1", "title": "Here",
+                                                "subdir": "AUDIOBOOKS"}})
+        (self.dev / "Other").mkdir()
+        device_mod.scan(str(self.dev), "Other")
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["Here.m4a"])
+
+    def test_a_copy_records_its_books_folder(self):
+        sync.pull(self.client, [ITEMS[0]], dict(self.opts, subdir="Music\\Books/"))
+        rec = index_mod.load(str(self.dev))["entries"]["Brian Jacques - Redwall.m4a"]
+        self.assertEqual(rec["subdir"], "Music/Books")
+
     def test_non_audio_clutter_is_ignored(self):
         (self.dev / "AUDIOBOOKS" / "player.db").write_bytes(b"x")
         (self.dev / "AUDIOBOOKS" / "cover.jpg").write_bytes(b"x")

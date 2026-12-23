@@ -867,6 +867,24 @@ def device_cases():
          "readTags": True,
          "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(audio(3)),
                   ".absh/index.json": B64(b"\xef\xbb\xbf{\"entries\": {}}")}},
+        # The index is the whole player's. Only the folder looked at loses
+        # the records of what it no longer has; a record from before records
+        # held their folder belongs to it, and is marked so once found.
+        {"name": "records of another books folder are kept", "subdir": "Audiobooks",
+         "template": None, "readTags": False,
+         "tree": {"Audiobooks/Here.m4a": B64(audio(3)),
+                  "Audiobooks/Marked.m4a": B64(audio(4)),
+                  "Old Books/Elsewhere.m4a": B64(audio(5)),
+                  **index_tree({
+                      "Here.m4a": {"itemId": "li_r", "title": "Here"},
+                      "Marked.m4a": {"itemId": "li_m", "title": "Marked",
+                                     "subdir": "AUDIOBOOKS"},
+                      "Gone.m4a": {"itemId": "li_h", "title": "Gone"},
+                      "Gone too.m4a": {"itemId": "li_t", "subdir": "audiobooks"},
+                      "Elsewhere.m4a": {"itemId": "li_w", "subdir": "Old Books"},
+                      "Elsewhere nested.m4a": {"itemId": "li_w", "subdir": "Music/Books"},
+                      "Empty here.m4a": {},
+                  })}},
         {"name": "an index that is not an object", "subdir": "AUDIOBOOKS", "template": None,
          "readTags": True,
          "tree": {"AUDIOBOOKS/x.mp3": B64(audio(3)),
