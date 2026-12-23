@@ -24,8 +24,9 @@ DEFAULTS = {
     # Write Audiobookshelf's own tags into books as they are copied:
     # "ask" each time, "always" or "never".
     "writeTags": "ask",
-    # Write a cue sheet of the book's chapters beside it, for Rockbox, which
-    # plays .m4b but ignores the chapters inside. Off: other players show
+    # Write a cue sheet of the book's chapters beside it, for Rockbox: used
+    # for files with no chapters inside them, and on builds before
+    # 2026-10-27, which read none inside a file. Off: other players show
     # the .cue files as clutter.
     "writeCues": False,
 }

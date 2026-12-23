@@ -1,8 +1,8 @@
 """Cue sheets beside a book, for Rockbox: what they say, where they go, and
 that a sheet this tool did not write is never touched.
 
-Rockbox ignores the chapters inside an .m4b but reads book.cue beside
-book.m4a when Cuesheet Support is on. The chapters come from Audiobookshelf's
+Rockbox reads book.cue beside book.m4a when Cuesheet Support is on (builds
+from 2026-10-27 on prefer chapters inside the file when it has them). The chapters come from Audiobookshelf's
 expanded item, in seconds from the start of the whole book.
 """
 import argparse

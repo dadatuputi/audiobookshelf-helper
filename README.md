@@ -293,11 +293,26 @@ embed. The TUI asks the same way, and <kbd>w</kbd> in its settings changes it.
 
 #### Chapters on Rockbox
 
-Rockbox plays an `.m4b` (or the `.m4a` this tool renames it to) but ignores the
-chapters inside it, so Next and Previous jump to the next book. It does read a
-cue sheet: a `.cue` file with the same name, beside the book. Turn on **Write
-chapter cue sheets (for Rockbox)** in Settings, or `absh config --cues`, and
-each book copied gets one, made from the chapters Audiobookshelf has for it.
+A cue sheet is a `.cue` file with the same name as the book, beside it, that
+lists its chapters. Rockbox reads one when **Cuesheet Support** is on. Turn on
+**Write chapter cue sheets (for Rockbox)** in Settings, or `absh config --cues`,
+and each book copied gets one, made from the chapters Audiobookshelf has for it.
+
+Whether you need it depends on your Rockbox build and your files:
+
+- **Rockbox builds from 2026-10-27 on** (daily and dev builds) read the
+  chapters inside an `.m4b`/`.m4a` (and Nero and ID3v2 chapters) and show them
+  as a cue sheet of their own. Those embedded chapters win over a `.cue` beside
+  the file, so for a book whose file has its chapters the `.cue` is not used.
+  **Embed tags before copying** puts Audiobookshelf's chapters into the
+  files.
+- **The cue sheet is what helps** for files with no chapters inside them: most MP3
+  books, books in several files, and files Audiobookshelf has chapters for but
+  the file lacks. It is also the only way to chapters on older Rockbox,
+  including the 4.0 release, which ignores chapters inside a file; there
+  Next and Previous jump to the next book without one.
+- Rockbox shows at most 99 embedded chapters. A file with more shows only the
+  first 99, and a cue sheet cannot fix that, since the embedded list wins.
 
 On the player, turn on **Settings → Playback Settings → Cuesheet Support**.
 Then Next and Previous move between chapters, and the menu on the playing
@@ -306,9 +321,9 @@ File View → Show Files** set to music, the `.cue` files stay out of the file b
 
 - A book in one file gets `<book>.cue` beside it. A book in several files gets
   one for each file that holds two chapters or more, inside its folder.
-- A book with fewer than two chapters gets none. Rockbox reads 98 tracks at
-  most, so a book with more gets 98 of its chapters, spread evenly from the
-  first to the last.
+- A book with fewer than two chapters gets none. A book with more than 98
+  gets 98 of its chapters, spread evenly from the first to the last: Rockbox
+  reads 99 tracks at most, and before 2026-11-28 it lost the 99th one's start.
 - A cue sheet this tool did not write is never touched. Ours start with
   `REM made by audiobookshelf-helper`; they are rewritten when the chapters
   change and removed with the book.

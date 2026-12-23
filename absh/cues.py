@@ -1,10 +1,18 @@
 """Cue sheets beside a book, so Rockbox can skip from chapter to chapter.
 
-Rockbox plays an .m4b (or the .m4a this tool renames it to) but does not read
-the chapters inside it. It does read a cue sheet with the same name beside the
-file - book.m4a and book.cue - when Settings > Playback Settings > Cuesheet
-Support is on. Next and Previous then jump between chapters, and the playing
-screen's menu gets "Browse Cuesheet", a list of them to pick from.
+Rockbox reads a cue sheet with the same name beside a file - book.m4a and
+book.cue - when Settings > Playback Settings > Cuesheet Support is on. Next
+and Previous then jump between chapters, and the playing screen's menu gets
+"Browse Cuesheet", a list of them to pick from.
+
+Builds from 2026-10-27 on also read the chapters inside a file (MP4 chapter
+tracks, Nero and ID3v2 chapters) and show them as a cue sheet of their own,
+and those win over a .cue beside the file (apps/cuesheet.c,
+look_for_cuesheet_file). So a sheet from here is what Rockbox uses only for
+a file with no chapters inside it - most MP3s, the parts of a book in
+several files, a file Audiobookshelf has chapters for that the file lacks -
+and on older builds, Rockbox 4.0 among them, which read no chapters inside
+a file at all.
 
 The chapters are Audiobookshelf's own (media.chapters on the expanded item),
 in seconds from the start of the whole book. A book of several files has its
@@ -27,9 +35,10 @@ from pathlib import Path
 
 MARK = "REM made by audiobookshelf-helper"
 EXT = ".cue"
-# Rockbox reads at most 99 tracks from a cue sheet, and the 99th without its
-# start time, so a book with more chapters gets 98 of them, spread evenly
-# from the first to the last.
+# Rockbox reads at most 99 tracks from a cue sheet. Until 2026-11-28
+# (5a4f73e8) it lost the 99th one's start time, so a book with more chapters
+# gets 98 of them, spread evenly from the first to the last; one fewer is
+# harmless on a build that has the fix.
 MAX_TRACKS = 98
 # Chapter times and file lengths are measured separately and never add up
 # exactly. A chapter that reaches less than this far into a file is not in it.

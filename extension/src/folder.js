@@ -904,8 +904,9 @@
 
   /* -------------------------------------------------------- cue sheets
    * absh/cues.py: a cue sheet of the book's chapters beside each file, for
-   * Rockbox, which ignores the chapters inside an .m4b. The text is held to
-   * the Python byte for byte by the cue vectors in naming.json. */
+   * Rockbox. A build from 2026-10-27 on prefers chapters inside the file, so
+   * the sheet counts for files without them and on older builds. The text is
+   * held to the Python byte for byte by the cue vectors in naming.json. */
 
   const CUE_MARK = "REM made by audiobookshelf-helper";
   const CUE_EXT = ".cue";

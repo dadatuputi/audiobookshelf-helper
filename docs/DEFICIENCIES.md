@@ -516,17 +516,28 @@ ticked "Don't ask again"; run alone it waited on the tags question for good.
 It answers it now (#22). **Unverified:** Firefox against v3 locally; CI runs it.
 
 ### N19. Rockbox skips a book's chapters — ADDED, OFF BY DEFAULT (2026-12-23)
-Seen on the Clip Zip: Rockbox plays the `.m4a` but ignores the chapters inside
-it, so Next and Previous go to the next book and a 20-hour book has no way in
-but fast-forward. Rockbox does read a cue sheet with the same name beside the
-file when Settings → Playback Settings → Cuesheet Support is on. A standalone
+Seen on the Clip Zip, on a build from before 2026-10-27: Rockbox played the
+`.m4a` but ignored the chapters inside it, so Next and Previous went to the
+next book and a 20-hour book had no way in but fast-forward. Rockbox reads a
+cue sheet with the same name beside the file when Settings → Playback
+Settings → Cuesheet Support is on. Since the commits of 2026-10-27
+(`f85b4339` MP4 chapter tracks, `bb370f95` Nero chapters, `c2ade145` ID3v2
+chapters) Rockbox also reads the chapters inside a file and shows them as an
+embedded cue sheet, and those win over a `.cue` beside the file
+(`apps/cuesheet.c`, `look_for_cuesheet_file`). So the sheet counts for files
+with no chapters inside them (most MP3s, books in several files, files
+Audiobookshelf has chapters for that the file lacks) and on builds before
+that date, Rockbox 4.0 included. A file with more than 99 embedded chapters
+shows only the first 99, and a sheet cannot help, since the embedded list
+wins. A standalone
 script, `make-cues.py`, wrote them from `ffprobe` and proved the format on the
 player. **Done:** a setting, **Write chapter cue sheets (for Rockbox)** (`absh
 config --cues`, `pull --cues`/`--no-cues`, <kbd>c</kbd> in the TUI, a box in
 Settings), off by default since another player may list the `.cue` files.
 `absh/cues.py` writes the script's format - UTF-8 with a BOM,
 CRLF, at most 98 tracks (spread evenly over a longer book, the first and last
-always kept), titles without double quotes cut to 80 characters -
+always kept; the 99th track's lost start that this works around was fixed
+upstream on 2026-11-28, `5a4f73e8`, and 98 is harmless after it), titles without double quotes cut to 80 characters -
 from Audiobookshelf's own chapters (`media.chapters` on the expanded item), not
 from the file, with `REM made by audiobookshelf-helper` as its first line. A
 sheet without that line is never written over or removed, so the script's own
@@ -546,10 +557,15 @@ waits for a book to change or a Force copy. Turning the setting off writes no
 more sheets but leaves the ones already written; they go only with their book
 or by hand. In helper mode the extension sends its own setting with each copy,
 and it wins over `absh config --cues` or the TUI's, as `renameM4b` does.
-**Unverified:** not yet tried on a
-real player. The format is the one the script proved, but these sheets have
-been checked only against that format, not loaded by Rockbox; nor has a book
-of several files with chapters inside each.
+**Verified in the simulator** (Clip Zip target, Rockbox `cdc6f4ce43`, the
+2026-12-16 daily build, sheets written by this tool): Next and Previous move
+by chapter, Browse Cuesheet lists them, a book of two MP3s crosses from one
+file's sheet to the next, and a 120-chapter book gets 98 spread over it. An
+`.m4b` with embedded chapters beside a sheet with other titles used the
+embedded ones, and one with 120 embedded chapters showed the first 99.
+**Unverified:** not yet
+tried on the real player, nor on Rockbox 4.0 or any build before 2026-10-27,
+where the sheet matters most.
 
 ## Todo
 
@@ -618,8 +634,9 @@ ever been committed on any ref, and `.claude/` is ignored since `22711c5`.
 
 ## Still unverified
 
-- Cue sheets (N19) have not been loaded by Rockbox on a real player; they
-  follow the format `make-cues.py` proved there, and no more than that.
+- Cue sheets (N19) pass in the Rockbox simulator (2026-12-16 daily build)
+  but have not been loaded on the real player, nor on a build older than
+  2026-10-27 such as Rockbox 4.0.
 - Chrome Web Store v2: the exact upload-state spellings and error shapes;
   Google's reference pages were unreachable when this was written.
 - Whether AMO's first listed submission needs listing details (summary,
