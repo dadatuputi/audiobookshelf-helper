@@ -179,13 +179,24 @@ update itself — a git checkout, a folder you cannot write to, or a build that
 pins no signing key — the page says which, in the helper's own words, and shows
 no button.
 
-Or from the folder you unzipped a release into:
+Or on the command line, in the installed copy - the folder `install.py` copied
+the helper into, not the one you unzipped. An update replaces the files of the
+copy it runs from, and the browser starts the installed one, so run from the
+download it would update a folder nothing uses:
 
 ```bash
+cd ~/Library/"Application Support/Audiobookshelf Helper"   # Mac
+cd ~/.local/share/audiobookshelf-helper                    # Linux
+cd /d "%LOCALAPPDATA%\Audiobookshelf Helper"               # Windows (Command Prompt)
+
 python3 -m absh.cli update --check   # what is available, and whether it is signed
 python3 -m absh.cli update           # install it, then restart the browser
 python3 -m absh.cli update --tag v1.0.0-alpha.4   # go back to a specific release
 ```
+
+Downloading the new release's helper app zip and running `python3 install.py`
+in it again also works: it replaces the installed copy. That skips the
+signature check below, so it is the same trust decision as your first install.
 
 Both choose the release the same way. A copy of a prerelease is offered the
 next prerelease; a copy of a stable release only stable ones. Neither will touch
