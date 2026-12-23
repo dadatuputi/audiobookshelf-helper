@@ -1313,7 +1313,9 @@ test.describe("before access is granted", () => {
  *
  * A release given a `dir` serves every file in it - the archive, SHA256SUMS
  * and its signature, as signedRelease() writes them. One without carries only
- * a placeholder archive, for a release that is looked at and never installed. */
+ * a placeholder archive, for a release that is looked at and never installed.
+ * A release's `hold` keeps its archive's download waiting that many
+ * milliseconds, as a slow line would. */
 const REPO = /^REPO = "([^"]+)"/m.exec(readFileSync(resolve(root, "absh/update.py"), "utf8"))[1];
 const ASSET = (tag) => `audiobookshelf-helper-app-${tag.replace(/^v/, "")}.zip`;
 
@@ -1345,9 +1347,13 @@ function startFeed(releases) {
       const r = releases.find((x) => x.tag === tag && x.dir);
       if (r && filesOf(r).includes(name)) {
         const body = readFileSync(join(r.dir, name));
-        rep.writeHead(200, { "Content-Type": "application/octet-stream",
-                             "Content-Length": String(body.length) });
-        return rep.end(body);
+        const serve = () => {
+          rep.writeHead(200, { "Content-Type": "application/octet-stream",
+                               "Content-Length": String(body.length) });
+          rep.end(body);
+        };
+        if (r.hold && name === ASSET(r.tag)) return void setTimeout(serve, r.hold);
+        return serve();
       }
       rep.writeHead(404); rep.end("no");
     });
@@ -1486,6 +1492,10 @@ test.describe("the helper's version, from a checkout", () => {
  * feed offering a newer one, the button, and then proof that the helper
  * answering afterwards is the new one - which only a fresh process can be,
  * since the old one holds the old code in memory. */
+/* Longer than the background's PING_SECONDS, which is what a ping held behind
+ * the update used to be given before the helper was dropped as stuck. */
+const UPDATE_HOLD = 18_000;
+
 test.describe("updating an installed helper from the options page", () => {
   test.skip(({ browserName }) => browserName !== "chromium",
             "chromium project only - needs --load-extension and a native host");
@@ -1523,7 +1533,9 @@ test.describe("updating an installed helper from the options page", () => {
     writeFileSync(launcher, `#!/bin/sh\nexec "${python}" "${join(install, "absh_host.py")}" "$@"\n`);
     chmodSync(launcher, 0o755);
 
-    feed = await startFeed([{ tag: "v1.0.0-alpha.2", prerelease: true, dir: releaseDir },
+    // Its download takes longer than the extension waits for a ping.
+    feed = await startFeed([{ tag: "v1.0.0-alpha.2", prerelease: true, dir: releaseDir,
+                              hold: UPDATE_HOLD },
                             { tag: "v1.0.0-alpha.1", prerelease: true }]);
     // No named device root: on Linux the helper is then told about mounts by
     // the kernel, so the polling note must stay away.
@@ -1568,6 +1580,7 @@ test.describe("updating an installed helper from the options page", () => {
   });
 
   test("the options page offers it, installs it, and the new helper answers", async () => {
+    test.setTimeout(120_000);
     const page = await ctx.newPage();
     // The update's port is one the background also tells about the copy
     // queue and the shelf, unasked, as it tells every open popup. Those
@@ -1607,8 +1620,32 @@ test.describe("updating an installed helper from the options page", () => {
 
     await expect(page.locator("#updateSteps li").first()).toContainText("signed by trusted key");
     await expect(page.locator("#updateSteps")).toContainText("downloading");
+
+    // Mid-update, the popup says so at once rather than sit at "Checking the
+    // helper…", and a page asking about the helper meanwhile - which the
+    // helper holds behind the update - gets its answer when the update is
+    // done, from the new helper, instead of having the old one killed as
+    // stuck halfway through replacing itself.
+    const during = await ctx.newPage();
+    await during.goto(`chrome-extension://${EXT_ID}/popup.html`);
+    await expect(during.locator("#setupTitle")).toHaveText("The helper is updating",
+                                                           { timeout: 10_000 });
+    await expect(during.locator("#setupRetry")).toBeVisible();
+    if (process.env.ABSH_SHOTS) {
+      await during.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-helper-updating.png") });
+      await during.emulateMedia({ colorScheme: "dark" });
+      await during.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-helper-updating-dark.png") });
+      await during.emulateMedia({ colorScheme: "light" });
+    }
+    await during.evaluate(() => {
+      window.asked = chrome.runtime.sendMessage({ type: "updateStatus", peek: true });
+    });
     await expect(page.locator("#updateState"))
-      .toContainText("Updated to v1.0.0-alpha.2", { timeout: 60_000 });
+      .toContainText("Updated to v1.0.0-alpha.2", { timeout: 90_000 });
+    const asked = await during.evaluate(() => window.asked);
+    expect(asked.ok).toBe(true);
+    expect(asked.data.helper.release).toBe("1.0.0-alpha.2");
+    await during.close();
     // Reported by a helper started after the swap: the old process could only
     // ever have said alpha.1.
     await expect(page.locator("#helperVersion")).toHaveText("Helper version 1.0.0-alpha.2");

@@ -176,7 +176,8 @@
     const r = await browser.runtime.sendMessage({ type: "ping" }).catch(() => null);
     const p = r && r.ok ? r.data : null;
     USING = !!(p && p.backend === "folder");
-    HELPER_UP = !!(p && p.ok && !USING);
+    // Installing an update is still the helper, there in a moment.
+    HELPER_UP = !!(p && (p.ok || p.updating) && !USING);
     globalThis.ABSH_SETTINGS.helperUnused(USING);
     let use = "";
     if (st.state !== "none") {
@@ -186,6 +187,8 @@
           : "The helper isn't answering, so books go to this folder.";
       } else if (p && p.ok) {
         use = "The helper is installed and answering, so it is used, not this folder.";
+      } else if (p && p.updating) {
+        use = "The helper is installing an update, and is used, not this folder, once it's done.";
       }
     }
     $("folderUse").textContent = use;

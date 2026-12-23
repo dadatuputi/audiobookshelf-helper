@@ -302,13 +302,33 @@ function within(promise, seconds, what) {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
-async function ping() {
+/* The update the helper is installing, while it does; null otherwise.
+ *
+ * The helper holds every ping behind a running update: answered after the
+ * swap, it would be the old code speaking from memory. An update takes as
+ * long as its download and self-check do - minutes on a slow line - so a ping
+ * sent meanwhile outlived PING_SECONDS, and the connection was dropped as
+ * stuck. That killed the helper in the middle of replacing itself, perhaps
+ * after the new files were in and before they were checked, with nothing
+ * left to put the old ones back. So while an update runs, nothing here gives
+ * up on the helper: a ping waits for the update to end and then asks whichever
+ * helper is answering by then, or, for a page that should not sit at
+ * "Checking the helper…", is told at once that an update is under way. */
+let UPDATE = null;
+const UPDATING = { ok: false, updating: true, error: "The helper is installing an update." };
+
+async function ping({ wait = true } = {}) {
+  if (UPDATE) {
+    if (!wait) return { ...UPDATING };
+    await UPDATE.catch(() => {});
+  }
   try {
     let reply;
     try {
       reply = await within(call("ping"), PING_SECONDS, "The helper");
     } catch (e) {
-      if (/didn't answer within/.test(e.message)) dropPort(e.message);
+      // Asked before an update began and held behind it, it is not stuck.
+      if (/didn't answer within/.test(e.message) && !UPDATE) dropPort(e.message);
       throw e;
     }
     // The watch was sent first on this connection, so its answer is already
@@ -380,10 +400,17 @@ async function updateStatus({ force = false, peek = false } = {}) {
   return { helper, check: await CHECKING, due: false };
 }
 
-async function installUpdate(tag, onProgress) {
-  const r = await native({ cmd: "update", ...(tag ? { tag } : {}) }, onProgress);
-  if (r.restarting) dropPort("the helper restarted after updating itself");
-  return r;
+function installUpdate(tag, onProgress) {
+  // The port is dropped inside what UPDATE stands for, so a ping waiting on
+  // it reaches a fresh helper, never the one that just replaced itself.
+  const run = (async () => {
+    const r = await native({ cmd: "update", ...(tag ? { tag } : {}) }, onProgress);
+    if (r.restarting) dropPort("the helper restarted after updating itself");
+    return r;
+  })();
+  UPDATE = run;
+  run.finally(() => { if (UPDATE === run) UPDATE = null; }).catch(() => {});
+  return run;
 }
 
 /* ---------------------------------------------------- the player's folder
@@ -412,6 +439,8 @@ async function backend() {
   if (!FOLDER || !(await folderChosen())) return "helper";
   const { folderMode } = await browser.storage.local.get({ folderMode: "auto" });
   if (folderMode === "always") return "folder";
+  // Updating is not missing: what is asked of it waits behind the update.
+  if (UPDATE) return "helper";
   return (await ping()).ok ? "helper" : "folder";
 }
 
@@ -452,10 +481,10 @@ async function viaFolder(type, msg, onProgress) {
 /** ping, from whichever backend would answer. When neither can, the helper's
  *  error - plus, on Chrome, word that a folder would do instead. */
 async function pingEither() {
-  if (!FOLDER) return ping();
+  if (!FOLDER) return ping({ wait: false });
   if ((await backend()) === "folder") return FOLDER.run("ping", await cfg());
-  const p = await ping();
-  return p.ok ? p : { ...p, folderAvailable: true };
+  const p = await ping({ wait: false });
+  return p.ok || p.updating ? p : { ...p, folderAvailable: true };
 }
 
 /** Whether a shelf just read is the popup's, kept for a popup opened
@@ -526,7 +555,7 @@ async function route(msg, onProgress) {
                                                                     ...tagsArg(msg.writeTags) }, onProgress) };
     case "push":      return { ok: true, data: await call("push", { names: msg.names, libraryId: msg.libraryId, folderId: msg.folderId }, onProgress) };
     case "remove":    return { ok: true, data: await call("remove", { names: msg.names }, onProgress) };
-    case "ping":      return { ok: true, data: await ping() };
+    case "ping":      return { ok: true, data: await ping({ wait: false }) };
     case "updateStatus": return { ok: true, data: await updateStatus({ force: !!msg.force, peek: !!msg.peek }) };
     case "update":    return { ok: true, data: await installUpdate(msg.tag, onProgress) };
     case "permissionChanged":

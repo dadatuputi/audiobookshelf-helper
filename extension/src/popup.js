@@ -884,6 +884,16 @@ async function load() {
   let p;
   try {
     p = await send({ type: "ping" });
+    if (!p.ok && p.updating) {
+      // Installing a new version from Settings. Asked now, it would answer
+      // only once that is done; the update itself must not be cut short.
+      status("");
+      $("#playerName").textContent = "Helper updating";
+      // Not an error, so no reason in red: just what to do.
+      setup({ title: "The helper is updating", retry: true,
+              steps: [["Wait for the update in Settings to finish, then look again."]] });
+      return;
+    }
     if (!p.ok) {
       // Not installed, and installed but failing to start, are different
       // problems. Only the second has a reason worth showing: the browser's
