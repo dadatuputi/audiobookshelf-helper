@@ -611,8 +611,7 @@ at a fixed path rather than the revision Playwright downloads.
 
 | CI job | Coverage |
 |---|---|
-| `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13 |
-| `native-smoke` | the engine (pull → status → remove) and the host protocol, per OS |
+| `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13: the bundles, the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its three Pythons in turn on one runner |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
 | `extension-unit` | vitest on node 20 / 22 |
 | `e2e` | Playwright, chromium (full loop) + firefox (DOM contract) |
