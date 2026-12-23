@@ -706,7 +706,23 @@
     }
   }
 
-  async function recordIndex(dev, name, item, files, kind, srcExt) {
+  /* index.py _LOCK. A status can run while a copy does, and each changes
+   * the index by reading it, changing it and writing it back; between the
+   * awaits one would write over the other's change. A lost record makes its
+   * book look absent, and it is copied a second time. So each change waits
+   * for the one before it. */
+  let indexTurn = Promise.resolve();
+  function indexChange(fn) {
+    const mine = indexTurn.then(fn);
+    indexTurn = mine.catch(() => {});
+    return mine;
+  }
+
+  function recordIndex(dev, name, item, files, kind, srcExt) {
+    return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt));
+  }
+
+  async function recordIndexNow(dev, name, item, files, kind, srcExt) {
     const data = await loadIndex(dev);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
@@ -718,7 +734,11 @@
     await saveIndex(dev, data);
   }
 
-  async function forgetIndex(dev, names) {
+  function forgetIndex(dev, names) {
+    return indexChange(() => forgetIndexNow(dev, names));
+  }
+
+  async function forgetIndexNow(dev, names) {
     const data = await loadIndex(dev);
     const dropped = [];
     for (const n of names) {
@@ -733,12 +753,18 @@
     return dropped;
   }
 
-  async function pruneIndex(dev, present) {
-    const data = await loadIndex(dev);
-    const stale = Object.keys(data.entries).filter((n) => !present.has(n));
-    for (const n of stale) delete data.entries[n];
-    if (stale.length) await saveIndex(dev, data);
-    return stale;
+  /** index.py prune: `seen` is the index as the scan found it, and a record
+   *  that has changed since was made by a copy the scan could not see. */
+  function pruneIndex(dev, present, seen = null) {
+    return indexChange(async () => {
+      const data = await loadIndex(dev);
+      const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
+        && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(data.entries[n])));
+      const stale = Object.keys(data.entries).filter((n) => !present.has(n) && same(n));
+      for (const n of stale) delete data.entries[n];
+      if (stale.length) await saveIndex(dev, data);
+      return stale;
+    });
   }
 
   /* ---------------------------------------------------- scan and diff
@@ -806,8 +832,9 @@
       out.push(entry);
     }
     // Anything the index still claims but the folder no longer has was
-    // deleted outside this tool.
-    await pruneIndex(dev, new Set(out.map((e) => e.name)));
+    // deleted outside this tool. Only records as they were when this looked:
+    // a copy running beside it may have added one since.
+    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx);
     return out;
   }
 

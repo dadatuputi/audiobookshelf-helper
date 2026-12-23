@@ -226,6 +226,32 @@ describe("where the browser differs on purpose", () => {
     expect(await textOf(dev, "AUDIOBOOKS", "Au - Book", "Short.mp3")).toBe("jello");
   });
 
+  it("a book copied while the player is scanned keeps its record", async () => {
+    // The page asks for a status while a copy runs. Both read the index,
+    // change it and write it back; the scan also drops records for what it
+    // did not see. Started a little apart each time, so the scan lands in
+    // each part of the copy in turn.
+    const tick = () => Promise.resolve();
+    for (let lag = 0; lag < 300; lag += 3) {
+      const dev = new MemDir();
+      await dev.getDirectoryHandle("AUDIOBOOKS", { create: true });
+      // A book deleted by hand, so the scan has a record to drop and writes.
+      const ix = await (await dev.getDirectoryHandle(".absh", { create: true }))
+        .getFileHandle("index.json", { create: true });
+      const w = await ix.createWritable();
+      await w.write(JSON.stringify({ version: 1, entries: { "Gone.mp3": { itemId: "g", kind: "file" } } }));
+      await w.close();
+      const scanLater = async () => {
+        for (let i = 0; i < lag; i++) await tick();
+        return F.scan(dev, "AUDIOBOOKS", "{author} - {title}", false);
+      };
+      const [rep] = await Promise.all([F.pull(single("aaaa"), dev, [book], opts), scanLater()]);
+      expect(rep.errors).toEqual([]);
+      const idx = JSON.parse(await textOf(dev, ".absh", "index.json"));
+      expect(Object.keys(idx.entries), `scan started ${lag} ticks in`).toEqual(["Au - Book.mp3"]);
+    }
+  });
+
   it("refuses a backslash in a name to remove on every OS, not just Windows", async () => {
     const dev = new MemDir();
     await (await dev.getDirectoryHandle("AUDIOBOOKS", { create: true }))

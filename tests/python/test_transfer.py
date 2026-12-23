@@ -10,6 +10,8 @@ import json
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -622,6 +624,55 @@ class TestAskingAboutTags(unittest.TestCase):
         self.assertFalse(self.choose(["never"]))
         self.assertEqual(self.saved(), "never")
         self.assertEqual(json.loads(self.cfg_file.read_text())["absUrl"], "http://abs")
+
+
+class TestIndexFromTwoThreads(unittest.TestCase):
+    """The host answers a status while a copy runs (host.CONCURRENT): the
+    scan prunes the index while the copy records a book in it. Each reads
+    the whole file, changes it and writes it back, so one could write over
+    the other's change, and a book whose record was lost is copied again."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "AUDIOBOOKS"
+        self.root.mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_record_made_while_the_index_is_pruned_is_kept(self):
+        index.record(str(self.tmp), "Deleted in Finder.m4b", {"id": "li_0"}, [], "file")
+        real_load = index.load
+        pruning = threading.Event()
+
+        def slow_load(device_path):
+            data = real_load(device_path)
+            if threading.current_thread().name == "prune":
+                pruning.set()
+                time.sleep(0.3)             # the copy gets in here, if it can
+            return data
+
+        with mock.patch.object(index, "load", slow_load):
+            t = threading.Thread(target=index.prune, args=(str(self.tmp), set()), name="prune")
+            t.start()
+            pruning.wait(2)
+            index.record(str(self.tmp), "Brian Jacques - Mossflower.m4b", ITEM, [], "file")
+            t.join()
+        self.assertEqual(list(index.load(str(self.tmp))["entries"]), ["Brian Jacques - Mossflower.m4b"])
+
+    def test_a_book_copied_while_the_player_is_scanned_keeps_its_record(self):
+        """The scan lists the folder, then prunes what it did not see. A book
+        that arrived in between was not seen, but it is there."""
+        real_prune = index.prune
+
+        def copied_meanwhile(device_path, *a, **kw):
+            (self.root / "Brian Jacques - Mossflower.m4b").write_bytes(book_file())
+            index.record(device_path, "Brian Jacques - Mossflower.m4b", ITEM, [], "file")
+            return real_prune(device_path, *a, **kw)
+
+        with mock.patch.object(index, "prune", copied_meanwhile):
+            self.assertEqual(device.scan(str(self.tmp), "AUDIOBOOKS", read_tags=False), [])
+        self.assertIn("Brian Jacques - Mossflower.m4b", index.load(str(self.tmp))["entries"])
 
 
 class TestChangedOnTheServer(unittest.TestCase):
