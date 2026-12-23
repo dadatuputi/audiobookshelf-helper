@@ -251,9 +251,10 @@ def cmd_push(msg, emit):
     # The saved folder belongs to the saved library. The page now sends its
     # own library, and a folder of another one would put the book there, so
     # the folder is kept only when this library has it; otherwise the book
-    # goes into this library's first folder.
+    # goes into this library's first folder. A folder with no id is no place
+    # to upload to, so it does not count as one.
     folder = msg.get("folderId") or cfg.get("folderId")
-    folders = [f["id"] for f in client.library_folders(lib)]
+    folders = [f.get("id") for f in client.library_folders(lib) if f and f.get("id")]
     if not folders:
         raise ValueError("that library has no folder to upload into")
     if folder not in folders:

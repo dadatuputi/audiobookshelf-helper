@@ -455,7 +455,8 @@ describe("the player unplugged mid-run", () => {
 
 describe("the upload folder, as the helper's cmd_push picks it", () => {
   // The same cases as tests/python/test_host_protocol.py TestPushFolder.
-  const FOLDERS = { A: [{ id: "fa1" }, { id: "fa2" }], B: [{ id: "fb1" }, { id: "fb2" }], E: [] };
+  const FOLDERS = { A: [{ id: "fa1" }, { id: "fa2" }], B: [{ id: "fb1" }, { id: "fb2" }], E: [],
+                    M: [{ id: "" }, { id: "fm1" }], N: [{ id: "" }, { id: null }, {}] };
   const c = { async libraryFolders(lib) { return FOLDERS[lib]; } };
 
   it("keeps the saved folder on its own library", async () => {
@@ -469,5 +470,12 @@ describe("the upload folder, as the helper's cmd_push picks it", () => {
   });
   it("refuses a library with no folder", async () => {
     await expect(F.uploadFolder(c, "E", "fa2")).rejects.toThrow("no folder");
+  });
+  it("does not count a folder with no id as one to upload to", async () => {
+    // No folder saved, and a folder with no id would match it.
+    expect(await F.uploadFolder(c, "M", "")).toBe("fm1");
+  });
+  it("refuses a library whose folders have no ids", async () => {
+    await expect(F.uploadFolder(c, "N", "fa2")).rejects.toThrow("no folder");
   });
 });

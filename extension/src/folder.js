@@ -1619,18 +1619,19 @@
              configured: !gaps.length, missing: gaps };
   }
 
-  /** Every command the helper answers that the folder can, by name.
-   *  `fetchImpl` is for node tests only; the extension never passes one. */
   /** host.cmd_push's upload folder. The saved folder belongs to the saved
    *  library, and a page on another library sends its own, so the folder is
    *  kept only when that library has it; otherwise the book goes into the
-   *  library's first folder rather than into the saved library. */
+   *  library's first folder rather than into the saved library. A folder
+   *  with no id is no place to upload to, so it does not count as one. */
   async function uploadFolder(c, lib, folder) {
-    const folders = (await c.libraryFolders(lib)).map((f) => f.id);
+    const folders = (await c.libraryFolders(lib)).map((f) => f && f.id).filter(Boolean);
     if (!folders.length) throw new Error("that library has no folder to upload into");
     return folders.includes(folder) ? folder : folders[0];
   }
 
+  /** Every command the helper answers that the folder can, by name.
+   *  `fetchImpl` is for node tests only; the extension never passes one. */
   async function run(cmd, msg, emit = () => {}, fetchImpl) {
     const cfg = settings(msg);
     switch (cmd) {

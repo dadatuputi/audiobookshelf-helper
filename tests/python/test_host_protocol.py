@@ -282,7 +282,7 @@ class TestPushFolder(unittest.TestCase):
     tests/js/folder.test.js."""
 
     FOLDERS = {"A": [{"id": "fa1"}, {"id": "fa2"}], "B": [{"id": "fb1"}, {"id": "fb2"}],
-               "E": []}
+               "E": [], "M": [{"id": ""}, {"id": "fm1"}], "N": [{"id": ""}, {"id": None}, {}]}
 
     def run_push(self, msg, saved_folder="fa2"):
         from unittest import mock
@@ -322,3 +322,12 @@ class TestPushFolder(unittest.TestCase):
     def test_a_library_with_no_folder_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no folder"):
             self.run_push({"libraryId": "E"})
+
+    def test_a_folder_with_no_id_is_not_one_to_upload_to(self):
+        # No folder saved, and a folder with no id would match it.
+        self.assertEqual(self.run_push({"libraryId": "M"}, saved_folder=""),
+                         {"libraryId": "M", "folderId": "fm1"})
+
+    def test_a_library_whose_folders_have_no_ids_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no folder"):
+            self.run_push({"libraryId": "N"})
