@@ -83,10 +83,12 @@ def _coerce(default, raw):
 
 
 def save(cfg, path=None):
-    p = config_path(path)
+    return _write({k: cfg.get(k, v) for k, v in DEFAULTS.items()}, config_path(path))
+
+
+def _write(data, p):
     p.parent.mkdir(parents=True, exist_ok=True)
-    keep = {k: cfg.get(k, v) for k, v in DEFAULTS.items()}
-    p.write_text(json.dumps(keep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    p.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     try:
         os.chmod(p, 0o600)   # it contains an API key
     except OSError:
@@ -103,7 +105,9 @@ def update(changes, path=None):
     """Change some settings in the file, leaving the rest of the file as it
     was. The merged settings a run works with also hold the environment and
     this run's flags; saving those would quietly copy, say, an API key from
-    the environment into the file."""
+    the environment into the file. Keys this version does not know are kept
+    too, so a file shared with a newer version loses nothing, and defaults
+    are not written, so a later change to a default still reaches the file."""
     p = config_path(path)
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
@@ -112,7 +116,7 @@ def update(changes, path=None):
     if not isinstance(data, dict):
         data = {}
     data.update(changes)
-    return save({**DEFAULTS, **{k: v for k, v in data.items() if k in DEFAULTS}}, path=p)
+    return _write(data, p)
 
 
 def redacted(cfg):
