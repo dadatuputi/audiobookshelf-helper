@@ -43,22 +43,11 @@ jobs:
         run: python -m unittest discover -s tests/python -p "test_*.py" -v
       - name: Installer dry-run (real paths for this OS)
         run: python native/install.py --dry-run
-
-  # Round-trip the actual stdio protocol against a fake library and a fake
-  # "device" directory, on each OS. Catches path-separator and encoding bugs
-  # that unit tests on Linux alone would miss.
-  native-smoke:
-    name: host smoke (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
+      # Round-trip the actual stdio protocol against a fake library and a fake
+      # "device" directory, on each OS. Catches path-separator and encoding bugs
+      # that unit tests on Linux alone would miss. Its own job until it was
+      # folded in here: one more macOS runner to wait for, for ten seconds of
+      # work, and it now runs on every Python in the matrix, not only 3.12.
       - name: Round-trip the real engine, then the host protocol
         shell: python
         run: |
@@ -140,6 +129,7 @@ jobs:
           assert not by[7]["ok"], by
           print("host OK - protocol, framing, request ids, errors as answers")
 
+
   extension-lint:
     name: extension lint + validate
     runs-on: ubuntu-latest
@@ -218,6 +208,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Build bundles
         run: python extension/build.py
+      # The browser download is about ten of this step's twenty-odd seconds,
+      # and it only changes when package-lock.json moves Playwright. The
+      # install still runs: it skips what the cache brought and installs the
+      # system libraries, which live outside it.
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser
         run: npx playwright install --with-deps ${{ matrix.browser }} chromium
       - name: Run Playwright
@@ -262,7 +261,7 @@ jobs:
   package:
     name: package artefacts
     runs-on: ubuntu-latest
-    needs: [native, native-smoke, extension-lint, extension-unit, e2e, real-server]
+    needs: [native, extension-lint, extension-unit, e2e, real-server]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
