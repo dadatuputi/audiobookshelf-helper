@@ -178,8 +178,10 @@ def _keeps_key(old_url, new_url):
     its own credentials. One exception: http to https on the same host. The
     key has already gone to that host in the clear, and from then on it is
     encrypted; dropping it there would turn a server that upgrades to https
-    into a "check the API key" error. Never the other way: https to http
-    would put a key that was private on the wire."""
+    into a "check the API key" error. The port may change with it (80 to
+    443, or 13378 to whatever port serves https there): it is the same host
+    either way. Never the other way: https to http would put a key that was
+    private on the wire."""
     old, new = _origin(old_url), _origin(new_url)
     if not old or not new or new[0] not in _DEFAULT_PORTS:
         return False
