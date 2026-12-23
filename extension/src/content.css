@@ -67,6 +67,12 @@ button.absh-badge::after { content: ""; position: absolute; inset: -4px; }
 .absh-mini.absh-danger:hover { background: #b91c1c; color: #fff; }
 .absh-mini.absh-primary { background: #4f46e5; color: #fff; padding: 0 10px; }
 .absh-mini.absh-primary:hover { background: #4338ca; }
+/* The panel's second click: the words say what it does, so it is wide enough
+   to read, and the delete is red before the pointer reaches it. */
+.absh-mini.absh-sure, .absh-mini.absh-keep { flex: 0 0 auto; padding: 0 10px; white-space: nowrap; }
+.absh-mini.absh-sure { background: #B42318; color: #fff; }
+.absh-mini.absh-sure:hover { background: #912018; }
+.absh-panel-sub.absh-bad-line { color: #F08A7E; white-space: normal; }
 
 /* Device-only panel */
 #absh-panel {

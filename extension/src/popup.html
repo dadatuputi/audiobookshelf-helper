@@ -111,8 +111,11 @@
   </button>
   <button id="act" class="primary" disabled>
     <span class="act-text"><span id="actLabel">Select books</span><span id="actSub" class="act-sub"></span></span>
-    <kbd>⏎</kbd>
+    <kbd id="actKey">⏎</kbd>
   </button>
+  <!-- Beside Remove while it asks once more. Focus moves to Keep as the
+       question is asked, so Keep carries the question for a screen reader. -->
+  <button id="keep" class="secondary hidden" aria-describedby="actLabel actSub">Keep <kbd>Esc</kbd></button>
   <button id="cancelPlayer" class="secondary hidden">Cancel <kbd>Esc</kbd></button>
   <button id="use" class="primary hidden" disabled>
     <span class="act-text"><span id="useLabel">Use this player</span></span>

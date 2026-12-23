@@ -505,14 +505,23 @@ function updateAction() {
   const running = !!JOB.current;
   btn.classList.toggle("hidden", SETUP || PANEL_OPEN || (running && !rows.length));
   btn.disabled = !rows.length;
+  // A question about other books, or none, is no longer the question.
+  if (SURE && (TAB !== "device" || SETUP || PANEL_OPEN || SURE.keys !== keysOf(rows))) {
+    unsure(false);
+  }
   $("#actLabel").textContent = !rows.length ? ACTION[TAB].none
+    : SURE ? `Yes, ${ACTION[TAB].label(rows.length).replace(/^R/, "r")}`
     : running ? `Add ${rows.length} to the queue` : ACTION[TAB].label(rows.length);
-  $("#actSub").textContent = sub;
+  $("#actSub").textContent = SURE ? `The library keeps ${rows.length === 1 ? "it" : "them"}` : sub;
   btn.classList.toggle("danger", TAB === "device" && rows.length > 0);
+  $("#keep").classList.toggle("hidden", !SURE);
+  // Enter does not remove (see the keys below), so the button does not say it does.
+  $("#actKey").classList.toggle("hidden", ACTION[TAB].op === "remove");
   // Beside Remove on the Both tab: the same books, copied again.
   const again = $("#again");
   const pullable = rows.filter((r) => r.id);
-  again.classList.toggle("hidden", TAB !== "device" || SETUP || PANEL_OPEN || !rows.length);
+  again.classList.toggle("hidden",
+    TAB !== "device" || SETUP || PANEL_OPEN || !rows.length || !!SURE);
   again.disabled = !pullable.length;
   // What a Force copy takes: only what the books grew by in the library, since
   // each is written over the copy that is there.
@@ -1045,10 +1054,40 @@ async function askTags() {
 $("#tagsYes").addEventListener("click", () => ASKING && ASKING(true));
 $("#tagsNo").addEventListener("click", () => ASKING && ASKING(false));
 
+/* Remove, clicked once: the books it was for, until when. Deleting from the
+ * player takes a second click on the same button, in place, as on a book's
+ * page in Audiobookshelf: no dialog, and it lapses by itself. */
+let SURE = null;
+const SURE_SECONDS = 6;
+const keysOf = (rows) => JSON.stringify(rows.map((r) => r.key));
+function unsure(redraw = true) {
+  if (SURE) clearTimeout(SURE.timer);
+  SURE = null;
+  // Keep is hidden with the question; focus on it, when the question lapses
+  // by itself, would otherwise fall to the page, out of reach of the keys.
+  const kept = document.activeElement === $("#keep");
+  if (redraw) updateAction();
+  if (kept) $("#act").focus();
+}
+$("#keep").addEventListener("click", () => {
+  unsure();
+  $("#act").focus();
+});
+
 $("#act").addEventListener("click", async () => {
   const rows = visible().filter((r) => SEL.has(r.key));
   if (!rows.length) return;
   const a = ACTION[TAB];
+  if (a.op === "remove") {
+    if (!SURE || SURE.keys !== keysOf(rows)) {
+      unsure(false);
+      SURE = { keys: keysOf(rows), timer: setTimeout(() => unsure(), SURE_SECONDS * 1000) };
+      updateAction();
+      $("#keep").focus();
+      return;
+    }
+    unsure(false);
+  }
   try {
     SHOW_LAST = false;
     const writeTags = a.op === "pull" ? await askTags() : undefined;
@@ -1096,9 +1135,17 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const t = e.target;
+  if (e.key === "Escape" && SURE) {
+    e.preventDefault();
+    $("#keep").click();
+    return;
+  }
   if (e.key === "Enter") {
     // A focused button or link does its own thing on Enter.
     if (t.closest && t.closest("button, a")) return;
+    // Enter in the filter is the end of typing, not a go-ahead; and a delete
+    // is never a key pressed for something else, only its button.
+    if (!PANEL_OPEN && (t.id === "filter" || ACTION[TAB].op === "remove")) return;
     const btn = PANEL_OPEN ? $("#use") : $("#act");
     if (!btn.disabled) {
       e.preventDefault();
