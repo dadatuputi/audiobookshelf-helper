@@ -373,9 +373,11 @@ class Update(HostCase):
         """The whole point: the extension's next connection runs new code.
 
         The reply is the old process's last word. It exits rather than answer
-        the ping queued behind it, because its answer would be the old code
+        a ping queued behind it, because its answer would be the old code
         speaking from memory; the fresh process spawned afterwards is the one
-        that can truthfully say what is installed.
+        that can truthfully say what is installed. A ping read before the
+        update started may be answered, but only before anything changes on
+        disk: the update waits for it.
         """
         self.serve([("v1.0.0-alpha.2", True, False)], installable=["v1.0.0-alpha.2"])
         replies = self.host([{"cmd": "update", "rid": 1, "progress": True},
@@ -387,8 +389,12 @@ class Update(HostCase):
         self.assertEqual((r["from"], r["to"]), ("1.0.0-alpha.1", "v1.0.0-alpha.2"))
         steps = [e["message"] for e in replies if e.get("event") == "step"]
         self.assertTrue(any("downloading" in s for s in steps), steps)
-        self.assertFalse(any(x.get("rid") == 2 for x in replies),
-                         "the old process answered after replacing itself")
+        pinged = [i for i, x in enumerate(replies) if x.get("rid") == 2]
+        if pinged:
+            first_step = next(i for i, x in enumerate(replies) if x.get("rid") == 1)
+            self.assertLess(pinged[0], first_step,
+                            "the old process answered after replacing itself")
+            self.assertEqual(replies[pinged[0]]["release"], "1.0.0-alpha.1")
 
         again = self.done(self.host([{"cmd": "ping", "rid": 3}]), 3)
         self.assertEqual(again["release"], "1.0.0-alpha.2")
