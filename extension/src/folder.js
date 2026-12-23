@@ -885,11 +885,14 @@
   const CUE_MAX_TRACKS = 98;
   const CUE_SLACK = 0.5;
   const CUE_CONTROL = /[\x00-\x1f\x7f]/g;
+  /* Half of a UTF-16 pair on its own: TextEncoder would write U+FFFD for it,
+     and cues.text says so before the text is cut, as Python counts it. */
+  const CUE_LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
-  /** cues.text: no double quotes, plain spaces only, 80 characters at most
-   *  - counted by code point, as Python slices. */
+  /** cues.text: no double quotes, plain spaces only, a lone surrogate as
+   *  U+FFFD, 80 characters at most - counted by code point, as Python slices. */
   function cueText(s) {
-    const t = String(s).replace(/"/g, "'").replace(CUE_CONTROL, " ")
+    const t = String(s).replace(/"/g, "'").replace(CUE_CONTROL, " ").replace(CUE_LONE, "\ufffd")
       .replace(/ +/g, " ").replace(/^ +| +$/g, "");
     return Array.from(t).slice(0, 80).join("");
   }
@@ -904,11 +907,20 @@
 
   const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
+  /** cues.picks: every chapter up to 98, else 98 spread evenly, the first
+   *  and last among them; whole numbers rounded half up, as the Python does. */
+  function cuePicks(n) {
+    if (n <= CUE_MAX_TRACKS) return Array.from({ length: n }, (_, i) => i);
+    const span = CUE_MAX_TRACKS - 1;
+    const got = new Set();
+    for (let i = 0; i < CUE_MAX_TRACKS; i += 1) got.add(Math.floor((2 * i * (n - 1) + span) / (2 * span)));
+    return [...got].sort((a, b) => a - b);
+  }
+
   function cueSheet(title, fileName, chapters) {
-    const step = Math.ceil(chapters.length / CUE_MAX_TRACKS);
     const lines = [CUE_MARK, `TITLE "${title}"`, `FILE "${fileName}" WAVE`];
     let n = 0;
-    for (let i = 0; i < chapters.length; i += step) {
+    for (const i of cuePicks(chapters.length)) {
       const [start, name] = chapters[i];
       n += 1;
       lines.push(`  TRACK ${pad2(n)} AUDIO`, `    TITLE "${name}"`, `    INDEX 01 ${cueIndex(start)}`);
@@ -916,16 +928,21 @@
     return "\ufeff" + lines.join("\r\n") + "\r\n";
   }
 
+  /** cues.chapters_of: [start, end, title] by start. A missing end is the
+   *  next chapter's start, the last one's the book's length (or Infinity). */
   function chaptersOf(full) {
     const media = (full && full.media) || {};
-    const out = [];
+    const got = [];
     (Array.isArray(media.chapters) ? media.chapters : []).forEach((c, i) => {
       if (!isPlainObject(c) || !isNum(c.start) || c.start < 0) return;
-      const end = isNum(c.end) ? c.end : Infinity;
+      const end = isNum(c.end) ? c.end : null;
       const name = typeof c.title === "string" ? cueText(c.title) : "";
-      out.push([c.start, end, name || `Chapter ${i + 1}`]);
+      got.push([c.start, end, name || `Chapter ${i + 1}`]);
     });
-    return out.sort((a, b) => a[0] - b[0]);
+    got.sort((a, b) => a[0] - b[0]);
+    const last = isNum(media.duration) ? media.duration : Infinity;
+    return got.map(([s, e, t], k) =>
+      [s, e !== null ? e : k + 1 < got.length ? got[k + 1][0] : last, t]);
   }
 
   /** cues._copied_as: the name on the player of an audio entry's file. */
@@ -1738,7 +1755,7 @@
     AUDIO_EXT, MAX_NAME, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, targetName, freeName,
     normKey, normalizeItem, pyStrip, cmpCodePoints, cmpParts,
     // cue sheets
-    cueText, cueIndex, cueSheet, cueSheets, writesCues,
+    cueText, cueIndex, cueSheet, cueSheets, cuePicks, chaptersOf, writesCues,
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,
     // the device

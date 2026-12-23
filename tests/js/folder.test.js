@@ -237,6 +237,53 @@ describe("where the browser differs on purpose", () => {
     expect(await textOf(dev, "AUDIOBOOKS", "Au - Book", "Short.mp3")).toBe("jello");
   });
 
+  /* sync._write_cues: a sheet that cannot be written is a note on the
+     book, never a failure of it - its audio is on the player either way. */
+  const withChapters = (text) => ({
+    ...single(text),
+    async item() {
+      return { media: { metadata: { title: "Book" },
+                        chapters: [{ start: 0, end: 1, title: "a" }, { start: 1, end: 4, title: "b" }],
+                        audioFiles: [{ index: 1, duration: 4, metadata: { filename: "Book.mp3", relPath: "Book.mp3" } }] } };
+    },
+  });
+
+  it("writes a cue sheet when the setting is on", async () => {
+    const dev = new MemDir();
+    const rep = await F.pull(withChapters("aaaa"), dev, [book], { ...opts, writeCues: true });
+    expect([rep.copied, rep.errors, rep.notes]).toEqual([1, [], []]);
+    expect(await textOf(dev, "AUDIOBOOKS", "Au - Book.cue")).toContain('FILE "Au - Book.mp3" WAVE');
+  });
+
+  it("a cue sheet that cannot be written is a note, not a failure", async () => {
+    const dev = new MemDir();
+    const sub = await dev.getDirectoryHandle("AUDIOBOOKS", { create: true });
+    const real = sub.getFileHandle.bind(sub);
+    sub.getFileHandle = async (name, o) => {
+      if (name.endsWith(".cue") && o && o.create) {
+        throw new DOMException("The disk is full", "QuotaExceededError");
+      }
+      return real(name, o);
+    };
+    const rep = await F.pull(withChapters("aaaa"), dev, [book], { ...opts, writeCues: true });
+    expect([rep.copied, rep.books, rep.errors, rep.failed]).toEqual([1, 1, [], {}]);
+    expect(rep.notes).toHaveLength(1);
+    expect(rep.notes[0]).toMatch(/^Book: no cue sheet - /);
+    expect(await textOf(dev, "AUDIOBOOKS", "Au - Book.mp3")).toBe("aaaa");
+    expect([...sub.kids.keys()]).toEqual(["Au - Book.mp3"]);
+    // Recorded as not written, so the next copy tries again.
+    const idx = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
+    const entry = JSON.parse(await (await idx.getFile()).text()).entries["Au - Book.mp3"];
+    expect(entry).toBeTruthy();
+    expect("cues" in entry).toBe(false);
+    sub.getFileHandle = real;
+    // The extension tries again on a Force copy (or when the book changes).
+    const again = await F.pull(withChapters("aaaa"), dev, [book],
+                               { ...opts, writeCues: true, force: true });
+    expect([again.errors, again.notes]).toEqual([[], []]);
+    expect([...sub.kids.keys()].sort()).toEqual(["Au - Book.cue", "Au - Book.mp3"]);
+  });
+
   it("refuses a backslash in a name to remove on every OS, not just Windows", async () => {
     const dev = new MemDir();
     await (await dev.getDirectoryHandle("AUDIOBOOKS", { create: true }))

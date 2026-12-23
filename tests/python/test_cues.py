@@ -69,11 +69,22 @@ class TestFormat(unittest.TestCase):
         self.assertEqual(cues.text("  a\t\tb\nc  "), "a b c")
         self.assertEqual(len(cues.text("x" * 200)), 80)
 
-    def test_more_than_98_chapters_keeps_every_nth(self):
-        got = cues.sheet("T", "f.m4a", [(i * 10.0, f"c{i}") for i in range(200)])
-        self.assertEqual(got.count("TRACK"), 67)          # every third
-        self.assertIn('TITLE "c3"', got)
-        self.assertNotIn('TITLE "c1"', got)
+    def test_more_than_98_chapters_keeps_98_spread_evenly(self):
+        for n in (99, 150, 200, 1000):
+            got = cues.sheet("T", "f.m4a", [(i * 10.0, f"c{i}") for i in range(n)])
+            self.assertEqual(got.count("TRACK"), 98, n)
+            self.assertIn('TITLE "c0"', got)
+            self.assertIn(f'TITLE "c{n - 1}"', got)
+        self.assertEqual(cues.picks(98), list(range(98)))
+        # 99 chapters lose one, not half of them.
+        self.assertEqual(len(cues.picks(99)), 98)
+
+    def test_a_lone_surrogate_is_the_replacement_character(self):
+        self.assertEqual(cues.text("a\ud800b"), "a\ufffdb")
+        self.assertEqual(cues.text("\udc00"), "\ufffd")
+        self.assertEqual(cues.text("\U0001f600"), "\U0001f600")
+        # So the sheet encodes as UTF-8 with nothing left to replace.
+        cues.sheet(cues.text("x\udfff"), "f.m4a", [(0, cues.text("\ud83d")), (1, "b")]).encode()
 
 
 class TestSheets(unittest.TestCase):
@@ -126,6 +137,34 @@ class TestSheets(unittest.TestCase):
         self.assertEqual(cues.sheets(item(chaps, [("1.mp3", 150, 1), ("3.mp3", 150, 2)]), pairs), {})
         # Chapters that run past the end of the files: the lengths are wrong.
         self.assertEqual(cues.sheets(item(chaps, [("1.mp3", 100, 1), ("2.mp3", 100, 2)]), pairs), {})
+
+    def test_a_chapter_with_no_end_ends_where_the_next_starts(self):
+        """Not at infinity: that would put it into every later file at 0."""
+        chaps = [{"start": s, "title": f"c{s}"} for s in (250, 0, 100, 150, 220)]
+        files = [("1.mp3", 120, 1), ("2.mp3", 120, 2), ("3.mp3", 60, 3)]
+        pairs = [("1.mp3", "001 - 1.mp3"), ("2.mp3", "002 - 2.mp3"), ("3.mp3", "003 - 3.mp3")]
+        full = item(chaps, files)
+        full["media"]["duration"] = 300
+        self.assertEqual([c[1] for c in cues.chapters_of(full)], [100, 150, 220, 250, 300])
+        got = cues.sheets(full, pairs)
+        self.assertEqual(sorted(got), ["001 - 1.cue", "002 - 2.cue", "003 - 3.cue"])
+        self.assertNotIn("c0", got["002 - 2.cue"])
+        self.assertNotIn("c0", got["003 - 3.cue"])
+        self.assertNotIn("c100", got["003 - 3.cue"])
+        self.assertIn('TITLE "c220"\r\n    INDEX 01 00:00:00', got["003 - 3.cue"])
+        self.assertEqual(got["003 - 3.cue"].count("TRACK"), 2)
+        # Without the book's length, the last one runs on.
+        del full["media"]["duration"]
+        self.assertEqual(cues.chapters_of(full)[-1][1], float("inf"))
+
+    def test_more_than_98_chapters_in_a_book_of_several_files(self):
+        full = item(chapters(*[i * 10 for i in range(150)], length=1500),
+                    [("1.mp3", 1200, 1), ("2.mp3", 300, 2)])
+        got = cues.sheets(full, [("1.mp3", "001 - 1.mp3"), ("2.mp3", "002 - 2.mp3")])
+        self.assertEqual(got["001 - 1.cue"].count("TRACK"), 98)
+        self.assertIn('TITLE "Part 1"', got["001 - 1.cue"])
+        self.assertIn('TITLE "Part 120"', got["001 - 1.cue"])
+        self.assertEqual(got["002 - 2.cue"].count("TRACK"), 30)
 
     def test_an_excluded_file_is_not_counted(self):
         full = item(chapters(0, 50, 150, 250, length=300),
@@ -374,6 +413,34 @@ class TestSettings(unittest.TestCase):
                 cli.cmd_pull(args, dict(cfg, writeCues=True))
             self.assertTrue((dev / "AUDIOBOOKS" / (NAME + ".cue")).exists())
             self.assertEqual(s.fetched, ["1"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+    def test_a_dry_run_says_which_books_only_need_cue_sheets(self):
+        from absh import cli
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            dev = tmp / "dev"
+            (dev / "AUDIOBOOKS").mkdir(parents=True)
+            s = Server([("Mossflower.m4b", b"abc", 600)], chapters(0, 100))
+            s.libraries = lambda: [{"id": "lib1", "name": "Books", "mediaType": "book"}]
+            s.items = lambda lib: [dict(ITEM, updatedAt=1, series="")]
+            cfg = dict(config.DEFAULTS, devicePath=str(dev), absUrl="http://abs", apiKey="k",
+                       libraryId="lib1")
+            args = argparse.Namespace(query=[], all=True, force=False, dry_run=False, quiet=True,
+                                      tags=False, cues=None, config=None)
+            with mock.patch.object(cli, "client_for", lambda cfg: s), \
+                    mock.patch("builtins.print"):
+                cli.cmd_pull(args, cfg)
+            args.dry_run = True
+            with mock.patch.object(cli, "client_for", lambda cfg: s), \
+                    mock.patch("builtins.print") as out:
+                cli.cmd_pull(args, dict(cfg, writeCues=True))
+            said = "\n".join(str(c.args[0]) for c in out.call_args_list if c.args)
+            self.assertIn("would add cue sheets", said)
+            self.assertNotIn("would update", said)
+            self.assertFalse((dev / "AUDIOBOOKS" / (NAME + ".cue")).exists())
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

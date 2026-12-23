@@ -307,11 +307,17 @@ File View → Show Files** set to music, the `.cue` files stay out of the file b
 - A book in one file gets `<book>.cue` beside it. A book in several files gets
   one for each file that holds two chapters or more, inside its folder.
 - A book with fewer than two chapters gets none. Rockbox reads 98 tracks at
-  most, so a book with more gets every second or third chapter.
+  most, so a book with more gets 98 of its chapters, spread evenly from the
+  first to the last.
 - A cue sheet this tool did not write is never touched. Ours start with
   `REM made by audiobookshelf-helper`; they are rewritten when the chapters
   change and removed with the book.
 - It is off by default: other players may list the `.cue` files as tracks.
+- Turning it off stops new sheets; it does not remove the ones already
+  written. Delete those by hand, or remove and copy the book again.
+- With the extension and the helper, the extension's setting goes with each
+  copy and wins over the one set by `absh config` or the TUI, as
+  **Rename .m4b to .m4a** does.
 - Books already on the player get theirs the next time they are copied.
   `absh pull --all` with the setting on goes over them for their chapters
   alone, without fetching the audio again. `--cues` and `--no-cues` on

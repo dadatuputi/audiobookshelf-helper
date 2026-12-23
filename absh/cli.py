@@ -326,15 +326,20 @@ def cmd_pull(args, cfg):
     write_tags = tags_choice(args, cfg, ask=bool(chosen or untagged) and not args.dry_run)
     if write_tags:
         chosen += untagged
-    # Likewise books copied before cue sheets were turned on: nothing of
-    # theirs is downloaded again, only the item asked for its chapters.
+    # Likewise books copied before cue sheets were turned on. The item is
+    # asked for its chapters; the audio is downloaded again only if the
+    # server's copy has changed since (the same check as any other copy), and
+    # then only the files that differ are written.
     write_cues = args.cues if args.cues is not None else config_mod.writes_cues(cfg)
+    cue_only = set()
     if write_cues and not args.force:
         recs = index_mod.load(cfg["devicePath"]).get("entries", {})
         have = {i["id"] for i in chosen}
-        chosen += [b["item"] for b in st["both"]
-                   if b.get("source") == "index" and "cues" not in (recs.get(b["name"]) or {})
-                   and b["item"]["id"] not in have and want(b["item"])]
+        backfill = [b["item"] for b in st["both"]
+                    if b.get("source") == "index" and "cues" not in (recs.get(b["name"]) or {})
+                    and b["item"]["id"] not in have and want(b["item"])]
+        cue_only = {i["id"] for i in backfill}
+        chosen += backfill
     if not chosen:
         print("nothing matches" if args.query else "device is already up to date")
         return 0
@@ -344,7 +349,9 @@ def cmd_pull(args, cfg):
     if args.dry_run:
         on = {b["item"]["id"] for b in st["both"]}
         for i in chosen:
-            print(f"  would {'update' if i['id'] in on else 'pull'}  {i.get('title')}")
+            what = ("add cue sheets" if i["id"] in cue_only
+                    else "update" if i["id"] in on else "pull")
+            print(f"  would {what}  {i.get('title')}")
         return 0
     emit = progress_printer(args.quiet)
     rep = sync_mod.pull(client, chosen, dict(cfg, force=args.force, writeTags=write_tags,

@@ -510,7 +510,8 @@ player. **Done:** a setting, **Write chapter cue sheets (for Rockbox)** (`absh
 config --cues`, `pull --cues`/`--no-cues`, <kbd>c</kbd> in the TUI, a box in
 Settings), off by default since another player may list the `.cue` files.
 `absh/cues.py` writes the script's format - UTF-8 with a BOM,
-CRLF, at most 98 tracks, titles without double quotes cut to 80 characters -
+CRLF, at most 98 tracks (spread evenly over a longer book, the first and last
+always kept), titles without double quotes cut to 80 characters -
 from Audiobookshelf's own chapters (`media.chapters` on the expanded item), not
 from the file, with `REM made by audiobookshelf-helper` as its first line. A
 sheet without that line is never written over or removed, so the script's own
@@ -526,7 +527,11 @@ Chrome's folder mode writes the same bytes, held to the helper by the cue
 vectors in `tests/fixtures/parity/naming.json`. **Not done:** books already
 on the player get sheets when next copied; `absh pull` also goes over every
 book it copied without them, asking only for its chapters, but the extension
-waits for a book to change or a Force copy. **Unverified:** not yet tried on a
+waits for a book to change or a Force copy. Turning the setting off writes no
+more sheets but leaves the ones already written; they go only with their book
+or by hand. In helper mode the extension sends its own setting with each copy,
+and it wins over `absh config --cues` or the TUI's, as `renameM4b` does.
+**Unverified:** not yet tried on a
 real player. The format is the one the script proved, but these sheets have
 been checked only against that format, not loaded by Rockbox; nor has a book
 of several files with chapters inside each.

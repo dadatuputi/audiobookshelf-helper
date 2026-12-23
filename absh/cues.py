@@ -28,20 +28,25 @@ from pathlib import Path
 MARK = "REM made by audiobookshelf-helper"
 EXT = ".cue"
 # Rockbox reads at most 99 tracks from a cue sheet, and the 99th without its
-# start time, so a book with more chapters gets every second or third one.
+# start time, so a book with more chapters gets 98 of them, spread evenly
+# from the first to the last.
 MAX_TRACKS = 98
 # Chapter times and file lengths are measured separately and never add up
 # exactly. A chapter that reaches less than this far into a file is not in it.
 SLACK = 0.5
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# Half of a UTF-16 pair on its own (JSON can carry one) cannot be written as
+# UTF-8; JavaScript's TextEncoder writes U+FFFD for it, and so does this.
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def text(s):
     """A cue string. Rockbox ends one at the next double quote, so there are
     none; and it shows 80 characters at most. Whitespace is only ever a
-    plain space, the one rule JavaScript and Python split alike."""
-    s = _CONTROL.sub(" ", str(s).replace('"', "'"))
+    plain space, the one rule JavaScript and Python split alike. A lone
+    surrogate becomes U+FFFD, as TextEncoder would write it."""
+    s = _SURROGATE.sub("\ufffd", _CONTROL.sub(" ", str(s).replace('"', "'")))
     return re.sub(" +", " ", s).strip(" ")[:80]
 
 
@@ -56,29 +61,44 @@ def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
+def picks(n):
+    """Which of n chapters get a track: all of them up to MAX_TRACKS, else
+    MAX_TRACKS spread evenly, the first and last always among them. Rounded
+    half up in whole numbers, so JavaScript picks the same ones."""
+    if n <= MAX_TRACKS:
+        return list(range(n))
+    span = MAX_TRACKS - 1
+    return sorted({(2 * i * (n - 1) + span) // (2 * span) for i in range(MAX_TRACKS)})
+
+
 def sheet(title, file_name, chapters):
     """The cue sheet for one file: chapters are (start, title) pairs, in
     order, timed from the start of that file."""
-    step = math.ceil(len(chapters) / MAX_TRACKS)
     lines = [MARK, f'TITLE "{title}"', f'FILE "{file_name}" WAVE']
-    for n, (start, name) in enumerate(chapters[::step], 1):
+    for n, (start, name) in enumerate((chapters[i] for i in picks(len(chapters))), 1):
         lines += [f"  TRACK {n:02d} AUDIO", f'    TITLE "{name}"', f"    INDEX 01 {index(start)}"]
     return "\ufeff" + "\r\n".join(lines) + "\r\n"
 
 
 def chapters_of(full):
     """The book's chapters as (start, end, title), by start. A chapter with
-    no usable start is dropped; one with no title gets its number."""
+    no usable start is dropped; one with no title gets its number. One with
+    no end ends where the next starts, the last where the book does (or
+    never, when the book's length is not known) - an endless chapter would
+    reach into every later file of the book."""
     media = (full or {}).get("media") or {}
-    out = []
+    got = []
     for i, c in enumerate(media.get("chapters") or []):
         if not isinstance(c, dict) or not _number(c.get("start")) or c["start"] < 0:
             continue
-        end = c["end"] if _number(c.get("end")) else math.inf
+        end = float(c["end"]) if _number(c.get("end")) else None
         name = text(c.get("title")) if isinstance(c.get("title"), str) else ""
-        out.append((float(c["start"]), float(end), name or f"Chapter {i + 1}"))
-    out.sort(key=lambda c: c[0])
-    return out
+        got.append((float(c["start"]), end, name or f"Chapter {i + 1}"))
+    got.sort(key=lambda c: c[0])
+    total = media.get("duration")
+    last = float(total) if _number(total) else math.inf
+    return [(s, e if e is not None else got[k + 1][0] if k + 1 < len(got) else last, t)
+            for k, (s, e, t) in enumerate(got)]
 
 
 def _copied_as(af, pairs):
