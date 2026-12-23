@@ -458,13 +458,32 @@ async function pingEither() {
   return p.ok ? p : { ...p, folderAvailable: true };
 }
 
+/** Whether a shelf just read is the popup's, kept for a popup opened
+ *  mid-copy. The popup shows the saved library, or the helper's default -
+ *  the first library - when none is saved. Every library page names its own
+ *  library, so a read of that same one is kept too; a page on another
+ *  library must not replace it. */
+async function popupShelf(msg, st) {
+  if (!msg.libraryId) return true;
+  if (!st || !st.libraryId) return false;
+  const saved = (await cfg()).libraryId;
+  if (saved) return st.libraryId === saved;
+  if (LAST_STATUS && LAST_STATUS.libraryId) return st.libraryId === LAST_STATUS.libraryId;
+  try {
+    const r = await route({ type: "libraries" });
+    return !!(r.ok && r.data && r.data.length && r.data[0].id === st.libraryId);
+  } catch {
+    return false;
+  }
+}
+
 /* --------------------------------------------------------------- routing */
 async function route(msg, onProgress) {
   const type = msg && msg.type;
   if (FOLDER) {
     if (FOLDER_ARGS[type] && (await backend()) === "folder") {
       const data = await viaFolder(type, msg, onProgress);
-      if (type === "status" && !msg.libraryId) LAST_STATUS = data;
+      if (type === "status" && (await popupShelf(msg, data))) LAST_STATUS = data;
       return { ok: true, data };
     }
     if (type === "ping") return { ok: true, data: await pingEither() };
@@ -483,9 +502,7 @@ async function route(msg, onProgress) {
                                                                      libraryId: msg.libraryId })).ids };
     case "status": {
       const st = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false });
-      // Kept for the popup, which shows the helper's own library; a page on
-      // another library asks for its own and must not replace it.
-      if (!msg.libraryId) LAST_STATUS = st;
+      if (await popupShelf(msg, st)) LAST_STATUS = st;
       // The player answered: a run waiting for it can carry on.
       if (JOBS.paused && !RESUMING) setTimeout(tryResume, 0);
       return { ok: true, data: st };

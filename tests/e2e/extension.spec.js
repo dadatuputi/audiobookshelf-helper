@@ -1053,6 +1053,48 @@ test.describe("a job's failures", () => {
   });
 });
 
+/* Every library page now names its library when it reads the player, so the
+ * shelf kept for the popup - the one it shows when it opens mid-copy - must
+ * still follow a page that reads the popup's own library, and only that. */
+test.describe("the popup's cached shelf", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension and a native host");
+  let env;
+  test.beforeAll(async () => {
+    const { srv, port } = await startAbs();
+    const { lib, dev } = makeLibrary();
+    const absUrl = `http://127.0.0.1:${port}${BASE}`;
+    process.env.ABSH_DEVICE_ROOTS = dev;
+    const ctx = await launch(makeProfile(`${absUrl}/*`));
+    env = { ctx, srv, lib, dev, absUrl };
+    await (await configure(ctx, env)).close();
+  });
+  test.afterAll(async () => {
+    await env?.ctx?.close();
+    env?.srv?.close();
+  });
+
+  test("keeps a page's read of the popup's library, and not another's", async () => {
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const kept = (libraryId) => page.evaluate(async (libraryId) => {
+      await chrome.runtime.sendMessage({ type: "status", libraryId });
+      const { data } = await chrome.runtime.sendMessage({ type: "lastStatus" });
+      return data && data.libraryId;
+    }, libraryId);
+    // None saved: the popup shows the helper's default, the first library.
+    expect(await kept("lib2")).toBeFalsy();
+    expect(await kept("lib1")).toBe("lib1");
+    expect(await kept("lib2")).toBe("lib1");
+    // Saved: the popup shows that one.
+    await page.evaluate(() => chrome.storage.local.set({ libraryId: "lib2" }));
+    expect(await kept("lib2")).toBe("lib2");
+    expect(await kept("lib1")).toBe("lib2");
+    await page.evaluate(() => chrome.storage.local.remove("libraryId"));
+    await page.close();
+  });
+});
+
 /* A device that is not plugged in must say so. The host reports a refused
  * command as ok:false rather than by failing, so it is easy to render that as
  * "nothing on the device" - which is a lie, and the exact kind that sends
