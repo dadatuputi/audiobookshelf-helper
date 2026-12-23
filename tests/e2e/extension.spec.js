@@ -141,8 +141,10 @@ function startAbs() {
         ]);
       }
       if (req.url.includes("/items")) {
+        // A second library, which has only Holes.
+        const books = req.url.startsWith("/api/libraries/lib2/") ? BOOKS.filter((b) => b.id === "bk2") : BOOKS;
         return send({
-          results: BOOKS.map((b) => ({
+          results: books.map((b) => ({
             id: b.id, relPath: b.relPath, size: REPORTED_SIZE[b.id] || 2048,
             media: { numTracks: 1, duration: b.duration || 0,
                      metadata: { title: b.title, authorName: b.author,
@@ -1029,6 +1031,15 @@ test.describe("a job's failures", () => {
     await page.close();
     return Object.fromEntries(last.items.map((i) => [i.ref, [i.state, i.error || ""]]));
   };
+
+  test("a book the page's library does not have fails, and the rest copy from that library",
+    async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const got = await run({ op: "pull", libraryId: "lib2",
+      items: BOOKS.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+    expect(got).toEqual({ bk1: ["failed", "not in this library"], bk2: ["done", ""] });
+    expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
+  });
 
   test("a removal that fails is not reported as removed", async () => {
     for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });

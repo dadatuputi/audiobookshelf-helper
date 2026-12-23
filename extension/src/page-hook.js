@@ -44,7 +44,10 @@
       const meta = (it.media && it.media.metadata) || {};
       const authors = meta.authorName ||
         (Array.isArray(meta.authors) ? meta.authors.map(a => a && a.name).filter(Boolean).join(", ") : "");
-      items.push({ id: it.id, title: meta.title || it.relPath || "", author: authors || "" });
+      items.push({ id: it.id, title: meta.title || it.relPath || "", author: authors || "",
+                   // Which library it is in: a v2 book's page has no library
+                   // in its address, and the player is read per library.
+                   ...(it.libraryId ? { libraryId: String(it.libraryId) } : {}) });
     }
     if (items.length) {
       window.postMessage({ source: TAG, url: String(url || ""), items }, window.location.origin);
@@ -97,7 +100,19 @@
     }
     return null;
   }
+  /* The library the app is showing, written on the page for the content
+   * script. v3 has it in every address; v2 leaves it out of a book's,
+   * an author's, a collection's and a playlist's, and keeps it in its store. */
+  function currentLibrary() {
+    const nuxt = window.$nuxt;
+    const st = nuxt && nuxt.$store && nuxt.$store.state;
+    const id = st && st.libraries && st.libraries.currentLibraryId;
+    return id ? String(id) : "";
+  }
   function stamp() {
+    const lib = currentLibrary();
+    const root = document.documentElement;
+    if (lib && root.getAttribute("data-absh-library") !== lib) root.setAttribute("data-absh-library", lib);
     for (const el of document.querySelectorAll(CARDS)) {
       const id = itemOf(el);
       if (id && el.getAttribute("data-absh-id") !== id) el.setAttribute("data-absh-id", id);

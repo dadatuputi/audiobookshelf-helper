@@ -435,7 +435,10 @@ async function viaFolder(type, msg, onProgress) {
     Promise.resolve(browser.runtime.getPlatformInfo()).catch(() => {});
   }, 20_000);
   try {
-    const r = await FOLDER.run(type, { ...(await cfg()), ...FOLDER_ARGS[type](msg) },
+    // A field the request leaves out keeps the saved setting, as the helper's
+    // own settings do; spread as undefined, it would erase it.
+    const args = Object.fromEntries(Object.entries(FOLDER_ARGS[type](msg)).filter(([, v]) => v !== undefined));
+    const r = await FOLDER.run(type, { ...(await cfg()), ...args },
                                onProgress || undefined);
     if (type === "libraries") return r.libraries;
     if (type === "folders") return r.folders;
@@ -461,7 +464,7 @@ async function route(msg, onProgress) {
   if (FOLDER) {
     if (FOLDER_ARGS[type] && (await backend()) === "folder") {
       const data = await viaFolder(type, msg, onProgress);
-      if (type === "status") LAST_STATUS = data;
+      if (type === "status" && !msg.libraryId) LAST_STATUS = data;
       return { ok: true, data };
     }
     if (type === "ping") return { ok: true, data: await pingEither() };
@@ -478,15 +481,19 @@ async function route(msg, onProgress) {
     case "devices":   return { ok: true, data: (await call("devices")).devices };
     case "group":     return { ok: true, data: (await call("group", { kind: msg.kind, id: msg.id,
                                                                      libraryId: msg.libraryId })).ids };
-    case "status":
-      LAST_STATUS = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false });
+    case "status": {
+      const st = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false });
+      // Kept for the popup, which shows the helper's own library; a page on
+      // another library asks for its own and must not replace it.
+      if (!msg.libraryId) LAST_STATUS = st;
       // The player answered: a run waiting for it can carry on.
       if (JOBS.paused && !RESUMING) setTimeout(tryResume, 0);
-      return { ok: true, data: LAST_STATUS };
+      return { ok: true, data: st };
+    }
     case "lastStatus": return { ok: true, data: LAST_STATUS };
     case "cover":      return { ok: true, data: await cover(msg.id) };
     case "jobAdd":    return { ok: true, data: addJob(msg.op, msg.items || [], msg.player, msg.writeTags,
-                                                    !!msg.force) };
+                                                    !!msg.force, msg.libraryId) };
     case "tagsAsk":   return { ok: true, data: await tagsAsk() };
     case "tagsRemember":
       await browser.storage.local.set({ writeTags: msg.value === "always" ? "always" : "never" });
@@ -628,7 +635,7 @@ function tagsArg(v) {
   return typeof v === "boolean" ? { writeTags: v } : {};
 }
 
-function addJob(op, items, player, writeTags, force = false) {
+function addJob(op, items, player, writeTags, force = false, libraryId = "") {
   // A run is everything queued from idle until idle again - ten covers
   // clicked one after another are one run of ten, whatever the jobs. Counted
   // as a run, so a finished book is "2 of 10", not gone from "1 of 9".
@@ -640,6 +647,8 @@ function addJob(op, items, player, writeTags, force = false) {
     ...(op === "pull" && typeof writeTags === "boolean" ? { writeTags } : {}),
     // Force copy: books already on the player, checked file by file.
     ...(op === "pull" && force ? { force: true } : {}),
+    // The library the page showed: its ids mean nothing in another one.
+    ...(op === "pull" && libraryId ? { libraryId: String(libraryId) } : {}),
     items: items.map((i) => ({ key: i.key, ref: i.ref, title: i.title || i.ref,
                               bytes: Number(i.bytes) || 0, state: "waiting", done: 0, total: 0,
                               // The room it takes on the player, when that is not its size.
@@ -682,6 +691,7 @@ async function runJobs() {
     const todo = job.items.filter((i) => i.state !== "done");
     const refs = todo.map((i) => i.ref);
     const msg = job.op === "pull" ? { type: "pull", ids: refs, ...(job.force ? { force: true } : {}),
+                                          ...(job.libraryId ? { libraryId: job.libraryId } : {}),
                                           ...tagsArg(job.writeTags) }
       : { type: job.op, names: refs };
     let left = new Set();

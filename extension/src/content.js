@@ -143,13 +143,29 @@
    * event says a player came or went, so the page looks again whenever the
    * user returns to it. Never true on Firefox. */
   let folderMode = false;
+  /* The library the shelf was last asked for, so a move to another one asks
+     again. undefined until the first ask. */
+  let STATUS_LIB;
   async function loadStatus() {
+    const lib = pageLibrary();
+    if (lib !== STATUS_LIB) {
+      // Another library's shelf would badge these covers wrongly; none until
+      // this one's arrives.
+      STATUS = null;
+      statusRetry = 0;
+    }
+    STATUS_LIB = lib;
     try {
-      STATUS = await send({ type: "status", readTags: true });
+      const st = await send({ type: "status", readTags: true, ...(lib ? { libraryId: lib } : {}) });
+      // The page moved to another library while this was asked: its own
+      // answer is on the way, and this one is not for it.
+      if (STATUS_LIB !== lib) return;
+      STATUS = st;
       statusRetry = 0;
       folderMode = STATUS.backend === "folder";
       folderNotice(null);
     } catch (e) {
+      if (STATUS_LIB !== lib) return;
       STATUS = { error: String(e.message || e), both: [], serverOnly: [], deviceOnly: [] };
       if (e.code && String(e.code).startsWith("folder-")) {
         folderMode = true;
@@ -168,6 +184,27 @@
     TITLES = null;                       // status feeds the mapping as well
     render();
   }
+
+  /* Which library the page shows. The helper reads the player against one
+     library at a time, and left to itself picks the first: on any other, no
+     book was ever "on the player" and a copy found "no matching books".
+     The address says, in v3 everywhere and in v2 on a library's own pages;
+     a v2 book's page leaves it out, and the book itself says, once the page
+     has fetched it; then the app's own (see page-hook.js), and then the last
+     one this tab was on. null when nothing says: the helper's choice. */
+  let LAST_LIB = null;
+  function pageLibrary() {
+    const m = /\/library\/([^/?#]+)/.exec(location.pathname);
+    if (m) return (LAST_LIB = decodeURIComponent(m[1]));
+    const item = /\/item\/([^/?#]+)/.exec(location.pathname);
+    const book = item && KNOWN.get(decodeURIComponent(item[1]));
+    if (book && book.libraryId) return book.libraryId;
+    return document.documentElement.getAttribute("data-absh-library") || LAST_LIB;
+  }
+  const withLibrary = (msg) => {
+    const lib = pageLibrary();
+    return lib ? { ...msg, libraryId: lib } : msg;
+  };
 
   function onDevice(id) {
     if (!STATUS || !Array.isArray(STATUS.both)) return null;
@@ -275,8 +312,8 @@
     try {
       const writeTags = await askTags();
       if (writeTags === null) return;
-      setJob(await send({ type: "jobAdd", op: "pull", player: PLAYER, items, writeTags,
-                          ...(force ? { force: true } : {}) }));
+      setJob(await send(withLibrary({ type: "jobAdd", op: "pull", player: PLAYER, items, writeTags,
+                                      ...(force ? { force: true } : {}) })));
     } catch (e) {
       note(String(e.message || e), true);
     }
@@ -463,7 +500,9 @@
     const asking = !!(here && CONFIRM && CONFIRM.id === id);
     // The app changes the page all the time; rebuild only when what this box
     // says has changed, or a click lands on a button that is being replaced.
-    const sig = JSON.stringify([id, PLAYER, down && STATUS && STATUS.error, here && here.name,
+    // !!down too: with no shelf yet and with a shelf that lacks the book,
+    // every other field can read the same, and the box stayed blank.
+    const sig = JSON.stringify([id, PLAYER, !!down, down && STATUS && STATUS.error, here && here.name,
       here && here.stale,
       st && st.it.state, st && st.it.error, asking, STATUS && STATUS.free && STATUS.free.free]);
     if (el.dataset.sig === sig) return;
@@ -602,7 +641,7 @@
       if (GCONFIRM) ungroupConfirm(false);
       const want = g.key;
       GROUP = { key: want };
-      send({ type: "group", kind: g.kind, id: g.id, libraryId: g.lib || undefined })
+      send({ type: "group", kind: g.kind, id: g.id, libraryId: g.lib || pageLibrary() || undefined })
         .then((ids) => { if (GROUP && GROUP.key === want) GROUP.ids = ids || []; })
         .catch((e) => { if (GROUP && GROUP.key === want) GROUP.error = String(e.message || e); })
         .finally(scheduleRender);
@@ -766,7 +805,7 @@
         del.setAttribute("aria-label", `Delete ${e.title || e.name} from ${PLAYER}`);
         row.append(meta,
           button("Upload", "Add this book to Audiobookshelf", "absh-primary",
-            (b) => act(b, { type: "push", names: [e.name] }, "uploading")),
+            (b) => act(b, withLibrary({ type: "push", names: [e.name] }), "uploading")),
           del);
         if (PFOCUS === e.name) focusX = del;
       }
@@ -886,6 +925,8 @@
   }
 
   function render() {
+    // Moved to another library without a page load: read the player for it.
+    if (STATUS_LIB !== undefined && pageLibrary() !== STATUS_LIB) loadStatus();
     toolbarButton();
     itemPage();
     groupPage();
@@ -921,9 +962,11 @@
   const observer = new MutationObserver((records) => {
     if (records.some((r) => !ownMutation(r))) scheduleRender();
   });
-  // data-absh-id too: page-hook.js writes it just after a cover appears.
+  // data-absh-id too: page-hook.js writes it just after a cover appears; and
+  // data-absh-library, the app's library, when the app moves to another.
   observer.observe(document.documentElement,
-    { childList: true, subtree: true, attributes: true, attributeFilter: ["data-absh-id"] });
+    { childList: true, subtree: true, attributes: true,
+      attributeFilter: ["data-absh-id", "data-absh-library"] });
 
   // The helper says when a volume comes or goes, so plugging the player in
   // updates the page at once instead of on the next tick. Guarded because
@@ -937,7 +980,10 @@
       }
       // The copy queue moved on, or a copy finished and the player changed.
       if (msg && msg.type === "job" && msg.job) setJob(msg.job);
-      if (msg && msg.type === "status" && msg.status) {
+      // The shelf the background read for everyone is for one library; a
+      // page on another keeps its own.
+      if (msg && msg.type === "status" && msg.status &&
+          !(STATUS_LIB && msg.status.libraryId && msg.status.libraryId !== STATUS_LIB)) {
         STATUS = msg.status;
         TITLES = null;
         scheduleRender();
