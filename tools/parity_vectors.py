@@ -625,6 +625,25 @@ def pull_cases():
                                            "files": "001 - 01 - Chapter One.m4a"}})},
          "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
                                 "body": B64(zipped(disc[:2]))}}},
+        {"name": "no books folder set copies to the default one, and records it",
+         "items": [hobbit], "opts": {"subdir": None},
+         "downloads": {"bk_h": single(one, "Hobbit.m4b")}},
+        # The index is keyed by name alone. A record of another books folder
+        # is of the book there: this folder's same-named file is not it, nor
+        # does it hold the name for that item.
+        {"name": "another folder's record of this book is not this copy",
+         "items": [{**redwall, "updatedAt": 100}], "opts": {},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(b"copied by hand"),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "bk_r", "kind": "file", "itemUpdatedAt": 100,
+                      "subdir": "Old Books"}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "another folder's record does not take the name here",
+         "items": [hobbit], "opts": {},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit.m4a": B64(b"copied by hand"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit.m4a": {
+                      "itemId": "bk_other", "kind": "file", "subdir": "Old Books"}})},
+         "downloads": {"bk_h": single(one, "Hobbit.m4b")}},
         {"name": "zip into a folder that has some parts", "items": [hobbit], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a":
                   B64(b"partial")},
@@ -867,6 +886,42 @@ def device_cases():
          "readTags": True,
          "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(audio(3)),
                   ".absh/index.json": B64(b"\xef\xbb\xbf{\"entries\": {}}")}},
+        # The index is the whole player's. Only the folder looked at loses
+        # the records of what it no longer has; a record from before records
+        # held their folder belongs to it, and is marked so once found.
+        {"name": "records of another books folder are kept", "subdir": "Audiobooks",
+         "template": None, "readTags": False,
+         "tree": {"Audiobooks/Here.m4a": B64(audio(3)),
+                  "Audiobooks/Marked.m4a": B64(audio(4)),
+                  "Old Books/Elsewhere.m4a": B64(audio(5)),
+                  **index_tree({
+                      "Here.m4a": {"itemId": "li_r", "title": "Here"},
+                      "Marked.m4a": {"itemId": "li_m", "title": "Marked",
+                                     "subdir": "AUDIOBOOKS"},
+                      "Gone.m4a": {"itemId": "li_h", "title": "Gone"},
+                      "Gone too.m4a": {"itemId": "li_t", "subdir": "audiobooks"},
+                      "Elsewhere.m4a": {"itemId": "li_w", "subdir": "Old Books"},
+                      "Elsewhere nested.m4a": {"itemId": "li_w", "subdir": "Music/Books"},
+                      "Empty here.m4a": {},
+                  })}},
+        # No books folder set is the default one, as a copy with none set
+        # goes there: only its records are judged, and it claims the old ones.
+        {"name": "no books folder set is the default one", "subdir": None,
+         "template": None, "readTags": False,
+         "tree": {"AUDIOBOOKS/Here.m4a": B64(audio(3)),
+                  **index_tree({
+                      "Here.m4a": {"itemId": "li_r", "title": "Here"},
+                      "Gone.m4a": {"itemId": "li_h", "title": "Gone"},
+                      "Elsewhere.m4a": {"itemId": "li_w", "subdir": "Old Books"},
+                  })}},
+        # The index is keyed by name alone: a record under a name this folder
+        # holds may be of a same-named book in another folder.
+        {"name": "a same-named book in another folder is not that record's",
+         "subdir": "AUDIOBOOKS", "template": None, "readTags": False,
+         "tree": {"AUDIOBOOKS/Elsewhere.m4a": B64(audio(3)),
+                  "Old Books/Elsewhere.m4a": B64(audio(5)),
+                  **index_tree({"Elsewhere.m4a": {"itemId": "li_w", "title": "Old one",
+                                                  "subdir": "Old Books"}})}},
         {"name": "an index that is not an object", "subdir": "AUDIOBOOKS", "template": None,
          "readTags": True,
          "tree": {"AUDIOBOOKS/x.mp3": B64(audio(3)),

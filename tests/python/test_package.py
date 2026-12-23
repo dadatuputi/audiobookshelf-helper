@@ -285,6 +285,42 @@ class TestPlacedOnEveryOS(PackageBase):
         n = struct.unpack("<I", p.stdout[:4])[0]
         self.assertTrue(json.loads(p.stdout[4:4 + n])["ok"])
 
+    def test_only_the_release_is_copied_not_the_folder_it_was_unzipped_into(self):
+        """The archive is flat, so unzipping it straight into Downloads puts
+        install.py beside everything else there. Copying its whole folder
+        took all of Downloads into the app home."""
+        downloads = self.tmp / "Downloads"
+        (downloads / "holiday.jpg").write_bytes(b"\xff\xd8 not the helper")
+        (downloads / "taxes").mkdir()
+        (downloads / "taxes" / "2026.pdf").write_bytes(b"%PDF")
+        with zipfile.ZipFile(self.find("native")) as z:
+            shipped = sorted(n for n in z.namelist() if not n.endswith("/"))
+            z.extractall(downloads)
+        (downloads / "absh" / "notes.txt").write_text("mine, not the release's")
+        spec = importlib.util.spec_from_file_location("flat_install", downloads / "install.py")
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        host = inst.place(dry=False)
+        home = host.parent
+        placed = sorted(p.relative_to(home).as_posix() for p in home.rglob("*")
+                        if p.is_file() and "__pycache__" not in p.parts)
+        self.assertEqual(placed, shipped)
+        # And what the updater insists a release has is among what was placed.
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.remove, str(ROOT))
+        from absh import update
+        self.assertLessEqual(set(update.REQUIRED), set(placed))
+
+    def test_a_release_without_its_file_list_says_it_is_incomplete(self):
+        """The list of a release's files is itself one of them: without it
+        there is nothing to check the rest against, and the installer said
+        so with a FileNotFoundError and a traceback."""
+        (self.dl / "absh" / "layout.py").unlink()
+        with self.assertRaises(SystemExit) as cm:
+            self.inst._release_files()
+        self.assertIn("incomplete", str(cm.exception))
+        self.assertIn("absh/layout.py", str(cm.exception))
+
     def test_a_launcher_whose_helper_is_gone_says_so(self):
         host = self.inst.place(dry=False)
         launcher = self.launcher_for(host)

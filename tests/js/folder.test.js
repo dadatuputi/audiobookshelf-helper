@@ -156,6 +156,25 @@ describe("where the browser differs on purpose", () => {
     expect(rep.copied).toBe(1);
   });
 
+  /* JSON has no undefined, so the parity vectors' "no books folder set" is
+     null. A setting never saved arrives as undefined: the same default. */
+  it("an undefined books folder is the default one, in the record and in a look", async () => {
+    const dev = new MemDir();
+    const zip = () => client(zipOf("a.mp3", Buffer.from("hello"), 0x3610a686));
+    await F.pull(zip(), dev, [book], {});
+    const index = async () => JSON.parse(await (await (await (await dev
+      .getDirectoryHandle(".absh")).getFileHandle("index.json")).getFile()).text()).entries;
+    expect((await index())["Au - Book"].subdir).toBe("AUDIOBOOKS");
+    const idx = await index();
+    idx["Elsewhere.mp3"] = { itemId: "w", subdir: "Old Books" };
+    const h = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
+    const w = await h.createWritable();
+    await w.write(JSON.stringify({ entries: idx }));
+    await w.close();
+    await F.scan(dev, undefined, null, false);
+    expect(Object.keys(await index()).sort()).toEqual(["Au - Book", "Elsewhere.mp3"]);
+  });
+
   /* Force copy: the book goes back into the place it has, and a
      file is written only when its bytes differ - even at the same size. */
   const single = (text) => ({

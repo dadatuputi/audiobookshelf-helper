@@ -115,6 +115,50 @@ class TestDispatch(unittest.TestCase):
             p.wait()
             srv.close()
 
+    def test_ping_is_not_held_behind_a_copy_after_an_update_that_went_nowhere(self):
+        """An update that is refused (here: this is a git checkout) does not
+        restart the helper, so the connection carries on. Ping must go back
+        to being answered at once: left queued behind the next long request,
+        it outlived the extension's ping timeout and the helper was dropped
+        mid-copy."""
+        import socket, threading
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(8)                                  # accepts into the backlog, never replies
+        dev = self.tmp / "player"
+        dev.mkdir()
+        self.cfg.write_text(json.dumps({"absUrl": f"http://127.0.0.1:{srv.getsockname()[1]}",
+                                        "apiKey": "k", "devicePath": str(dev)}))
+        p = subprocess.Popen([sys.executable, str(HOST_SCRIPT)], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, env=self.env)
+        got = []
+
+        def read(n_msgs):
+            for _ in range(n_msgs):
+                n = struct.unpack("<I", p.stdout.read(4))[0]
+                got.append(json.loads(p.stdout.read(n)))
+        try:
+            p.stdin.write(frame([{"cmd": "update", "rid": 1}]))
+            p.stdin.flush()
+            t = threading.Thread(target=read, args=(1,), daemon=True)
+            t.start()
+            t.join(20)
+            self.assertEqual(len(got), 1, "the update was never answered")
+            self.assertFalse(got[0].get("restarting"), got[0])
+            # The pull hangs on the server that never answers, holding the
+            # main loop the way a copy does; ping after it must not wait.
+            p.stdin.write(frame([{"cmd": "pull", "rid": 2}, {"cmd": "ping", "rid": 3}]))
+            p.stdin.flush()
+            t = threading.Thread(target=read, args=(1,), daemon=True)
+            t.start()
+            t.join(20)
+            self.assertEqual([m["rid"] for m in got[1:]], [3],
+                             f"ping waited behind the pull: {got}")
+        finally:
+            p.kill()
+            p.wait()
+            srv.close()
+
     def test_unknown_command(self):
         r = self.run_host([{"cmd": "nope"}])[0]
         self.assertFalse(r["ok"])
