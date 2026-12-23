@@ -414,6 +414,12 @@
       const r = await send(msg);
       if (r.errors && r.errors.length) note(r.errors[0], true);
       await loadStatus();
+      // Still here when nothing changed, as after an error: the panel and the
+      // book's box are rebuilt only when what they say changes.
+      if (btn.isConnected) {
+        btn.textContent = was;
+        btn.disabled = false;
+      }
     } catch (e) {
       note(String(e.message || e), true);
       btn.textContent = was;

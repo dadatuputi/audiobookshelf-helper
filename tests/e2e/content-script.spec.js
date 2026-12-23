@@ -237,6 +237,7 @@ test.describe("content script behaviour", () => {
         if (m.type === "tagsAsk") return { ask: false, write: false };
         if (m.type === "jobAdd") return { current: null, queue: [], last: null };
         if (m.type === "remove") return { errors: [] };
+        if (m.type === "push") return { errors: ["The library refused it"] };
         return null;
       };
       window.browser = { runtime: {
@@ -298,6 +299,11 @@ test.describe("content script behaviour", () => {
     await page.keyboard.press("Escape");
     await expect(row.getByRole("button", { name: "✕" })).toBeVisible();
     expect(await removes()).toEqual([]);
+
+    // An upload that fails leaves the row as it was, its button usable again.
+    await row.getByRole("button", { name: "Upload" }).click();
+    await expect(page.locator("#absh-note")).toHaveText("The library refused it");
+    await expect(row.getByRole("button", { name: "Upload" })).toBeEnabled();
 
     await row.getByRole("button", { name: "✕" }).click();
     await row.getByRole("button", { name: "Yes, remove" }).click();
