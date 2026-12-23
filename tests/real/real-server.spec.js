@@ -469,10 +469,12 @@ test.describe("against a real Audiobookshelf", () => {
     await card.locator("button.absh-badge.absh-copy").click();
     // Run alone (-g screenshots), nothing has answered the Embed Metadata
     // question yet, and the copy waits on it forever. In the full suite an
-    // earlier test ticked "Don't ask again", so it may not come at all.
-    const asked = await page.locator("#absh-ask")
-      .waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
-    if (asked) await answerTags(page, expect, true);
+    // earlier test ticked "Don't ask again", so it does not come at all.
+    // Wait for whichever comes first: the question, or the copy under way.
+    const ask = page.locator("#absh-ask");
+    await ask.or(card.locator(".absh-bar, div.absh-badge.absh-on")).first()
+      .waitFor({ state: "visible", timeout: 30_000 });
+    if (await ask.isVisible()) await answerTags(page, expect, true);
     await page.screenshot({ path: join(dir, "library-copying.png") });
     await expect(card.locator("div.absh-badge.absh-on"))
       .toContainText("✓ On ", { timeout: 45_000 });
