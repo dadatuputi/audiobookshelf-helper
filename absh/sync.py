@@ -123,19 +123,23 @@ def already_on_device(opts, item):
         # The key is the player's own, and the name found here is written to
         # and deleted in: one that leads out of the books folder is no place
         # of this book's.
-        if not _valid_name(name) or not isinstance(rec, dict):
+        # A record of another books folder is of a book there, not here.
+        if (not _valid_name(name) or not isinstance(rec, dict)
+                or not index_mod.in_folder(rec, opts.get("subdir"))):
             continue
         if rec.get("itemId") and rec["itemId"] == item.get("id") and (root / name).exists():
             return name
     return None
 
 
-def taken_names(device_path, root):
+def taken_names(device_path, root, subdir=None):
     """Every name in use in the books folder, and which library item holds it.
 
     A name is a folder's name or a file's stem: the template does not know
     yet whether a book arrives as one file or a folder of them. An index
-    record whose book has since been deleted from the device holds nothing.
+    record whose book has since been deleted from the device holds nothing,
+    and neither does one of another books folder than `subdir`, the folder
+    `root` is.
     """
     taken = {}
     try:
@@ -144,7 +148,9 @@ def taken_names(device_path, root):
     except OSError:
         pass
     for name, rec in index_mod.load(device_path).get("entries", {}).items():
-        if _valid_name(name) and isinstance(rec, dict) and rec.get("itemId") and (root / name).exists():
+        if (_valid_name(name) and isinstance(rec, dict) and index_mod.in_folder(rec, subdir)
+                and rec.get("itemId")
+                and (root / name).exists()):
             taken[Path(name).stem if rec.get("kind") == "file" else name] = rec["itemId"]
     return taken
 
@@ -185,7 +191,7 @@ def pull_book(client, item, opts, report, emit=_noop):
         have_names = [have] if was.get("kind") == "file" else _zip_names(was)
     else:
         try:
-            name = free_name(name, item, taken_names(opts["devicePath"], root))
+            name = free_name(name, item, taken_names(opts["devicePath"], root, opts.get("subdir")))
         except ValueError as e:
             report.fail(title, str(e))
             return None
@@ -675,7 +681,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
         entry_name = have
     else:
         try:
-            entry_name = free_name(name, item, taken_names(device_path, root))
+            entry_name = free_name(name, item, taken_names(device_path, root, opts.get("subdir")))
         except ValueError as e:
             report.fail(title, str(e))
             return None

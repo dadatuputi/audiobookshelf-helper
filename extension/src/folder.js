@@ -720,8 +720,16 @@
 
   /** index.py books_folder: the books folder as a record holds it. */
   const booksFolder = (subdir) => safeSubdir(subdir).join("/");
-  /** index.py _folder_key: FAT and exFAT take "Audiobooks" for "AUDIOBOOKS". */
+  /** index.py _folder_key: FAT and exFAT take "Audiobooks" for "AUDIOBOOKS".
+   *  On a player formatted case-sensitive the two are different folders and
+   *  this takes them for one; see the Python for why that is accepted. */
   const folderKey = (subdir) => booksFolder(subdir).normalize("NFC").toLowerCase();
+  /** index.py in_folder: whether a record is of a book in the books folder
+   *  `subdir`. The index is keyed by name alone, so a record under a name
+   *  this folder holds may be of a same-named book in another folder. One
+   *  with no folder is from before records held one, and is this folder's. */
+  const inFolder = (r, subdir) => !(isPlainObject(r) && typeof r.subdir === "string")
+    || folderKey(r.subdir) === folderKey(subdir);
 
   function recordIndex(dev, name, item, files, kind, srcExt, subdir) {
     return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt, subdir));
@@ -736,7 +744,9 @@
       bytes: files.reduce((n, f) => n + (f.size || 0), 0),
       files, itemUpdatedAt: item.updatedAt || 0, syncedAt: utcNow(),
     };
-    if (subdir !== undefined) data.entries[name].subdir = booksFolder(subdir);
+    // No folder given is the default one, where the copy went: safeSubdir
+    // says AUDIOBOOKS for nothing, as index.py does.
+    data.entries[name].subdir = booksFolder(subdir);
     await saveIndex(dev, data);
   }
 
@@ -764,24 +774,18 @@
    *  player's. A record without a folder is from before records held one,
    *  and is this folder's: it is marked so when found here. `seen` is the
    *  index as the scan found it, and a record that has changed since was
-   *  made by a copy the scan could not see. */
+   *  made by a copy the scan could not see. No `subdir` is the default
+   *  folder, as everywhere else, not every folder. */
   function pruneIndex(dev, present, seen = null, subdir = null) {
     return indexChange(async () => {
       const data = await loadIndex(dev);
       const entries = data.entries;
-      const here = subdir === null ? null : folderKey(subdir);
       const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
         && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(entries[n])));
-      const folderOf = (r) => (isPlainObject(r) && typeof r.subdir === "string"
-        ? folderKey(r.subdir) : null);
-      const mine = Object.keys(entries).filter((n) => {
-        if (here === null) return true;
-        const f = folderOf(entries[n]);
-        return f === null || f === here;
-      });
+      const mine = Object.keys(entries).filter((n) => inFolder(entries[n], subdir));
       const stale = mine.filter((n) => !present.has(n) && same(n));
       for (const n of stale) delete entries[n];
-      const claimed = here === null ? [] : mine.filter((n) => present.has(n) && same(n)
+      const claimed = mine.filter((n) => present.has(n) && same(n)
         && isPlainObject(entries[n]) && Object.keys(entries[n]).length
         && typeof entries[n].subdir !== "string");
       for (const n of claimed) entries[n].subdir = booksFolder(subdir);
@@ -794,11 +798,12 @@
    * absh/device.py. Paths are "/"-joined and relative to the device root,
    * which is what the parity fixtures record. */
 
-  const recOf = (idx, name) => {
+  const recOf = (idx, name, subdir) => {
     if (!Object.prototype.hasOwnProperty.call(idx, name)) return null;
     const r = idx[name];
-    // Python's `if rec:` - an empty record is no record.
-    return isPlainObject(r) && Object.keys(r).length ? r : null;
+    // Python's `if rec:` - an empty record is no record. Nor is one of a
+    // same-named book in another books folder.
+    return isPlainObject(r) && Object.keys(r).length && inFolder(r, subdir) ? r : null;
   };
 
   async function scan(dev, subdir, template, readTagsToo = true) {
@@ -826,7 +831,7 @@
       }
       Object.defineProperty(entry, "handles", { value: files.map((f) => f.handle) });
 
-      const rec = recOf(idx, name);
+      const rec = recOf(idx, name, subdir);
       if (rec) {
         Object.assign(entry, {
           itemId: rec.itemId === undefined ? null : rec.itemId,
@@ -1072,27 +1077,29 @@
     return String((e && e.message) || e);
   }
 
-  async function alreadyOnDevice(dev, root, item) {
+  async function alreadyOnDevice(dev, root, item, subdir) {
     const idx = (await loadIndex(dev)).entries;
     for (const [name, rec] of Object.entries(idx)) {
       // The key is the player's own, and the name found here is written to
       // and deleted in: one that leads out of the books folder is no place
       // of this book's.
-      if (!validName(name)) continue;
+      // A record of another books folder is of a book there, not here.
+      if (!validName(name) || !inFolder(rec, subdir)) continue;
       if (rec && rec.itemId && rec.itemId === item.id && (await child(root, name))) return name;
     }
     return null;
   }
 
   /** sync.taken_names: each name in the books folder, and the item holding it. */
-  async function takenNames(dev, root) {
+  async function takenNames(dev, root, subdir) {
     const taken = new Map();
     if (!root) return taken;
     for (const [name, h] of await sortedChildren(root)) {
       taken.set(h.kind === "file" ? stem(name) : name, null);
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
-      if (validName(name) && rec && rec.itemId && (await child(root, name))) {
+      if (validName(name) && rec && inFolder(rec, subdir) && rec.itemId
+          && (await child(root, name))) {
         taken.set(rec.kind === "file" ? stem(name) : name, rec.itemId);
       }
     }
@@ -1107,7 +1114,7 @@
     const step = (done, total, label) =>
       emit({ event: "progress", id: item.id, title, file: label, done, total });
 
-    const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item);
+    const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item, opts.subdir);
     let haveNames = [];
     const was = have ? ((await loadIndex(dev)).entries[have] || {}) : null;
     // Changed on the server since it was copied: fetched again and compared,
@@ -1130,7 +1137,7 @@
       haveNames = rec.kind === "file" ? [have] : zipNames(rec);
     } else {
       try {
-        name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub)));
+        name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub), opts.subdir));
       } catch (e) {
         rep.fail(title, explain(e));
         return null;

@@ -702,6 +702,112 @@
   },
   {
    "expect": {
+    "both": [
+     {
+      "itemId": "li_r",
+      "matchedBy": "id",
+      "name": "Here.m4a"
+     }
+    ],
+    "deviceOnly": [],
+    "index": {
+     "Elsewhere.m4a": {
+      "itemId": "li_w",
+      "subdir": "Old Books"
+     },
+     "Here.m4a": {
+      "itemId": "li_r",
+      "subdir": "AUDIOBOOKS",
+      "title": "Here"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": "li_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Here.m4a",
+      "paths": [
+       "AUDIOBOOKS/Here.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "Here"
+     }
+    ],
+    "serverOnly": [
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "no books folder set is the default one",
+   "readTags": false,
+   "subdir": null,
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhlcmUubTRhIjogeyJpdGVtSWQiOiAibGlfciIsICJ0aXRsZSI6ICJIZXJlIn0sICJHb25lLm00YSI6IHsiaXRlbUlkIjogImxpX2giLCAidGl0bGUiOiAiR29uZSJ9LCAiRWxzZXdoZXJlLm00YSI6IHsiaXRlbUlkIjogImxpX3ciLCAic3ViZGlyIjogIk9sZCBCb29rcyJ9fX0=",
+    "AUDIOBOOKS/Here.m4a": "HyYt"
+   }
+  },
+  {
+   "expect": {
+    "both": [],
+    "deviceOnly": [
+     "Elsewhere.m4a"
+    ],
+    "index": {
+     "Elsewhere.m4a": {
+      "itemId": "li_w",
+      "subdir": "Old Books",
+      "title": "Old one"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "Elsewhere.m4a",
+      "paths": [
+       "AUDIOBOOKS/Elsewhere.m4a"
+      ],
+      "series": "",
+      "source": "name",
+      "title": "Elsewhere"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "a same-named book in another folder is not that record's",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkVsc2V3aGVyZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV93IiwgInRpdGxlIjogIk9sZCBvbmUiLCAic3ViZGlyIjogIk9sZCBCb29rcyJ9fX0=",
+    "AUDIOBOOKS/Elsewhere.m4a": "HyYt",
+    "Old Books/Elsewhere.m4a": "HyYtNDs="
+   }
+  },
+  {
+   "expect": {
     "both": [],
     "deviceOnly": [
      "x.mp3"

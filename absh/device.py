@@ -66,8 +66,9 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         else:
             continue
 
+        # Under this name, but perhaps of a same-named book in another folder.
         rec = idx.get(p.name)
-        if rec:
+        if rec and index_mod.in_folder(rec, subdir):
             entry.update({"itemId": rec.get("itemId"), "title": rec.get("title") or p.stem,
                           "author": rec.get("author") or "", "series": rec.get("series") or "",
                           "source": "index", "itemUpdatedAt": rec.get("itemUpdatedAt") or 0,

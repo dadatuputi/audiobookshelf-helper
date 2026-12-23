@@ -90,8 +90,25 @@ def books_folder(subdir):
 
 def _folder_key(subdir):
     # FAT and exFAT on the player take "Audiobooks" and "AUDIOBOOKS" for one
-    # folder. NFC, then a plain lower(), as folder.js does.
+    # folder. NFC, then a plain lower(), as folder.js does. On a player
+    # formatted case-sensitive (ext4, say) those are two folders, and this
+    # takes one's records for the other's: a look at either judges both, so a
+    # book in the one not looked at loses its record and is then shown as one
+    # this tool did not copy. Players are almost all FAT or exFAT, and a
+    # record lost costs only that, so the common case wins.
     return unicodedata.normalize("NFC", books_folder(subdir)).lower()
+
+
+def in_folder(rec, subdir):
+    """Whether record `rec` is of a book in the books folder `subdir`.
+
+    The index is keyed by name alone, and is the whole player's, so a record
+    under a name the folder looked at holds may be of a book of that name in
+    another folder. A record with no folder is from before records held one,
+    and counts as this folder's, as prune treats it.
+    """
+    f = rec.get("subdir") if isinstance(rec, dict) else None
+    return not isinstance(f, str) or _folder_key(f) == _folder_key(subdir)
 
 
 def record(device_path, name, item, files, kind, source_ext="", subdir=None):
@@ -115,8 +132,9 @@ def _record(device_path, name, item, files, kind, source_ext, subdir):
         "itemUpdatedAt": item.get("updatedAt") or 0,
         "syncedAt": _now(),
     }
-    if subdir is not None:
-        rec["subdir"] = books_folder(subdir)
+    # No folder given is the default one, where the copy went: safe_subdir
+    # says AUDIOBOOKS for nothing, as folder.js does.
+    rec["subdir"] = books_folder(subdir)
     save(device_path, data)
     return data
 
@@ -145,8 +163,8 @@ def prune(device_path, present_names, seen=None, subdir=None):
     its folder are this folder's: every look used to drop whatever the folder
     it looked at did not have, so what survived was in the folder looked at
     last, which is the one set now. One found here is marked as this folder's
-    so that a later look elsewhere leaves it be. With no `subdir`, every
-    record is judged.
+    so that a later look elsewhere leaves it be. No `subdir` is the default
+    folder, as everywhere else, not every folder.
 
     `seen` is the index's entries as they were when the caller looked at the
     device. A record that has changed since was made by a copy that ran in
@@ -155,26 +173,19 @@ def prune(device_path, present_names, seen=None, subdir=None):
     with _LOCK:
         data = load(device_path)
         entries = data.setdefault("entries", {})
-        here = None if subdir is None else _folder_key(subdir)
 
         def unchanged(n):
             return seen is None or seen.get(n) == entries[n]
 
-        def folder_of(rec):
-            f = rec.get("subdir") if isinstance(rec, dict) else None
-            return _folder_key(f) if isinstance(f, str) else None
-
-        mine = [n for n in entries if here is None or folder_of(entries[n]) in (None, here)]
+        mine = [n for n in entries if in_folder(entries[n], subdir)]
         stale = [n for n in mine if n not in present_names and unchanged(n)]
         for n in stale:
             entries.pop(n, None)
-        claimed = []
-        if here is not None:
-            claimed = [n for n in mine if n in present_names and unchanged(n)
-                       and isinstance(entries[n], dict) and entries[n]
-                       and not isinstance(entries[n].get("subdir"), str)]
-            for n in claimed:
-                entries[n]["subdir"] = books_folder(subdir)
+        claimed = [n for n in mine if n in present_names and unchanged(n)
+                   and isinstance(entries[n], dict) and entries[n]
+                   and not isinstance(entries[n].get("subdir"), str)]
+        for n in claimed:
+            entries[n]["subdir"] = books_folder(subdir)
         if stale or claimed:
             save(device_path, data)
         return stale
