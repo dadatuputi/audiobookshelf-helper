@@ -5733,6 +5733,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -5882,6 +5883,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6066,6 +6068,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6172,6 +6175,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6261,6 +6265,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6348,6 +6353,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6431,6 +6437,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6516,6 +6523,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6599,6 +6607,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6682,6 +6691,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6805,6 +6815,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -6928,6 +6939,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7029,6 +7041,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7138,6 +7151,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7248,6 +7262,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7311,6 +7326,7 @@
      ],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7409,6 +7425,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -7498,6 +7515,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -7584,6 +7602,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7682,6 +7701,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7810,6 +7830,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -7930,6 +7951,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -8048,6 +8070,9 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [
+      "Redwall: left Brian Jacques - Redwall.cue as it was: this tool did not write it"
+     ],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -8166,6 +8191,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -8380,6 +8406,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -8459,6 +8486,1217 @@
     "index": {
      "J.R.R. Tolkien - The Hobbit": {
       "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "name": "001 - 01 - Chapter One.m4a",
+        "size": 120
+       },
+       {
+        "name": "002 - 02 - Chapter Two.m4a",
+        "size": 130
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 2,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": 8,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": 120,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": 130,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/cover.jpg": 4
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "copied again in fewer parts: the old ones go, others' files stay",
+   "opts": {
+    "force": true
+   },
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAidGl0bGUiOiAiVGhlIEhvYmJpdCIsICJhdXRob3IiOiAiSi5SLlIuIFRvbGtpZW4iLCAiZmlsZXMiOiBbeyJuYW1lIjogIjAwMSAtIDAxIC0gQ2hhcHRlciBPbmUubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIjAwMiAtIDAyIC0gQ2hhcHRlciBUd28ubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIjAwMyAtIENoYXB0ZXIgVGhyZWUubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIi4uL0ouUi5SLiBUb2xraWVuIC0gRWxzZXdoZXJlLm00YSIsICJzaXplIjogNX1dfX19",
+    "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": "bm90IHRoaXM=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": "b2xkIDE=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": "b2xkIDI=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": "b2xkIDM=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/cover.jpg": "anBlZw=="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "001 - 01 - Chapter One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "002 - 02 - Chapter Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "name": "001 - 01 - Chapter One.m4a",
+        "size": 120
+       },
+       {
+        "name": "002 - 02 - Chapter Two.m4a",
+        "size": 130
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 2,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": 120,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "copied again: a recorded name differing only in case is kept",
+   "opts": {
+    "force": true
+   },
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAidGl0bGUiOiAiVGhlIEhvYmJpdCIsICJhdXRob3IiOiAiSi5SLlIuIFRvbGtpZW4iLCAiZmlsZXMiOiBbeyJuYW1lIjogIjAwMSAtIDAxIC0gQ0hBUFRFUiBPTkUubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIjAwMiAtIDAyIC0gQ2hhcHRlciBUd28ubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIjAwMyAtIENoYXB0ZXIgVGhyZWUubTRhIiwgInNpemUiOiA1fV19fX0=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": "b2xkIDM="
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 200,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server: copied again over it",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSI6IHsiaXRlbUlkIjogImJrX3IiLCAia2luZCI6ICJmaWxlIiwgInRpdGxlIjogIlJlZHdhbGwiLCAiYXV0aG9yIjogIkJyaWFuIEphY3F1ZXMiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogW3sibmFtZSI6ICJCcmlhbiBKYWNxdWVzIC0gUmVkd2FsbC5tNGEiLCAic2l6ZSI6IDMwMH1dfX19",
+    "AUDIOBOOKS/Brian Jacques - Redwall.m4a": "HCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2px"
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 200,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 0,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, the same bytes: only the record moves",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSI6IHsiaXRlbUlkIjogImJrX3IiLCAia2luZCI6ICJmaWxlIiwgInRpdGxlIjogIlJlZHdhbGwiLCAiYXV0aG9yIjogIkJyaWFuIEphY3F1ZXMiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogW3sibmFtZSI6ICJCcmlhbiBKYWNxdWVzIC0gUmVkd2FsbC5tNGEiLCAic2l6ZSI6IDMwMH1dfX19",
+    "AUDIOBOOKS/Brian Jacques - Redwall.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10"
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "itemId": "bk_r",
+      "itemUpdatedAt": 100,
+      "kind": "file"
+     }
+    },
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall",
+     "updatedAt": 100
+    }
+   ],
+   "name": "not changed since it was copied: skipped",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSI6IHsiaXRlbUlkIjogImJrX3IiLCAia2luZCI6ICJmaWxlIiwgIml0ZW1VcGRhdGVkQXQiOiAxMDB9fX0=",
+    "AUDIOBOOKS/Brian Jacques - Redwall.m4a": "HCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2px"
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Redwall, short.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "Redwall, short.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 200,
+      "kind": "dir",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/Brian Jacques - Redwall"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall/Redwall, short.m4a": 300,
+      "AUDIOBOOKS/Brian Jacques - Redwall/Redwall.jpg": 4
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, one file in its own folder renamed on the player",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsIjogeyJpdGVtSWQiOiAiYmtfciIsICJraW5kIjogImRpciIsICJ0aXRsZSI6ICJSZWR3YWxsIiwgImF1dGhvciI6ICJCcmlhbiBKYWNxdWVzIiwgIml0ZW1VcGRhdGVkQXQiOiAxMDAsICJmaWxlcyI6IFt7Im5hbWUiOiAiUmVkd2FsbCwgc2hvcnQubTRhIiwgInNpemUiOiA1fV19fX0=",
+    "AUDIOBOOKS/Brian Jacques - Redwall/Redwall, short.m4a": "HCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2px",
+    "AUDIOBOOKS/Brian Jacques - Redwall/Redwall.jpg": "anBlZw=="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUDLLcuoEAAAABAAAABQAAABUaGUgSG9iYml0L2NvdmVyLmpwZ2pwZWdQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQMsty6gQAAAAEAAAAFAAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9jb3Zlci5qcGdQSwUGAAAAAAIAAgCWAAAA8gAAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Hobbit.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 120,
+      "files": [
+       {
+        "name": "Hobbit.m4a",
+        "size": 120
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 200,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/Hobbit.m4a": 120
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, one file in its own folder, zipped with its cover",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogW3sibmFtZSI6ICJIb2JiaXQubTRhIiwgInNpemUiOiAzfV19fX0=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/Hobbit.m4a": "b2xk"
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUDLLcuoEAAAABAAAABQAAABUaGUgSG9iYml0L2NvdmVyLmpwZ2pwZWdQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQMsty6gQAAAAEAAAAFAAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9jb3Zlci5qcGdQSwUGAAAAAAIAAgCWAAAA8gAAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Hobbit.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Hobbit.m4a": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 120,
+      "files": [
+       {
+        "name": "Hobbit.m4a",
+        "size": 120
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 200,
+      "kind": "file",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Hobbit.m4a": 120
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, one file there, zipped with its cover",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhvYmJpdC5tNGEiOiB7Iml0ZW1JZCI6ICJia19oIiwgImtpbmQiOiAiZmlsZSIsICJpdGVtVXBkYXRlZEF0IjogMTAwfX19",
+    "AUDIOBOOKS/Hobbit.m4a": "b2xk"
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Hobbit.m4a": {
+      "itemId": "bk_h",
+      "itemUpdatedAt": 100,
+      "kind": "file"
+     }
+    },
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [
+      "The Hobbit: the book is now 2 file(s) on the server but not on the player; remove it from the player and copy it again"
+     ],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Hobbit.m4a": 3
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, one file there, in parts now: says so",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhvYmJpdC5tNGEiOiB7Iml0ZW1JZCI6ICJia19oIiwgImtpbmQiOiAiZmlsZSIsICJpdGVtVXBkYXRlZEF0IjogMTAwfX19",
+    "AUDIOBOOKS/Hobbit.m4a": "b2xk"
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "name": "One.m4a",
+        "size": 120
+       },
+       {
+        "name": "Two.m4a",
+        "size": 130
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 200,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/Hobbit/One.m4a": 120,
+      "AUDIOBOOKS/Hobbit/Two.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, parts renamed on the player keep their names",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogW3sibmFtZSI6ICJPbmUubTRhIn0sIHsibmFtZSI6ICJUd28ubTRhIn1dfX19",
+    "AUDIOBOOKS/Hobbit/One.m4a": "b2xkIDE=",
+    "AUDIOBOOKS/Hobbit/Two.m4a": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "../Redwall.m4a": {
+      "itemId": "bk_r",
+      "itemUpdatedAt": 100,
+      "kind": "file"
+     },
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 200,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300,
+      "Redwall.m4a": 10
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall",
+     "updatedAt": 200
+    }
+   ],
+   "name": "an index key leading out of the books folder is not the book",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7Ii4uL1JlZHdhbGwubTRhIjogeyJpdGVtSWQiOiAiYmtfciIsICJraW5kIjogImZpbGUiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMH19fQ==",
+    "Redwall.m4a": "bm90IGEgYm9vaw=="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "001 - 01 - Chapter One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "002 - 02 - Chapter Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "name": "001 - 01 - Chapter One.m4a",
+        "size": 120
+       },
+       {
+        "name": "002 - 02 - Chapter Two.m4a",
+        "size": 130
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 200,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 2,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": 120,
+      "AUDIOBOOKS/Hobbit/002 - 02 - Chapter Two.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, parts recorded in another order get this tool's names",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogW3sibmFtZSI6ICIwMDEgLSAwMiAtIENoYXB0ZXIgVHdvLm00YSIsICJpbm8iOiAiMiJ9LCB7Im5hbWUiOiAiMDAyIC0gMDEgLSBDaGFwdGVyIE9uZS5tNGEiLCAiaW5vIjogIjEifV19fX0=",
+    "AUDIOBOOKS/Hobbit/001 - 02 - Chapter Two.m4a": "b2xkIDI=",
+    "AUDIOBOOKS/Hobbit/002 - 01 - Chapter One.m4a": "b2xkIDE="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "001 - 01 - Chapter One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "002 - 02 - Chapter Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "name": "001 - 01 - Chapter One.m4a",
+        "size": 120
+       },
+       {
+        "name": "002 - 02 - Chapter Two.m4a",
+        "size": 130
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 200,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 2,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": 120,
+      "AUDIOBOOKS/Hobbit/002 - 02 - Chapter Two.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit",
+     "updatedAt": 200
+    }
+   ],
+   "name": "changed on the server, a record whose files are not a list",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogIjAwMSAtIDAxIC0gQ2hhcHRlciBPbmUubTRhIn19fQ==",
+    "AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": "b2xkIDE="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "001 - 01 - Chapter One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "002 - 02 - Chapter Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
       "bytes": 137,
       "files": [
        {
@@ -8484,6 +9722,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -8540,6 +9779,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -8593,6 +9833,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -8646,6 +9887,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -8711,6 +9953,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -8775,6 +10018,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -8831,6 +10075,7 @@
      "errors": [],
      "freed": 65,
      "interrupted": [],
+     "notes": [],
      "removed": [
       "A - One.m4a",
       "B - Two"
@@ -8895,6 +10140,7 @@
      ],
      "freed": 7,
      "interrupted": [],
+     "notes": [],
      "removed": [
       "keep.mp3"
      ],
@@ -8963,6 +10209,7 @@
      "errors": [],
      "freed": 205,
      "interrupted": [],
+     "notes": [],
      "removed": [
       "A - One.m4a",
       "keep.mp3"
@@ -9016,6 +10263,7 @@
      ],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0

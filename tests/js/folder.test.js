@@ -284,6 +284,68 @@ describe("where the browser differs on purpose", () => {
     expect([...sub.kids.keys()].sort()).toEqual(["Au - Book.cue", "Au - Book.mp3"]);
   });
 
+  it("on a case-blind player, a leftover named only in another case is the file just written", async () => {
+    // FAT and exFAT: one file answers to "CHAPTER ONE" and "Chapter One",
+    // and keeps the name it was made with.
+    class FoldMap extends Map {
+      key(k) {
+        for (const x of super.keys()) if (x.toLowerCase() === k.toLowerCase()) return x;
+        return k;
+      }
+      get(k) { return super.get(this.key(k)); }
+      has(k) { return super.has(this.key(k)); }
+      delete(k) { return super.delete(this.key(k)); }
+      set(k, v) { return super.set(this.key(k), v); }
+    }
+    class FoldDir extends MemDir {
+      constructor(name) { super(name); this.kids = new FoldMap(); }
+      async getDirectoryHandle(name, o = {}) {
+        if (o.create && !this.kids.has(name)) this.kids.set(name, new FoldDir(name));
+        return super.getDirectoryHandle(name, o);
+      }
+    }
+    // The vector holds no file under the recorded name, so it comes out the
+    // same on any disk. On the player the old file is there, as here.
+    const v = NAMING.pull.find((x) => x.name.includes("differing only in case"));
+    const c = { ...v, tree: { ...v.tree,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - CHAPTER ONE.m4a": btoa("old 1") } };
+    const dev = new FoldDir("device");
+    await P.pull(F, dev, c);
+    const folder = await (await dev.getDirectoryHandle("AUDIOBOOKS"))
+      .getDirectoryHandle("J.R.R. Tolkien - The Hobbit");
+    expect([...folder.kids.keys()].sort()).toEqual(["001 - 01 - CHAPTER ONE.m4a",
+                                                    "002 - 02 - Chapter Two.m4a"]);
+    // The new bytes, not the five of the old file.
+    const one = await (await folder.getFileHandle("001 - 01 - Chapter One.m4a")).getFile();
+    expect(one.size).toBeGreaterThan(5);
+  });
+
+  it("a book copied while the player is scanned keeps its record", async () => {
+    // The page asks for a status while a copy runs. Both read the index,
+    // change it and write it back; the scan also drops records for what it
+    // did not see. Started a little apart each time, so the scan lands in
+    // each part of the copy in turn.
+    const tick = () => Promise.resolve();
+    for (let lag = 0; lag < 300; lag += 3) {
+      const dev = new MemDir();
+      await dev.getDirectoryHandle("AUDIOBOOKS", { create: true });
+      // A book deleted by hand, so the scan has a record to drop and writes.
+      const ix = await (await dev.getDirectoryHandle(".absh", { create: true }))
+        .getFileHandle("index.json", { create: true });
+      const w = await ix.createWritable();
+      await w.write(JSON.stringify({ version: 1, entries: { "Gone.mp3": { itemId: "g", kind: "file" } } }));
+      await w.close();
+      const scanLater = async () => {
+        for (let i = 0; i < lag; i++) await tick();
+        return F.scan(dev, "AUDIOBOOKS", "{author} - {title}", false);
+      };
+      const [rep] = await Promise.all([F.pull(single("aaaa"), dev, [book], opts), scanLater()]);
+      expect(rep.errors).toEqual([]);
+      const idx = JSON.parse(await textOf(dev, ".absh", "index.json"));
+      expect(Object.keys(idx.entries), `scan started ${lag} ticks in`).toEqual(["Au - Book.mp3"]);
+    }
+  });
+
   it("refuses a backslash in a name to remove on every OS, not just Windows", async () => {
     const dev = new MemDir();
     await (await dev.getDirectoryHandle("AUDIOBOOKS", { create: true }))

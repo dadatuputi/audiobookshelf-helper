@@ -671,11 +671,11 @@ any store account exists.
 | `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`, `CWS_ITEM_ID`, `CWS_PUBLISHER_ID` | Chrome Web Store (v2 API) |
 | `RELEASE_SIGNING_KEY` | Signs every release, so `absh update` will install it |
 
-Versions are derived from the tag, because the stores disagree about what a
-version may look like — Chrome takes 1–4 integers and rejects `1.0.0-alpha.1`
-outright, while Firefox sorts `1.0.0a1` *below* `1.0.0`. So `v1.0.0-alpha.1`
-becomes `1.0.0a1` for Firefox and `1.0.0.1` for Chrome. See
-`tools/release_version.py`.
+Versions are derived from the tag, because neither store accepts a semver
+prerelease such as `1.0.0-alpha.1`: both take only 1–4 integers. So the
+prerelease is folded into a fourth number — `alpha.N` becomes `1.0.0.N`,
+`beta.N` `1.0.0.(100+N)` and `rc.N` `1.0.0.(200+N)` — and N must be 1 to 99.
+See `tools/release_version.py`.
 
 ### Signing the helper
 

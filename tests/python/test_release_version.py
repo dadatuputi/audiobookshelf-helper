@@ -86,6 +86,44 @@ class TestRejects(unittest.TestCase):
         with self.assertRaises(ValueError):
             RV.parse_tag("v1.0.0-alpha.70000")
 
+    def test_prerelease_number_zero(self):
+        """alpha.0 would map to x.y.z.0, which both browsers read as x.y.z:
+        the prerelease would claim the stable release's version."""
+        for tag in ("v1.0.0-alpha.0", "v1.0.0-beta.0", "v1.0.0-rc0"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError) as cm:
+                RV.parse_tag(tag)
+            self.assertIn("1 to 99", str(cm.exception))
+
+    def test_prerelease_number_with_a_leading_zero(self):
+        """rc.01 is not valid semver, so it cannot be read as rc.1: the
+        version strings would then disagree with the tag they came from."""
+        for tag in ("v1.0.0-rc.01", "v1.0.0-alpha.007", "v1.0.0-beta01"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                RV.parse_tag(tag)
+
+    def test_a_bare_kind_is_number_one(self):
+        self.assertEqual(RV.parse_tag("v1.0.0-beta")["semver"], "1.0.0-beta.1")
+
+    def test_prerelease_number_that_spills_into_the_next_kind(self):
+        """alpha.101 and beta.1 would both map to x.y.z.101."""
+        for tag in ("v1.0.0-alpha.100", "v1.0.0-alpha.101", "v1.0.0-beta.100",
+                    "v1.0.0-rc.100"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError) as cm:
+                RV.parse_tag(tag)
+            self.assertIn("1 to 99", str(cm.exception))
+
+    def test_largest_allowed_prerelease_numbers(self):
+        self.assertEqual(RV.parse_tag("v1.0.0-alpha.99")["chrome"], "1.0.0.99")
+        self.assertEqual(RV.parse_tag("v1.0.0-rc.99")["chrome"], "1.0.0.299")
+
+    def test_every_prerelease_maps_to_a_distinct_version(self):
+        seen = {}
+        for kind in RV.OFFSET:
+            for n in range(1, 100):
+                v = RV.parse_tag(f"v1.0.0-{kind}.{n}")["chrome"]
+                self.assertNotIn(v, seen, f"{kind}.{n} collides with {seen.get(v)}")
+                seen[v] = f"{kind}.{n}"
+
 
 class TestManifestAcceptance(unittest.TestCase):
     """Whatever comes out has to survive being stamped into a manifest."""

@@ -314,9 +314,9 @@
   const MP4_KEYS = { "\xa9nam": "title", "\xa9ART": "author", aART: "albumartist",
                      "\xa9alb": "album", "\xa9wrt": "composer" };
 
-  /* The Python reads the whole file. A book can be hundreds of megabytes and
-   * its moov atom is often at the end, so this walks the top level reading
-   * only headers, then reads moov alone - the same atoms, the same bounds. */
+  /* A book can be hundreds of megabytes and its moov atom is often at the
+   * end, so this walks the top level reading only headers, then reads moov
+   * alone - the same atoms, the same bounds. absh/tags.py does the same. */
   async function readMp4(file) {
     const size = file.size;
     let i = 0;
@@ -706,7 +706,23 @@
     }
   }
 
-  async function recordIndex(dev, name, item, files, kind, srcExt, cues = null) {
+  /* index.py _LOCK. A status can run while a copy does, and each changes
+   * the index by reading it, changing it and writing it back; between the
+   * awaits one would write over the other's change. A lost record makes its
+   * book look absent, and it is copied a second time. So each change waits
+   * for the one before it. */
+  let indexTurn = Promise.resolve();
+  function indexChange(fn) {
+    const mine = indexTurn.then(fn);
+    indexTurn = mine.catch(() => {});
+    return mine;
+  }
+
+  function recordIndex(dev, name, item, files, kind, srcExt, cues = null) {
+    return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt, cues));
+  }
+
+  async function recordIndexNow(dev, name, item, files, kind, srcExt, cues) {
     const data = await loadIndex(dev);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
@@ -719,7 +735,11 @@
     await saveIndex(dev, data);
   }
 
-  async function forgetIndex(dev, names) {
+  function forgetIndex(dev, names) {
+    return indexChange(() => forgetIndexNow(dev, names));
+  }
+
+  async function forgetIndexNow(dev, names) {
     const data = await loadIndex(dev);
     const dropped = [];
     for (const n of names) {
@@ -734,12 +754,18 @@
     return dropped;
   }
 
-  async function pruneIndex(dev, present) {
-    const data = await loadIndex(dev);
-    const stale = Object.keys(data.entries).filter((n) => !present.has(n));
-    for (const n of stale) delete data.entries[n];
-    if (stale.length) await saveIndex(dev, data);
-    return stale;
+  /** index.py prune: `seen` is the index as the scan found it, and a record
+   *  that has changed since was made by a copy the scan could not see. */
+  function pruneIndex(dev, present, seen = null) {
+    return indexChange(async () => {
+      const data = await loadIndex(dev);
+      const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
+        && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(data.entries[n])));
+      const stale = Object.keys(data.entries).filter((n) => !present.has(n) && same(n));
+      for (const n of stale) delete data.entries[n];
+      if (stale.length) await saveIndex(dev, data);
+      return stale;
+    });
   }
 
   /* ---------------------------------------------------- scan and diff
@@ -807,8 +833,9 @@
       out.push(entry);
     }
     // Anything the index still claims but the folder no longer has was
-    // deleted outside this tool.
-    await pruneIndex(dev, new Set(out.map((e) => e.name)));
+    // deleted outside this tool. Only records as they were when this looked:
+    // a copy running beside it may have added one since.
+    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx);
     return out;
   }
 
@@ -1137,18 +1164,21 @@
   function report() {
     const r = { copied: 0, skipped: 0, written: 0, wrote: {}, failed: {}, noted: {}, uploaded: 0,
                 removed: [], freed: 0, errors: [], notes: [], books: 0, interrupted: [] };
-    // The book being copied, as absh/sync.py's Report.book: what goes wrong
-    // with it is kept by its id too, since two editions can share a title
+    // The book being copied, as absh/sync.py's Report.book: what is said
+    // about it is kept by its id too, since two editions can share a title
     // and "<title>: why" cannot say which of them it means.
     Object.defineProperty(r, "book", { value: null, writable: true });
+    const byBook = (key, said) => {
+      if (r.book != null) r[key][r.book] = r[key][r.book] ? `${r[key][r.book]}; ${said}` : String(said);
+    };
     Object.defineProperty(r, "fail", { value: (title, why) => {
       r.errors.push(`${title}: ${why}`);
-      if (r.book != null) r.failed[r.book] = r.failed[r.book] ? `${r.failed[r.book]}; ${why}` : String(why);
+      byBook("failed", why);
     } });
-    // Report.note: worth saying, but the book is fine.
+    // Worth saying, but the book is fine: not an error.
     Object.defineProperty(r, "note", { value: (title, what) => {
       r.notes.push(`${title}: ${what}`);
-      if (r.book != null) r.noted[r.book] = r.noted[r.book] ? `${r.noted[r.book]}; ${what}` : String(what);
+      byBook("noted", what);
     } });
     return r;
   }
@@ -1167,6 +1197,10 @@
   async function alreadyOnDevice(dev, root, item) {
     const idx = (await loadIndex(dev)).entries;
     for (const [name, rec] of Object.entries(idx)) {
+      // The key is the player's own, and the name found here is written to
+      // and deleted in: one that leads out of the books folder is no place
+      // of this book's.
+      if (!validName(name)) continue;
       if (rec && rec.itemId && rec.itemId === item.id && (await child(root, name))) return name;
     }
     return null;
@@ -1180,7 +1214,7 @@
       taken.set(h.kind === "file" ? stem(name) : name, null);
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
-      if (rec && rec.itemId && (await child(root, name))) {
+      if (validName(name) && rec && rec.itemId && (await child(root, name))) {
         taken.set(rec.kind === "file" ? stem(name) : name, rec.itemId);
       }
     }
@@ -1197,20 +1231,25 @@
 
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item);
     let haveNames = [];
-    if (have && !opts.force) {
+    const was = have ? ((await loadIndex(dev)).entries[have] || {}) : null;
+    // Changed on the server since it was copied: fetched again and compared,
+    // and only what differs is written, as a forced copy does. Skipping it
+    // would leave "Update on player" doing nothing, for good.
+    const changed = !!have && stale({ source: "index", itemUpdatedAt: was.itemUpdatedAt }, item);
+    const force = !!opts.force || changed;
+    if (have && !force) {
       rep.skipped += 1;
       step(1, 1, have);
       return have;
     }
 
     if (have) {
-      // Force copy: into the place it already has, so it is not made twice.
-      const rec = (await loadIndex(dev)).entries[have] || {};
+      // Into the place it already has, so it is not made twice.
+      const rec = was;
       name = rec.kind === "file" ? stem(have) : have;
       // The names its files have now, which may not be the ones this would
       // give them: kept, so they are written over rather than copied twice.
-      haveNames = rec.kind === "file" ? [have]
-        : (rec.files || []).map((f) => f && f.name).filter(Boolean);
+      haveNames = rec.kind === "file" ? [have] : zipNames(rec);
     } else {
       try {
         name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub)));
@@ -1227,7 +1266,19 @@
       const srcname = m ? m[1] : title + ".bin";
       const root = await dirAt(dev, sub, true);
       if (r.contentType.toLowerCase().includes("zip") || srcname.toLowerCase().endsWith(".zip")) {
-        got = await unzipBook(r.blob, root, name, rename, rep, title, step, !!opts.force, haveNames);
+        got = await unzipBook(r.blob, root, name, rename, rep, title, step, force, haveNames,
+                              was && was.kind, have);
+      } else if (was && was.kind === "dir") {
+        // One file now, in a folder of its own on the player: it stays there,
+        // as the helper keeps it, rather than land beside it.
+        const srcExt = suffix(srcname).toLowerCase();
+        const ext = outExt(srcname, rename);
+        const target = await root.getDirectoryHandle(name, { create: true });
+        const dstName = haveNames.length === 1 && validName(haveNames[0]) ? haveNames[0]
+          : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - ext.length)}${ext}`;
+        step(1, 1, dstName);
+        await putBlob(target, dstName, r.blob, force, rep);
+        got = { written: [[target, dstName]], entry: name, kind: "dir", srcExt, sources: [srcname] };
       } else {
         const srcExt = suffix(srcname).toLowerCase();
         const dstName = haveNames.length === 1 && haveNames[0] === have ? have
@@ -1235,7 +1286,7 @@
         step(1, 1, dstName);
         const there = await child(root, dstName);
         if (there && there.kind === "file" && (await there.getFile()).size === r.blob.size
-            && (!opts.force || (await sameBytes(await there.getFile(), r.blob)))) {
+            && (!force || (await sameBytes(await there.getFile(), r.blob)))) {
           rep.skipped += 1;
         } else if (there) {
           await writeBlob(there, r.blob);
@@ -1256,6 +1307,10 @@
       return null;
     }
     if (!got) return null;
+    if (got.kind === "dir" && was && was.kind === "dir") {
+      await dropLeftovers(got.written.length ? got.written[0][0] : null, was,
+                          new Set(got.written.map(([, n]) => n)));
+    }
     let cues = null;
     if (writesCues(opts) && got.written.length) {
       // The download says nothing of chapters; the item does, when the
@@ -1328,6 +1383,36 @@
     }
   }
 
+  /** sync._zip_names: the names a book's parts have on the player, for
+   *  pairing in order with the zip's parts sorted by name, or none when that
+   *  order is not the record's. A copy made by the helper file by file over
+   *  the API records the server's track order (its files carry an inode),
+   *  and paired by place one part's audio could go under another's name. */
+  function zipNames(rec) {
+    const files = (Array.isArray(rec.files) ? rec.files : []).filter(isPlainObject);
+    const names = files.map((f) => f.name).filter(Boolean);
+    if (names.length > 1 && files.some((f) => "ino" in f)) return [];
+    return names;
+  }
+
+  /** sync._drop_leftovers: the files the book's old record lists that its
+   *  new layout does not. A book that gained or lost files on the server is
+   *  written under new names, and the old ones left beside them would be
+   *  played as well. Only files the record says were written here go. */
+  async function dropLeftovers(folder, rec, kept) {
+    if (!folder) return;
+    // FAT and exFAT on the player take "Part 1" and "part 1" for one file:
+    // a recorded name that differs from a kept one only so is the file
+    // just written. The same rule as sync._fold, NFC then a plain lowercase.
+    const keptFolded = new Set([...kept].map(foldName));
+    for (const f of Array.isArray(rec.files) ? rec.files : []) {
+      const n = isPlainObject(f) ? f.name : null;
+      if (!validName(n) || keptFolded.has(foldName(n))) continue;
+      const h = await child(folder, n);
+      if (h && h.kind === "file") await folder.removeEntry(n).catch(() => {});
+    }
+  }
+
   /* Whether a file on the player already holds exactly these bytes. Read in
      pieces, so a long book is not held twice in memory. */
   async function sameBytes(file, blob) {
@@ -1342,14 +1427,41 @@
     return true;
   }
 
+  /** sync._fold: a name as a case-blind filesystem sees it, near enough. */
+  function foldName(n) {
+    return n.normalize("NFC").toLowerCase();
+  }
+
   /** A plain file name, as the index should hold: nothing that leads out of
    *  the book's folder. */
   function validName(n) {
     return typeof n === "string" && n !== "" && n !== "." && n !== ".." && !/[/\\]/.test(n);
   }
 
-  async function unzipBook(blob, root, name, rename, rep, title, step, force = false, haveNames = []) {
-    const target = await root.getDirectoryHandle(name, { create: true });
+  /** sync._put: one file of a book onto the player. Whole when it is not
+   *  there, rewritten when forced and its bytes differ, else left be. */
+  async function putBlob(dir, name, blob, force, rep) {
+    const there = await child(dir, name);
+    if (there && force) {
+      if (there.kind === "file" && (await sameBytes(await there.getFile(), blob))) {
+        rep.skipped += 1;
+      } else {
+        await writeBlob(there, blob);
+        rep.written += blob.size;
+        rep.copied += 1;
+      }
+    } else if (there) {
+      rep.skipped += 1;
+    } else {
+      await createWhole(dir, name, (fh) => writeBlob(fh, blob));
+      rep.written += blob.size;
+      rep.copied += 1;
+    }
+  }
+
+  async function unzipBook(blob, root, name, rename, rep, title, step, force = false, haveNames = [],
+                           haveKind = null, have = null) {
+    const target = haveKind === "file" ? null : await root.getDirectoryHandle(name, { create: true });
     const all = await zipEntries(blob);
     // zipfile.getinfo: the last member of a given name is the one opened.
     const byName = new Map(all.map((e) => [e.name, e]));
@@ -1359,6 +1471,29 @@
     if (!members.length) {
       rep.fail(title, "download contained no audio files");
       return null;
+    }
+    if (haveKind === "file") {
+      // One file on the player. Still one on the server - zipped because its
+      // folder holds a cover too - it goes over it; more than one, and a
+      // folder made beside the file would leave the book there twice.
+      if (members.length !== 1) {
+        // sync._split_on_server: a note, not a failure. Nothing here can put
+        // it right, so it would turn every copy of all books red.
+        rep.note(title, `the book is now ${members.length} file(s) on the server but not on the `
+                        + "player; remove it from the player and copy it again");
+        rep.skipped += 1;
+        return null;
+      }
+      step(1, 1, have);
+      // The member is made a Blob, which can mean the whole book in memory
+      // (Chromium may move a large one to disk, but need not). Not streamed
+      // because the file it goes over is nearly always there, and putBlob
+      // compares the two piece by piece first, as a forced copy of a part
+      // does below; that needs the new bytes at hand, not read once.
+      const part = await new Response(await zipMemberStream(blob, byName.get(members[0]))).blob();
+      await putBlob(root, have, part, force, rep);
+      return { written: [[root, have]], entry: have, kind: "file", srcExt: suffix(members[0]).toLowerCase(),
+               sources: [members[0]] };
     }
     const written = [];
     const sources = [];

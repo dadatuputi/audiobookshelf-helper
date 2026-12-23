@@ -10,6 +10,7 @@ whatever Python is on PATH, and must not fail because a package is missing. The
 fallback below parses just the handful of fields this tool needs, straight out
 of the MP4 atom tree and the ID3v2 frame list.
 """
+import os
 import re
 import struct
 from pathlib import Path
@@ -88,10 +89,46 @@ MP4_KEYS = {
 }
 
 
+def _mp4_top_level(f, size, want):
+    """(payload_start, end) of the first top-level atom named `want`.
+
+    The same walk as _mp4_atoms, the same bounds and the same give-ups, but
+    reading only each atom's header. A book is hundreds of megabytes of mdat
+    with the tags in a moov of a few kilobytes - often after the audio - and
+    this runs for every book on every status, frequently over USB.
+    """
+    i = 0
+    while i + 8 <= size:
+        f.seek(i)
+        head = f.read(16 if i + 16 <= size else 8)
+        if len(head) < 8:
+            return None
+        n, name = struct.unpack(">I", head[:4])[0], head[4:8]
+        if n == 1:                         # 64-bit extended size
+            if len(head) < 16:
+                return None
+            n, body = struct.unpack(">Q", head[8:16])[0], i + 16
+        elif n == 0:                       # runs to the end of the file
+            n, body = size - i, i + 8
+        else:
+            body = i + 8
+        if n < 8 or i + n > size:
+            return None
+        if name == want:
+            return body, i + n
+        i += n
+    return None
+
+
 def _read_mp4(path):
-    data = Path(path).read_bytes()
-    found = _mp4_find(data, (b"moov", b"udta", b"meta", b"ilst"))
     out = dict(EMPTY)
+    with open(path, "rb") as f:
+        moov = _mp4_top_level(f, os.fstat(f.fileno()).st_size, b"moov")
+        if not moov:
+            return out
+        f.seek(moov[0])
+        data = f.read(moov[1] - moov[0])
+    found = _mp4_find(data, (b"udta", b"meta", b"ilst"))
     if not found:
         return out
     start, end = found
@@ -138,10 +175,13 @@ def _id3_text(payload):
 
 
 def _read_id3(path):
-    data = Path(path).read_bytes()
     out = dict(EMPTY)
-    if len(data) < 10 or data[:3] != b"ID3":
-        return out
+    # The header says how long the tag is; the audio after it is never read.
+    with open(path, "rb") as f:
+        data = f.read(10)
+        if len(data) < 10 or data[:3] != b"ID3":
+            return out
+        data += f.read(_syncsafe(data[6:10]))
     major = data[3]
     size = _syncsafe(data[6:10])
     end = min(10 + size, len(data))

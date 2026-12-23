@@ -380,6 +380,7 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
 
     work = Path(tempfile.mkdtemp(prefix="absh-update-"))
     backup = work / "backup"
+    keep_work = False
     try:
         zip_path = work / rel["name"]
         zip_path.write_bytes(blob)
@@ -394,15 +395,49 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
                 (backup / rel_path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(existing, backup / rel_path)
 
-        on_step(f"replacing {current} with {rel['tag']}")
-        _put(new, root)
+        # Files the old copy never had are not in the backup, so a rollback
+        # has to remove them by name or they outlive it.
+        added = [p for p in _files_in(new) if not (root / p).is_file()]
+        # Likewise directories: a rollback that left an empty folder the old
+        # copy never had would not be the old copy.
+        made = sorted({d for p in _files_in(new) for d in p.parents
+                       if d != Path(".") and not (root / d).is_dir()})
 
-        problem = _self_check(root)
+        on_step(f"replacing {current} with {rel['tag']}")
+        try:
+            _put(new, root)
+        except OSError as e:
+            # A file Windows holds open, a full disk, a permission: the swap
+            # stopped partway and the install is half of each version. That
+            # is as broken as a build that will not start, and gets the same
+            # rollback.
+            problem = f"could not replace the installed files ({e})"
+        except BaseException:
+            # Ctrl-C, or anything else nobody planned for, leaves the same
+            # half-and-half install, and the backup is the only good copy.
+            # Put it back before letting the interrupt go on its way, and if
+            # that does not finish, keep the backup rather than delete it.
+            try:
+                _restore(backup, root, added, made)
+            except BaseException:
+                keep_work = True
+            raise
+        else:
+            problem = _self_check(root)
         if problem:
-            _restore(backup, root)
+            try:
+                _restore(backup, root, added, made)
+            except OSError as e:
+                # Deleting the backup now would lose the only good copy.
+                keep_work = True
+                raise UpdateError(
+                    f"{problem}, and could not put the previous version back "
+                    f"either ({e}). The previous files are in {backup} - copy "
+                    f"them over {root}, or run install.py from a release")
             raise UpdateError(f"{problem} - put the previous version back")
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if not keep_work:
+            shutil.rmtree(work, ignore_errors=True)
 
     return {"updated": True, "current": current, "latest": rel["tag"],
             "prerelease": rel["prerelease"]}
@@ -430,16 +465,81 @@ def _put(src, root):
     """
     touched = set()
     for rel_path in _files_in(src):
-        dest = root / rel_path
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        keep = dest.stat().st_mode & 0o111 if dest.is_file() else 0
-        shutil.copy2(src / rel_path, dest)
-        if keep and os.name == "posix":
-            dest.chmod(dest.stat().st_mode | keep)
-        touched.add(dest.parent)
+        _put_one(src / rel_path, root / rel_path)
+        touched.add((root / rel_path).parent)
     for d in touched:
         shutil.rmtree(d / "__pycache__", ignore_errors=True)
 
 
-def _restore(backup, root):
-    _put(backup, root)
+def _put_one(src, dest):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    keep = dest.stat().st_mode & 0o111 if dest.is_file() else 0
+    shutil.copy2(src, dest)
+    if keep and os.name == "posix":
+        dest.chmod(dest.stat().st_mode | keep)
+
+
+def _same(a, b):
+    # Not filecmp.cmp: it caches its answer by size and mtime, and a file
+    # rewritten within the same timestamp would get the stale answer.
+    try:
+        if not b.is_file() or a.stat().st_size != b.stat().st_size:
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            while True:
+                x, y = fa.read(65536), fb.read(65536)
+                if x != y:
+                    return False
+                if not x:
+                    return True
+    except OSError:
+        return False
+
+
+def _restore(backup, root, added=(), made=()):
+    """Put the backed-up files back, and remove the files and directories the
+    new release added. Raises OSError naming the files that still differ.
+
+    The swap usually failed on a file Windows holds open, and that file is
+    still held and still the old one. So this goes file by file rather than
+    stopping at the first error: a file that already matches its backup is
+    left alone, a copy that fails is noted and the rest still go back, and
+    the release's additions are removed whatever happened before. Only a file
+    that ends up different from the old copy makes the rollback a failure -
+    telling the user to restore by hand an install that is already back to
+    the old version would only send them to do it needlessly.
+    """
+    failed = []
+    dirs = {root}
+    for rel_path in _files_in(backup):
+        src, dest = backup / rel_path, root / rel_path
+        dirs.add(dest.parent)
+        if _same(src, dest):
+            continue
+        try:
+            _put_one(src, dest)
+        except OSError as e:
+            if not _same(src, dest):
+                failed.append(f"{rel_path}: {e}")
+    for rel_path in added:
+        dest = root / rel_path
+        dirs.add(dest.parent)
+        try:
+            if dest.is_file():
+                dest.unlink()
+        except OSError as e:
+            failed.append(f"{rel_path}: {e}")
+    for d in dirs:
+        shutil.rmtree(d / "__pycache__", ignore_errors=True)
+    # Deepest first, so a directory is empty by the time its parent is tried.
+    # One that is not empty holds a file already reported above, or one the
+    # user put there; either way the directory itself is not worth failing on.
+    for rel_dir in sorted(made, key=lambda d: len(d.parts), reverse=True):
+        d = root / rel_dir
+        shutil.rmtree(d / "__pycache__", ignore_errors=True)
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+    if failed:
+        raise OSError("; ".join(failed))

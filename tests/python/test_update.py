@@ -29,6 +29,7 @@ import threading
 import unittest
 import urllib.parse
 import zipfile
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def pin_line(*secrets):
 
 def build_native_zip(dest: Path, release: str, break_host=False, escape=False,
                      drop=None, break_devices=False, blind_devices=False,
-                     host_mode=None):
+                     host_mode=None, extra=None):
     """The same archive tools/package.py produces, at a chosen version.
 
     `host_mode` records that permission for absh_host.py instead of whatever
@@ -86,6 +87,8 @@ def build_native_zip(dest: Path, release: str, break_host=False, escape=False,
                                 '    return []\n')
             else:
                 z.write(f, arc)
+        for arc, text in (extra or {}).items():
+            z.writestr(arc, text)
         if escape:
             z.writestr("../escaped.txt", "should never be written")
     return dest
@@ -470,6 +473,254 @@ class Applies(UpdateCase):
             U.apply(root=self.root)
         self.assertIn("did not see a test device", str(e.exception))
         self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+
+
+def installed_files(root):
+    """Every file of an installation, less bytecode the swap is free to drop."""
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*")
+                  if p.is_file() and "__pycache__" not in p.parts)
+
+
+def failing_copy(after, also_from=()):
+    """shutil.copy2 that copies `after` files out of the new release and then
+    fails the way a locked file or a full disk would - and fails every copy
+    out of a directory named in `also_from` outright."""
+    real = shutil.copy2
+    count = [0]
+
+    def copy2(src, dst, *a, **k):
+        parts = Path(src).parts
+        if any(d in parts for d in also_from):
+            raise PermissionError(13, "Permission denied", str(dst))
+        if "new" in parts:
+            count[0] += 1
+            if count[0] > after:
+                raise OSError(28, "No space left on device", str(dst))
+        return real(src, dst, *a, **k)
+    return copy2
+
+
+class SurvivesAFailedSwap(UpdateCase):
+    """A swap can stop partway - a file Windows holds open, a full disk, a
+    permission - and leave half of each version. That must be rolled back
+    like a build that will not start, not left for the next launch to find."""
+
+    def test_puts_the_old_version_back_when_copying_fails_partway(self):
+        before = installed_files(self.root)
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U.shutil, "copy2", failing_copy(after=4)):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        self.assertIn("could not replace", str(e.exception))
+        self.assertIn("No space left", str(e.exception))
+        self.assertIn("put the previous version back", str(e.exception))
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        # Nothing of the new release is left behind, including files the old
+        # copy never had (this install has no install.py or identity.json).
+        self.assertEqual(installed_files(self.root), before)
+        self.assertIsNone(U._self_check(self.root),
+                          "the helper does not start after the rollback")
+
+    def test_keeps_the_backup_and_says_where_when_the_rollback_fails_too(self):
+        self.serve("v1.0.0-alpha.2")
+        # Fail after absh/version.py has been replaced: a rollback that cannot
+        # write back the files the swap actually changed has failed. (One that
+        # meets only files still matching the old copy has nothing to do.)
+        changed = len(list((ROOT / "absh").glob("*.py")))
+        with mock.patch.object(U.shutil, "copy2",
+                               failing_copy(after=changed, also_from=("backup",))):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        msg = str(e.exception)
+        self.assertIn("could not put the previous version back", msg)
+        kept = Path(msg.split("previous files are in ")[1].split(" - ")[0])
+        try:
+            self.assertTrue((kept / "absh" / "version.py").is_file(), msg)
+            self.assertIn("1.0.0-alpha.1", (kept / "absh" / "version.py").read_text())
+        finally:
+            shutil.rmtree(kept.parent, ignore_errors=True)
+
+
+
+def interrupted_copy(after):
+    """shutil.copy2 that copies `after` files out of the new release and then
+    stops the way Ctrl-C would - not an OSError, so nothing expects it."""
+    real = shutil.copy2
+    count = [0]
+
+    def copy2(src, dst, *a, **k):
+        if "new" in Path(src).parts:
+            count[0] += 1
+            if count[0] > after:
+                raise KeyboardInterrupt
+        return real(src, dst, *a, **k)
+    return copy2
+
+
+class SurvivesAnInterruptedSwap(UpdateCase):
+    """Ctrl-C, or any exception nobody planned for, can land in the middle of
+    the swap too. The install is just as half-and-half as after a full disk,
+    and the backup is the only good copy, so it must be put back - or kept -
+    before the interrupt goes on its way."""
+
+    def work_dirs(self):
+        made = []
+        real = tempfile.mkdtemp
+
+        def mkdtemp(*a, **k):
+            made.append(Path(real(*a, dir=self.tmp, **{x: y for x, y in k.items() if x != "dir"})))
+            return str(made[-1])
+        return made, mock.patch.object(U.tempfile, "mkdtemp", mkdtemp)
+
+    def test_puts_the_old_version_back_and_still_stops(self):
+        before = installed_files(self.root)
+        self.serve("v1.0.0-alpha.2")
+        made, patch = self.work_dirs()
+        # Stop once absh/version.py has been replaced, so the swap did change
+        # what is installed.
+        changed = len(list((ROOT / "absh").glob("*.py")))
+        with patch, mock.patch.object(U.shutil, "copy2", interrupted_copy(after=changed)):
+            with self.assertRaises(KeyboardInterrupt):
+                U.apply(root=self.root)
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        self.assertEqual(installed_files(self.root), before)
+        self.assertIsNone(U._self_check(self.root))
+        # Back in place, so the backup is no longer needed.
+        self.assertFalse(made[0].exists())
+
+    def test_keeps_the_backup_when_the_rollback_cannot_finish(self):
+        self.serve("v1.0.0-alpha.2")
+        made, patch = self.work_dirs()
+        changed = len(list((ROOT / "absh").glob("*.py")))
+        real = interrupted_copy(after=changed)
+
+        def copy2(src, dst, *a, **k):
+            if "backup" in Path(src).parts:
+                raise PermissionError(13, "Permission denied", str(dst))
+            return real(src, dst, *a, **k)
+        with patch, mock.patch.object(U.shutil, "copy2", copy2):
+            with self.assertRaises(KeyboardInterrupt):
+                U.apply(root=self.root)
+        self.assertTrue((made[0] / "backup" / "absh" / "version.py").is_file())
+        self.assertIn("1.0.0-alpha.1",
+                      (made[0] / "backup" / "absh" / "version.py").read_text())
+
+
+def locked_copy(name):
+    """shutil.copy2 that cannot write over the installed `name`, in either
+    direction - the way Windows refuses a file some process holds open, for as
+    long as it is held. Reading it into the backup still works."""
+    real = shutil.copy2
+
+    def copy2(src, dst, *a, **k):
+        if Path(dst).name == name and "install" in Path(dst).parts:
+            raise PermissionError(13, "The process cannot access the file", str(dst))
+        return real(src, dst, *a, **k)
+    return copy2
+
+
+class RollsBackPastALockedFile(UpdateCase):
+    """The locked file that stopped the swap is still locked when the rollback
+    runs, and still the old one. The rollback must step past it rather than
+    stop there and tell the user to restore by hand an install that is
+    already back to the old version."""
+
+    def test_a_file_locked_throughout_does_not_fail_the_rollback(self):
+        before = installed_files(self.root)
+        old_host = (self.root / "absh_host.py").read_bytes()
+        self.serve("v1.0.0-alpha.2")
+        # absh_host.py sorts after absh/version.py, so the swap has already
+        # changed the version by the time it reaches the locked file.
+        with mock.patch.object(U.shutil, "copy2", locked_copy("absh_host.py")):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        msg = str(e.exception)
+        self.assertIn("could not replace", msg)
+        self.assertNotIn("could not put the previous version back", msg)
+        self.assertIn("put the previous version back", msg)
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        self.assertEqual((self.root / "absh_host.py").read_bytes(), old_host)
+        # The release's additions are gone too, though a copy failed first.
+        self.assertEqual(installed_files(self.root), before)
+        self.assertIsNone(U._self_check(self.root))
+
+    def test_still_fails_when_a_changed_file_cannot_go_back(self):
+        # version.py did change, so a rollback that cannot write it has not
+        # put the old version back, and must say so.
+        self.serve("v1.0.0-alpha.2", break_host=True)
+        real = shutil.copy2
+
+        def copy2(src, dst, *a, **k):
+            if "backup" in Path(src).parts and Path(dst).name == "version.py":
+                raise PermissionError(13, "Permission denied", str(dst))
+            return real(src, dst, *a, **k)
+        with mock.patch.object(U.shutil, "copy2", copy2):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        msg = str(e.exception)
+        self.assertIn("could not put the previous version back", msg)
+        self.assertIn("version.py", msg)
+        self.assertNotIn("host.py", msg.split("either (")[1].split(")")[0])
+        kept = Path(msg.split("previous files are in ")[1].split(" - ")[0])
+        shutil.rmtree(kept.parent, ignore_errors=True)
+        # Everything else did go back.
+        self.assertNotIn("this build is broken",
+                         (self.root / "absh" / "host.py").read_text())
+
+
+class RollsBackNewDirectories(UpdateCase):
+    def test_a_directory_the_release_added_goes_with_it(self):
+        before = installed_files(self.root)
+        self.serve("v1.0.0-alpha.2", break_host=True,
+                   extra={"absh/plugins/extra/one.py": "X = 1\n"})
+        with self.assertRaises(U.UpdateError):
+            U.apply(root=self.root)
+        self.assertEqual(installed_files(self.root), before)
+        self.assertFalse((self.root / "absh" / "plugins").exists())
+
+    def test_its_bytecode_cache_goes_too_and_old_directories_stay(self):
+        root = Path(self.tmp) / "r"
+        backup = Path(self.tmp) / "b"
+        (backup / "absh").mkdir(parents=True)
+        (backup / "absh" / "a.py").write_text("old\n")
+        (root / "absh" / "__pycache__").mkdir(parents=True)
+        (root / "absh" / "a.py").write_text("new\n")
+        (root / "keep").mkdir()                       # existed before
+        new_dir = root / "absh" / "plugins"
+        (new_dir / "__pycache__").mkdir(parents=True)
+        (new_dir / "__pycache__" / "p.cpython-312.pyc").write_bytes(b"x")
+        (new_dir / "p.py").write_text("p\n")
+        U._restore(backup, root, added=[Path("absh/plugins/p.py")],
+                   made=[Path("absh/plugins")])
+        self.assertEqual((root / "absh" / "a.py").read_text(), "old\n")
+        self.assertFalse(new_dir.exists())
+        self.assertFalse((root / "absh" / "__pycache__").exists())
+        self.assertTrue((root / "keep").is_dir())
+
+
+class ComparesBytes(unittest.TestCase):
+    def test_a_file_rewritten_with_the_same_size_and_mtime_is_not_the_same(self):
+        # filecmp caches by (size, mtime), so a file rewritten within the
+        # same timestamp would be reported unchanged by an earlier answer.
+        d = Path(tempfile.mkdtemp(prefix="absh-same-"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        a, b = d / "a", d / "b"
+        a.write_bytes(b"old bytes")
+        b.write_bytes(b"old bytes")
+        st = b.stat()
+        self.assertTrue(U._same(a, b))
+        b.write_bytes(b"new bytes")
+        os.utime(b, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertFalse(U._same(a, b))
+
+    def test_files_of_different_length_differ(self):
+        d = Path(tempfile.mkdtemp(prefix="absh-same-"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        (d / "a").write_bytes(b"x" * 70000)
+        (d / "b").write_bytes(b"x" * 70001)
+        self.assertFalse(U._same(d / "a", d / "b"))
+        self.assertFalse(U._same(d / "a", d / "missing"))
+        self.assertTrue(U._same(d / "a", d / "a"))
 
 
 class SelfCheck(UpdateCase):

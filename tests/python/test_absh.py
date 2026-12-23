@@ -210,6 +210,112 @@ class TestTags(unittest.TestCase):
         a.write_bytes(mp4("Chapter One", "Author", "The Whole Book"))
         self.assertEqual(tags.read_book([a, a])["title"], "The Whole Book")
 
+    def counted_reads(self, reader, path):
+        """Run a built-in reader with every byte it reads from disk counted."""
+        read = [0]
+        real_open = builtins.open
+
+        class Counting:
+            def __init__(self, f):
+                self._f = f
+
+            def read(self, n=-1):
+                got = self._f.read(n)
+                read[0] += len(got)
+                return got
+
+            def __getattr__(self, name):
+                return getattr(self._f, name)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self._f.close()
+
+        def counting_open(*a, **k):
+            return Counting(real_open(*a, **k))
+        with mock.patch.object(tags, "open", counting_open, create=True), \
+                mock.patch.object(Path, "read_bytes",
+                                  side_effect=AssertionError("read the whole file")):
+            got = reader(path)
+        return got, read[0]
+
+    def sparse(self, name, head, gap, tail=b""):
+        p = self.tmp / name
+        with open(p, "wb") as f:
+            f.write(head)
+            f.seek(len(head) + gap)
+            f.write(tail)
+        return p
+
+    def test_mp4_reads_headers_and_moov_not_the_audio(self):
+        """A status walks every book on a player, often over USB. The audio
+        sits in mdat, before or after moov; only moov holds the tags."""
+        def atom(n, p):
+            return struct.pack(">I", len(p) + 8) + n + p
+        tagged = mp4("Chapter One", "Brian Jacques", "Redwall")
+        moov = tagged[tagged.index(b"moov") - 4:]
+        gap = 200 * 1024 * 1024
+        # moov after a 200 MB mdat, the way most encoders write it.
+        p = self.sparse("late.m4b", atom(b"ftyp", b"M4A ")
+                        + struct.pack(">I", gap + 8) + b"mdat", gap, moov)
+        t, n = self.counted_reads(tags._read_mp4, p)
+        self.assertEqual((t["title"], t["album"]), ("Chapter One", "Redwall"))
+        self.assertLess(n, 4096, f"read {n} bytes")
+        # A 64-bit mdat size, which any book over 4 GB has.
+        p = self.sparse("wide.m4b", atom(b"ftyp", b"M4A ") + struct.pack(">I", 1)
+                        + b"mdat" + struct.pack(">Q", gap + 16), gap, moov)
+        t, n = self.counted_reads(tags._read_mp4, p)
+        self.assertEqual(t["title"], "Chapter One")
+        self.assertLess(n, 4096, f"read {n} bytes")
+
+    def test_mp4_odd_top_level_sizes(self):
+        """The walk's edge cases, read with the built-in reader directly so an
+        exception is not hidden by whatever tags.read falls back to."""
+        def atom(n, p):
+            return struct.pack(">I", len(p) + 8) + n + p
+        ftyp = atom(b"ftyp", b"M4A ")
+        tagged = mp4("Chapter One", "Brian Jacques", "Redwall")
+        moov = tagged[tagged.index(b"moov") - 4:]
+        body = moov[8:]
+
+        def read(name, blob):
+            p = self.tmp / name
+            p.write_bytes(blob)
+            return tags._read_mp4(p)
+
+        # Size 0 means "runs to the end of the file", which a last atom may say.
+        t = read("zero.m4b", ftyp + struct.pack(">I", 0) + b"moov" + body)
+        self.assertEqual((t["title"], t["album"]), ("Chapter One", "Redwall"))
+        # ...and an empty one at the very end has no tags, not an error.
+        self.assertEqual(read("zero-empty.m4b", ftyp + struct.pack(">I", 0) + b"moov"),
+                         tags.EMPTY)
+        # A moov that claims more than the file holds - a copy cut short.
+        self.assertEqual(read("cut.m4b", ftyp + moov[:len(moov) // 2]), tags.EMPTY)
+        self.assertEqual(read("cut-head.m4b", ftyp + moov[:6]), tags.EMPTY)
+        # A 64-bit header with fewer than its 16 bytes left before EOF.
+        self.assertEqual(read("short64.m4b", ftyp + struct.pack(">I", 1) + b"moov"
+                              + b"\x00\x00\x00\x00"), tags.EMPTY)
+        self.assertEqual(read("short64-mdat.m4b", ftyp + struct.pack(">I", 1)
+                              + b"mdat" + b"\x00\x00"), tags.EMPTY)
+        # Trailing bytes too few for any header after a good moov are ignored.
+        t = read("tail.m4b", ftyp + moov + b"\x00\x00\x00")
+        self.assertEqual(t["title"], "Chapter One")
+
+    def test_id3_reads_the_tag_not_the_audio(self):
+        tag = id3([(b"TIT2", "Holes"), (b"TPE2", "Louis Sachar"), (b"TRCK", "2")])
+        p = self.sparse("big.mp3", tag, 200 * 1024 * 1024, b"\xff\xfb\x90\x00")
+        t, n = self.counted_reads(tags._read_id3, p)
+        self.assertEqual((t["title"], t["author"], t["track"]), ("Holes", "Louis Sachar", 2))
+        self.assertLessEqual(n, len(tag))
+        # A tag that claims to run past the end of the file reads only what is there.
+        p = self.tmp / "short.mp3"
+        p.write_bytes(b"ID3\x03\x00\x00\x7f\x7f\x7f\x7f" + b"TIT2")
+        t, n = self.counted_reads(tags._read_id3, p)
+        self.assertEqual(t["title"], "")
+        self.assertLessEqual(n, 14)
+
     def test_reader_is_reported(self):
         self.assertIn(tags.available(), ("mutagen", "builtin"))
 
@@ -260,6 +366,7 @@ class TestClient(unittest.TestCase):
         body, ctype = _encode_multipart(
             {"library": "lib1", "title": "T", "series": None},
             [("file0", "Book.m4b", b"\x00\x01\xff audio")])
+        body = body.read()
         msg = message_from_bytes(b"Content-Type: " + ctype.encode()
                                  + b"\r\nMIME-Version: 1.0\r\n\r\n" + body)
         self.assertTrue(msg.is_multipart())
@@ -270,6 +377,95 @@ class TestClient(unittest.TestCase):
         self.assertEqual(parts["file0"].get_payload(decode=True), b"\x00\x01\xff audio")
         self.assertEqual(parts["file0"].get_param("filename",
                                                   header="content-disposition"), "Book.m4b")
+
+    def test_multipart_escapes_quotes_and_line_breaks_in_a_filename(self):
+        # Unescaped, a quote ends the filename early and a CR/LF starts a new
+        # header line inside the part - the request is malformed, or worse,
+        # says something else. Browsers percent-encode exactly these three
+        # (HTML spec, multipart/form-data encoding algorithm).
+        name = 'He said "hi"\r\nContent-Type: text/html.mp3'
+        body, ctype = _encode_multipart({"ti\"tle": "T"}, [("file0", name, b"audio")])
+        raw = body.read()
+        self.assertIn(b'filename="He said %22hi%22%0D%0AContent-Type: text/html.mp3"', raw)
+        self.assertIn(b'name="ti%22tle"', raw)
+        msg = message_from_bytes(b"Content-Type: " + ctype.encode()
+                                 + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw)
+        parts = msg.get_payload()
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[1].get_content_type(), "audio/mpeg")
+        self.assertEqual(parts[1].get_payload(decode=True), b"audio")
+
+    def test_multipart_streams_a_file_rather_than_holding_it(self):
+        """A book is hundreds of MB; reading it whole (and joining a copy)
+        put twice that in memory on whatever machine the helper runs on."""
+        import tracemalloc
+        big = Path(tempfile.mkdtemp()) / "Book.m4b"
+        self.addCleanup(shutil.rmtree, big.parent, ignore_errors=True)
+        size = 32 * 1024 * 1024
+        with open(big, "wb") as f:                     # sparse where it can be
+            f.write(b"head")
+            f.seek(size - 4)
+            f.write(b"tail")
+        tracemalloc.start()
+        try:
+            body, _ = _encode_multipart({"title": "T"}, [("file0", "Book.m4b", big)])
+            sent = 0
+            last = b""
+            while True:
+                block = body.read(64 * 1024)
+                if not block:
+                    break
+                sent += len(block)
+                last = (last + block)[-64:]
+            body.close()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(sent, body.length)
+        self.assertGreater(sent, size)
+        self.assertIn(b"tail", last)
+        self.assertLess(peak, 4 * 1024 * 1024, f"peak {peak} bytes while streaming")
+
+    def test_upload_sends_the_file_with_an_exact_content_length(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        seen = {}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                seen["length"] = self.headers.get("Content-Length")
+                seen["chunked"] = self.headers.get("Transfer-Encoding")
+                seen["ctype"] = self.headers.get("Content-Type")
+                seen["body"] = self.rfile.read(int(seen["length"]))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        src = Path(tempfile.mkdtemp()) / "a.mp3"
+        self.addCleanup(shutil.rmtree, src.parent, ignore_errors=True)
+        src.write_bytes(os.urandom(300_000))
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = Client(f"http://127.0.0.1:{srv.server_address[1]}", "k")
+            c.upload("lib1", "fol1", "T", "A", [('Bad "name".mp3', src)])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertIsNone(seen["chunked"])
+        self.assertEqual(int(seen["length"]), len(seen["body"]))
+        msg = message_from_bytes(b"Content-Type: " + seen["ctype"].encode()
+                                 + b"\r\nMIME-Version: 1.0\r\n\r\n" + seen["body"])
+        parts = {p.get_param("name", header="content-disposition"): p
+                 for p in msg.get_payload()}
+        self.assertEqual(parts["file0"].get_payload(decode=True), src.read_bytes())
+        self.assertEqual(parts["file0"].get_param("filename", header="content-disposition"),
+                         "Bad %22name%22.mp3")
+        self.assertEqual(parts["title"].get_payload(), "T")
 
     def test_http_errors_are_explained(self):
         import urllib.error
