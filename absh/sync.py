@@ -17,6 +17,7 @@ import re
 import shutil
 import tempfile
 import time
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -207,6 +208,15 @@ def _valid_name(n):
     return isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n
 
 
+def _split_on_server(report, title, n):
+    """A book that is one file on the player and in parts on the server now.
+    Left as it is, and said as a note, not a failure: nothing here can put it
+    right, so it would turn every pull --all red until someone does."""
+    report.note(title, f"the book is now {n} file(s) on the server but not on the player; "
+                       f"remove it from the player and copy it again")
+    report["skipped"] += 1
+
+
 def _put(dst, src_open, force, report):
     """Write one file of a downloaded book to the player: whole when it is
     not there, only the sectors that differ when forced, else left be.
@@ -269,9 +279,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
                     # more than one, and a folder made beside the file would
                     # leave the book there twice, so as _pull_files says it.
                     if len(members) != 1:
-                        report.fail(title, f"the book is now {len(members)} file(s) on the server "
-                                           f"but not on the player; remove it from the player and "
-                                           f"copy it again")
+                        _split_on_server(report, title, len(members))
                         return None
                     dst = root / have
                     step(1, 1, dst.name)
@@ -468,27 +476,55 @@ def _recorded_names(rec):
             if isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n]
 
 
+def _fold(name):
+    """A name as a case-blind filesystem sees it, near enough: FAT and exFAT
+    on the player, and a Mac's own disks, take "Part 1" and "part 1" for one
+    file. NFC, then a plain lower(): folder.js does the same with
+    normalize("NFC").toLowerCase(), and casefold() has no match there."""
+    return unicodedata.normalize("NFC", name).lower()
+
+
 def _drop_leftovers(folder, rec, kept):
     """Remove the files a book's record lists that its new layout does not.
 
     When the server's copy of a book gains or loses files, they are written
     under new names, and the old ones would stay beside them: the player
     would play the book twice. Only files the record says this tool wrote
-    go; anything else in the folder is someone else's."""
+    go; anything else in the folder is someone else's. A recorded name that
+    differs from a kept one only in case, or that opens the same file, is
+    the file just written, and stays."""
+    kept_folded = {_fold(k) for k in kept}
     for n in _recorded_names(rec or {}):
-        if n in kept:
+        if _fold(n) in kept_folded:
             continue
         p = folder / n
         try:
-            if p.is_file() and not p.is_symlink():
-                p.unlink()
+            if not p.is_file() or p.is_symlink():
+                continue
+            if any(_same_file(p, folder / k) for k in kept):
+                continue
+            p.unlink()
         except OSError:
             pass                    # a leftover is untidy, not a failed copy
 
 
+def _same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+# The names this tool gives the parts of a book in a folder: "001 - ...".
+_PART_NAME = re.compile(r"^\d{3} - ")
+
+
 def _names_there(root, have, rec):
     """The names a book's files have on the player now, in order: from its
-    record, or else the audio files in its folder."""
+    record, or else the audio files in its folder that carry this tool's
+    part names. Not every audio file there: one someone added would be
+    written over with a part of the book, recorded as this tool's, and so
+    deleted later as a leftover."""
     names = _recorded_names(rec)
     if rec.get("kind") == "file":
         return [have]
@@ -497,7 +533,7 @@ def _names_there(root, have, rec):
         return names
     try:
         return sorted(p.name for p in folder.iterdir()
-                      if p.is_file() and p.suffix.lower() in AUDIO_EXT)
+                      if p.is_file() and p.suffix.lower() in AUDIO_EXT and _PART_NAME.match(p.name))
     except OSError:
         return []
 
@@ -512,6 +548,8 @@ def _record_differs(rec, item, out_files):
     if not rec:
         return True
     was = rec.get("files") or []
+    if not isinstance(was, list) or not all(isinstance(x, dict) for x in was):
+        return True                 # the player's own file, so anything may be in it
     return ([x.get("name") for x in was] != [x["name"] for x in out_files]
             or any("ino" not in x for x in was)
             or [x.get("tags") for x in was] != [x["tags"] for x in out_files]
@@ -542,14 +580,13 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
         # so older versions of this tool copied it that way. It stays so.
         kind_now = "dir"
     if have and rec and rec.get("kind") != kind_now:
-        report.fail(title, f"the book is now {len(files)} file(s) on the server but not on "
-                           f"the player; remove it from the player and copy it again")
+        _split_on_server(report, title, len(files))
         return None
 
     # Tags: embedded on the server when its details differ from what was
     # embedded last time this book was copied. Its files then change on the
     # server, perhaps before Audiobookshelf notices, so each is fetched again.
-    old = {r.get("name"): r for r in (rec or {}).get("files") or []}
+    old = {r.get("name"): r for r in (rec or {}).get("files") or [] if isinstance(r, dict)}
     digest = embed.digest(full)
     had = {r.get("tags") for r in old.values()} if old else {None}
     refetch = False

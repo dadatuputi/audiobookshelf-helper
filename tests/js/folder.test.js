@@ -226,6 +226,38 @@ describe("where the browser differs on purpose", () => {
     expect(await textOf(dev, "AUDIOBOOKS", "Au - Book", "Short.mp3")).toBe("jello");
   });
 
+  it("on a case-blind player, a leftover named only in another case is the file just written", async () => {
+    // FAT and exFAT: one file answers to "CHAPTER ONE" and "Chapter One",
+    // and keeps the name it was made with.
+    class FoldMap extends Map {
+      key(k) {
+        for (const x of super.keys()) if (x.toLowerCase() === k.toLowerCase()) return x;
+        return k;
+      }
+      get(k) { return super.get(this.key(k)); }
+      has(k) { return super.has(this.key(k)); }
+      delete(k) { return super.delete(this.key(k)); }
+      set(k, v) { return super.set(this.key(k), v); }
+    }
+    class FoldDir extends MemDir {
+      constructor(name) { super(name); this.kids = new FoldMap(); }
+      async getDirectoryHandle(name, o = {}) {
+        if (o.create && !this.kids.has(name)) this.kids.set(name, new FoldDir(name));
+        return super.getDirectoryHandle(name, o);
+      }
+    }
+    const c = NAMING.pull.find((x) => x.name.includes("differing only in case"));
+    const dev = new FoldDir("device");
+    await P.pull(F, dev, c);
+    const folder = await (await dev.getDirectoryHandle("AUDIOBOOKS"))
+      .getDirectoryHandle("J.R.R. Tolkien - The Hobbit");
+    expect([...folder.kids.keys()].sort()).toEqual(["001 - 01 - CHAPTER ONE.m4a",
+                                                    "002 - 02 - Chapter Two.m4a"]);
+    // The new bytes, not the five of the old file.
+    const one = await (await folder.getFileHandle("001 - 01 - Chapter One.m4a")).getFile();
+    expect(one.size).toBeGreaterThan(5);
+  });
+
   it("a book copied while the player is scanned keeps its record", async () => {
     // The page asks for a status while a copy runs. Both read the index,
     // change it and write it back; the scan also drops records for what it

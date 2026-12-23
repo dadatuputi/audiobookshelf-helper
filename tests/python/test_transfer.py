@@ -7,6 +7,7 @@ file until it next scans.
 """
 import argparse
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -549,6 +550,70 @@ class TestPullByBytes(unittest.TestCase):
         index_mod.save(str(self.dev), data)
         self.pull(Server({"111": book_file(), "222": book_file()}), writeTags=False)
         self.assertTrue(outside.exists())
+
+    def test_a_leftover_differing_only_in_case_is_the_file_just_written(self):
+        """The player is FAT or exFAT, and a Mac's own disks ignore case too:
+        "001 - Part 1.m4b" in the record and "001 - part 1.m4b" written now
+        are one file there. Treated as a leftover it would be deleted, and
+        with it the copy just made."""
+        folder = self.tmp / "book"
+        folder.mkdir()
+        (folder / "001 - part 1.m4b").write_bytes(b"new")
+        # Linux tells the two names apart; a second link stands for the
+        # name the record holds, so deleting it shows as its absence.
+        os.link(folder / "001 - part 1.m4b", folder / "001 - Part 1.m4b")
+        rec = {"files": [{"name": "001 - Part 1.m4b"}, {"name": "002 - Part 2.m4b"}]}
+        sync._drop_leftovers(folder, rec, {"001 - part 1.m4b"})
+        self.assertTrue((folder / "001 - Part 1.m4b").exists())
+        self.assertEqual((folder / "001 - part 1.m4b").read_bytes(), b"new")
+
+    def test_a_leftover_that_is_a_kept_file_under_another_name_stays(self):
+        """However the player's filesystem folds names, a recorded name that
+        opens the very file just written is that file."""
+        folder = self.tmp / "book"
+        folder.mkdir()
+        (folder / "001 - part 1.m4b").write_bytes(b"new")
+        os.link(folder / "001 - part 1.m4b", folder / "001 - PART 1.M4B~")
+        sync._drop_leftovers(folder, {"files": [{"name": "001 - PART 1.M4B~"}]},
+                             {"001 - part 1.m4b"})
+        self.assertTrue((folder / "001 - PART 1.M4B~").exists())
+
+    def test_files_found_in_the_folder_are_never_taken_for_this_tools(self):
+        """A record whose files are not all there falls back to what is in
+        the folder. Only names this tool gives ("NNN - ...") count: a file
+        someone added would otherwise be written over, recorded as ours, and
+        deleted later as a leftover."""
+        s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        (folder / "002 - part 2.m4b").unlink()
+        (folder / "bonus.mp3").write_bytes(b"mine")
+        self.assertEqual(sync._names_there(folder.parent, folder.name, self.rec_of(folder)),
+                         ["001 - part 1.m4b"])
+        self.pull(s, force=True, writeTags=False)
+        self.assertEqual((folder / "bonus.mp3").read_bytes(), b"mine")
+        self.assertNotIn("bonus.mp3", [f["name"] for f in self.rec_of(folder)["files"]])
+
+    def rec_of(self, folder):
+        return index_mod.load(str(self.dev))["entries"][folder.name]
+
+    def test_a_one_file_book_split_on_the_server_is_a_note_not_a_failure(self):
+        """It fails the same way on every pull --all until someone acts, so
+        it is said, not counted as a failed copy each time."""
+        s = Server({"111": book_file()})
+        self.pull(s, writeTags=False)
+        s.files["222"] = book_file(AUDIO[::-1])
+        s.mtimes["222"], s.sizes["222"] = 1000, len(s.files["222"])
+        rep = sync.pull(s, [ITEM], dict(self.opts, writeTags=False, force=True))
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["skipped"], 1)
+        self.assertEqual(len(rep["notes"]), 1)
+        self.assertIn("remove it from the player and copy it again", rep["notes"][0])
+        self.assertEqual(sorted(p.name for p in (self.dev / "AUDIOBOOKS").iterdir()),
+                         [self.book().name])
+
+    def test_a_record_with_a_file_entry_that_is_not_a_dict_is_rewritten(self):
+        self.assertTrue(sync._record_differs({"files": ["x.m4b"]}, ITEM, [{"name": "x.m4b", "tags": None}]))
 
     def test_a_player_pulled_out_mid_download_is_not_made_again(self):
         s = Server({"111": book_file(), "222": book_file()})

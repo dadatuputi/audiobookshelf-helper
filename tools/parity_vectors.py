@@ -270,7 +270,7 @@ class FakeClient:
 
 def report_view(rep):
     return {k: rep[k] for k in ("copied", "skipped", "uploaded", "removed", "freed",
-                                "errors", "books", "interrupted")}
+                                "errors", "notes", "books", "interrupted")}
 
 
 # ------------------------------------------------------------ naming.json
@@ -515,6 +515,22 @@ def pull_cases():
                           {"name": "003 - Chapter Three.m4a", "size": 5},
                           {"name": "../J.R.R. Tolkien - Elsewhere.m4a", "size": 5}]}}),
                   "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": B64(b"not this")},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        # The player is FAT or exFAT, where these two names are one file: the
+        # one written now. A recorded name that differs from it only in case
+        # is not a leftover to delete. (Both show here because this disk,
+        # and memfs, tell case apart.)
+        {"name": "copied again: a recorded name differing only in case is kept",
+         "items": [hobbit], "opts": {"force": True},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - CHAPTER ONE.m4a": B64(b"old 1"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit",
+                      "author": "J.R.R. Tolkien", "files": [
+                          {"name": "001 - 01 - CHAPTER ONE.m4a", "size": 5},
+                          {"name": "002 - 02 - Chapter Two.m4a", "size": 5},
+                          {"name": "003 - Chapter Three.m4a", "size": 5}]}})},
          "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
                                 "body": B64(zipped(disc[:2]))}}},
         # Changed on the server since it was copied ("Update on player"):

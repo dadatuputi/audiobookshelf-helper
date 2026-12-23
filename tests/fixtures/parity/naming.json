@@ -1060,6 +1060,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1209,6 +1210,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1393,6 +1395,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1499,6 +1502,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1588,6 +1592,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1675,6 +1680,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1758,6 +1764,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1843,6 +1850,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -1926,6 +1934,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2009,6 +2018,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2132,6 +2142,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2255,6 +2266,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2356,6 +2368,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2465,6 +2478,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2575,6 +2589,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2638,6 +2653,7 @@
      ],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -2736,6 +2752,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -2825,6 +2842,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -2911,6 +2929,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3009,6 +3028,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3106,6 +3126,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3142,6 +3163,112 @@
     "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": "b2xkIDI=",
     "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": "b2xkIDM=",
     "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/cover.jpg": "anBlZw=="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "UEsDBBQAAAAAAAAAIVBijmKCeAAAAHgAAAAmAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGI+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fQABw4VHCMqMTg/Rk1UW2JpcHd+hYyTmqGor7a9xMvS2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh45QSwMEFAAAAAAAAAAhUG/8wSiCAAAAggAAACYAAABUaGUgSG9iYml0L0Rpc2MgMS8wMiAtIENoYXB0ZXIgVHdvLk00Ql1ka3J5gIeOlZyjqrG4v8bN1Nvi6fD3AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4BAsSGSAnLjU8Q0pRWF9mbXR7gomQl56lrLO6wcjP1t3k6/L5BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ197l7PNQSwECFAMUAAAAAAAAACFQYo5igngAAAB4AAAAJgAAAAAAAAAAAAAAgAEAAAAAVGhlIEhvYmJpdC9EaXNjIDEvMDEgLSBDaGFwdGVyIE9uZS5tNGJQSwECFAMUAAAAAAAAACFQb/zBKIIAAACCAAAAJgAAAAAAAAAAAAAAgAG8AAAAVGhlIEhvYmJpdC9EaXNjIDEvMDIgLSBDaGFwdGVyIFR3by5NNEJQSwUGAAAAAAIAAgCoAAAAggEAAAAA",
+     "contentType": "application/zip",
+     "disposition": null
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "001 - 01 - Chapter One.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "002 - 02 - Chapter Two.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "name": "001 - 01 - Chapter One.m4a",
+        "size": 120
+       },
+       {
+        "name": "002 - 02 - Chapter Two.m4a",
+        "size": 130
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 2,
+     "errors": [],
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - CHAPTER ONE.m4a": 5,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": 120,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "copied again: a recorded name differing only in case is kept",
+   "opts": {
+    "force": true
+   },
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAidGl0bGUiOiAiVGhlIEhvYmJpdCIsICJhdXRob3IiOiAiSi5SLlIuIFRvbGtpZW4iLCAiZmlsZXMiOiBbeyJuYW1lIjogIjAwMSAtIDAxIC0gQ0hBUFRFUiBPTkUubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIjAwMiAtIDAyIC0gQ2hhcHRlciBUd28ubTRhIiwgInNpemUiOiA1fSwgeyJuYW1lIjogIjAwMyAtIENoYXB0ZXIgVGhyZWUubTRhIiwgInNpemUiOiA1fV19fX0=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - CHAPTER ONE.m4a": "b2xkIDE=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": "b2xkIDM="
    }
   },
   {
@@ -3203,6 +3330,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3291,6 +3419,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -3360,6 +3489,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -3448,6 +3578,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3539,6 +3670,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3628,6 +3760,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0
@@ -3694,13 +3827,14 @@
     "report": {
      "books": 0,
      "copied": 0,
-     "errors": [
-      "The Hobbit: the book is now 2 file(s) on the server but not on the player; remove it from the player and copy it again"
-     ],
+     "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [
+      "The Hobbit: the book is now 2 file(s) on the server but not on the player; remove it from the player and copy it again"
+     ],
      "removed": [],
-     "skipped": 0,
+     "skipped": 1,
      "uploaded": 0
     },
     "tree": {
@@ -3799,6 +3933,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -3902,6 +4037,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 1,
      "uploaded": 0
@@ -3958,6 +4094,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -4011,6 +4148,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -4064,6 +4202,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -4129,6 +4268,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -4193,6 +4333,7 @@
      "errors": [],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 1
@@ -4249,6 +4390,7 @@
      "errors": [],
      "freed": 65,
      "interrupted": [],
+     "notes": [],
      "removed": [
       "A - One.m4a",
       "B - Two"
@@ -4313,6 +4455,7 @@
      ],
      "freed": 7,
      "interrupted": [],
+     "notes": [],
      "removed": [
       "keep.mp3"
      ],
@@ -4368,6 +4511,7 @@
      ],
      "freed": 0,
      "interrupted": [],
+     "notes": [],
      "removed": [],
      "skipped": 0,
      "uploaded": 0

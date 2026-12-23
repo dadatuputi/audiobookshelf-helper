@@ -1016,15 +1016,23 @@
    * not stop because one book is odd. */
 
   function report() {
-    const r = { copied: 0, skipped: 0, written: 0, wrote: {}, failed: {}, uploaded: 0, removed: [],
-                freed: 0, errors: [], books: 0, interrupted: [] };
-    // The book being copied, as absh/sync.py's Report.book: what goes wrong
-    // with it is kept by its id too, since two editions can share a title
+    const r = { copied: 0, skipped: 0, written: 0, wrote: {}, failed: {}, noted: {}, uploaded: 0,
+                removed: [], freed: 0, errors: [], notes: [], books: 0, interrupted: [] };
+    // The book being copied, as absh/sync.py's Report.book: what is said
+    // about it is kept by its id too, since two editions can share a title
     // and "<title>: why" cannot say which of them it means.
     Object.defineProperty(r, "book", { value: null, writable: true });
+    const byBook = (key, said) => {
+      if (r.book != null) r[key][r.book] = r[key][r.book] ? `${r[key][r.book]}; ${said}` : String(said);
+    };
     Object.defineProperty(r, "fail", { value: (title, why) => {
       r.errors.push(`${title}: ${why}`);
-      if (r.book != null) r.failed[r.book] = r.failed[r.book] ? `${r.failed[r.book]}; ${why}` : String(why);
+      byBook("failed", why);
+    } });
+    // Worth saying, but the book is fine: not an error.
+    Object.defineProperty(r, "note", { value: (title, what) => {
+      r.notes.push(`${title}: ${what}`);
+      byBook("noted", what);
     } });
     return r;
   }
@@ -1170,9 +1178,13 @@
    *  played as well. Only files the record says were written here go. */
   async function dropLeftovers(folder, rec, kept) {
     if (!folder) return;
+    // FAT and exFAT on the player take "Part 1" and "part 1" for one file:
+    // a recorded name that differs from a kept one only so is the file
+    // just written. The same rule as sync._fold, NFC then a plain lowercase.
+    const keptFolded = new Set([...kept].map(foldName));
     for (const f of Array.isArray(rec.files) ? rec.files : []) {
       const n = isPlainObject(f) ? f.name : null;
-      if (!validName(n) || kept.has(n)) continue;
+      if (!validName(n) || keptFolded.has(foldName(n))) continue;
       const h = await child(folder, n);
       if (h && h.kind === "file") await folder.removeEntry(n).catch(() => {});
     }
@@ -1190,6 +1202,11 @@
       for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
     }
     return true;
+  }
+
+  /** sync._fold: a name as a case-blind filesystem sees it, near enough. */
+  function foldName(n) {
+    return n.normalize("NFC").toLowerCase();
   }
 
   /** A plain file name, as the index should hold: nothing that leads out of
@@ -1237,11 +1254,19 @@
       // folder holds a cover too - it goes over it; more than one, and a
       // folder made beside the file would leave the book there twice.
       if (members.length !== 1) {
-        rep.fail(title, `the book is now ${members.length} file(s) on the server but not on the `
+        // sync._split_on_server: a note, not a failure. Nothing here can put
+        // it right, so it would turn every copy of all books red.
+        rep.note(title, `the book is now ${members.length} file(s) on the server but not on the `
                         + "player; remove it from the player and copy it again");
+        rep.skipped += 1;
         return null;
       }
       step(1, 1, have);
+      // The member is made a Blob, which can mean the whole book in memory
+      // (Chromium may move a large one to disk, but need not). Not streamed
+      // because the file it goes over is nearly always there, and putBlob
+      // compares the two piece by piece first, as a forced copy of a part
+      // does below; that needs the new bytes at hand, not read once.
       const part = await new Response(await zipMemberStream(blob, byName.get(members[0]))).blob();
       await putBlob(root, have, part, force, rep);
       return { written: [[root, have]], entry: have, kind: "file", srcExt: suffix(members[0]).toLowerCase() };
