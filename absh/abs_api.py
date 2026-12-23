@@ -53,6 +53,10 @@ class _MultipartBody:
     each file a block at a time as urllib sends it. `length` is known up
     front, so the request carries an exact Content-Length rather than chunked
     encoding, which not every server or proxy in front of one accepts.
+
+    It can be read only once: a redirect or retry that sent it again would
+    send an empty or partial body under the same Content-Length, so whatever
+    sends it must build a fresh one for each attempt.
     """
 
     def __init__(self, segments):
