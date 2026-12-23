@@ -181,13 +181,21 @@ jobs:
             echo
             echo "## Updating"
             echo
-            echo "Helper app: extension **Settings** → Helper → **Update**. Or, in the folder you unzipped it into:"
+            echo "Helper app: extension **Settings** → Helper → **Update**. Or on the command line, in the installed copy - the folder \`install.py\` copied the helper into, not the one you unzipped:"
             echo '```'
+            echo 'cd ~/Library/"Application Support/Audiobookshelf Helper"            # Mac'
+            echo 'cd "${XDG_DATA_HOME:-$HOME/.local/share}/audiobookshelf-helper"     # Linux'
+            echo 'cd /d "%LOCALAPPDATA%\Audiobookshelf Helper"                        # Windows (Command Prompt)'
+            echo
             echo "python3 -m absh.cli update --check   # what is available"
             echo "python3 -m absh.cli update           # install it"
             echo '```'
+            echo "On Windows, where there is no \`python3\`, use \`py\` (or \`python\`) in its place."
             echo "Only a release signed by this project's key installs. If the new helper does not start,"
-            echo "the old one is put back. Update the extension where you installed it from."
+            echo "the old one is put back."
+            echo "Or unzip the new helper app and run \`python3 install.py\` in it again: it replaces the installed copy, without the signature check."
+            echo
+            echo "Update the extension where you installed it from."
             echo
             if [ "$PRERELEASE" = "true" ]; then
               echo "> This is a prerelease. It is not published to any store."

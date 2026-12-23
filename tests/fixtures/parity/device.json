@@ -808,6 +808,195 @@
   },
   {
    "expect": {
+    "both": [
+     {
+      "itemId": "li_t",
+      "matchedBy": "id",
+      "name": "Files a string.m4a"
+     }
+    ],
+    "deviceOnly": [
+     "A list.m4a",
+     "A null.m4a",
+     "A string.m4a",
+     "Files a list.m4a",
+     "Files a number.m4a",
+     "Files an object.m4a"
+    ],
+    "index": {
+     "A list.m4a": [
+      "li_l"
+     ],
+     "A null.m4a": null,
+     "A string.m4a": "li_s",
+     "Files a list.m4a": {
+      "files": [
+       7,
+       {
+        "name": "x",
+        "tags": "t"
+       }
+      ],
+      "itemId": "li_f",
+      "subdir": "AUDIOBOOKS",
+      "title": "F"
+     },
+     "Files a number.m4a": {
+      "files": 5,
+      "itemId": "li_n",
+      "subdir": "AUDIOBOOKS",
+      "title": "N"
+     },
+     "Files a string.m4a": {
+      "files": "abc",
+      "itemId": "li_t",
+      "subdir": "AUDIOBOOKS",
+      "title": "T"
+     },
+     "Files an object.m4a": {
+      "files": {
+       "name": "x",
+       "tags": "t"
+      },
+      "itemId": "li_o",
+      "subdir": "AUDIOBOOKS",
+      "title": "O"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 4,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "A list.m4a",
+      "paths": [
+       "AUDIOBOOKS/A list.m4a"
+      ],
+      "series": "",
+      "source": "name",
+      "title": "A list"
+     },
+     {
+      "author": "",
+      "bytes": 5,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "A null.m4a",
+      "paths": [
+       "AUDIOBOOKS/A null.m4a"
+      ],
+      "series": "",
+      "source": "name",
+      "title": "A null"
+     },
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "A string.m4a",
+      "paths": [
+       "AUDIOBOOKS/A string.m4a"
+      ],
+      "series": "",
+      "source": "name",
+      "title": "A string"
+     },
+     {
+      "author": "",
+      "bytes": 9,
+      "files": 1,
+      "itemId": "li_f",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Files a list.m4a",
+      "paths": [
+       "AUDIOBOOKS/Files a list.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": true,
+      "title": "F"
+     },
+     {
+      "author": "",
+      "bytes": 6,
+      "files": 1,
+      "itemId": "li_n",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Files a number.m4a",
+      "paths": [
+       "AUDIOBOOKS/Files a number.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "N"
+     },
+     {
+      "author": "",
+      "bytes": 8,
+      "files": 1,
+      "itemId": "li_t",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Files a string.m4a",
+      "paths": [
+       "AUDIOBOOKS/Files a string.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "T"
+     },
+     {
+      "author": "",
+      "bytes": 7,
+      "files": 1,
+      "itemId": "li_o",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Files an object.m4a",
+      "paths": [
+       "AUDIOBOOKS/Files an object.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "O"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "records that are not records",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkEgc3RyaW5nLm00YSI6ICJsaV9zIiwgIkEgbGlzdC5tNGEiOiBbImxpX2wiXSwgIkEgbnVsbC5tNGEiOiBudWxsLCAiRmlsZXMgYSBudW1iZXIubTRhIjogeyJpdGVtSWQiOiAibGlfbiIsICJ0aXRsZSI6ICJOIiwgImZpbGVzIjogNX0sICJGaWxlcyBhbiBvYmplY3QubTRhIjogeyJpdGVtSWQiOiAibGlfbyIsICJ0aXRsZSI6ICJPIiwgImZpbGVzIjogeyJuYW1lIjogIngiLCAidGFncyI6ICJ0In19LCAiRmlsZXMgYSBzdHJpbmcubTRhIjogeyJpdGVtSWQiOiAibGlfdCIsICJ0aXRsZSI6ICJUIiwgImZpbGVzIjogImFiYyJ9LCAiRmlsZXMgYSBsaXN0Lm00YSI6IHsiaXRlbUlkIjogImxpX2YiLCAidGl0bGUiOiAiRiIsICJmaWxlcyI6IFs3LCB7Im5hbWUiOiAieCIsICJ0YWdzIjogInQifV19LCAiR29uZSBzdHJpbmcubTRhIjogImxpX2cifX0=",
+    "AUDIOBOOKS/A list.m4a": "HyYtNA==",
+    "AUDIOBOOKS/A null.m4a": "HyYtNDs=",
+    "AUDIOBOOKS/A string.m4a": "HyYt",
+    "AUDIOBOOKS/Files a list.m4a": "HyYtNDtCSVBX",
+    "AUDIOBOOKS/Files a number.m4a": "HyYtNDtC",
+    "AUDIOBOOKS/Files a string.m4a": "HyYtNDtCSVA=",
+    "AUDIOBOOKS/Files an object.m4a": "HyYtNDtCSQ=="
+   }
+  },
+  {
+   "expect": {
     "both": [],
     "deviceOnly": [
      "x.mp3"

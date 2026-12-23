@@ -295,6 +295,40 @@ class TestPullByBytes(unittest.TestCase):
         self.assertIn("admin", rep["notes"][0])
         self.assertIsNone(self.rec()["files"][0]["tags"])
 
+    def test_a_400_for_an_embed_already_running_waits_for_it(self):
+        """Audiobookshelf answers 400 "Library item is already in queue or
+        processing" when the book is being embedded already: wait for that."""
+        s = Server({"111": book_file()})
+        real = s.embed_metadata
+
+        def busy(item_id):
+            real(item_id)
+            raise AbsError("Audiobookshelf /api/tools/... responded 400. "
+                           "Library item is already in queue or processing",
+                           status=400, detail="Library item is already in queue or processing")
+        s.embed_metadata = busy
+        rep = self.pull(s)
+        self.assertEqual(rep["notes"], [])
+        self.assertEqual(tags_in(self.book().read_bytes()), "Mossflower|1")
+        self.assertEqual(self.rec()["files"][0]["tags"], embed.digest(s.item("li_1")))
+
+    def test_a_400_for_a_book_it_cannot_embed_copies_as_is_and_says_so(self):
+        """Audiobookshelf also answers a bare 400 when the book is missing on
+        the server or has no audio tracks. Nothing is queued, so polling would
+        find nothing, call it done, and record tags that were never written."""
+        s = Server({"111": book_file()})
+
+        def refused(item_id):
+            raise AbsError("Audiobookshelf /api/tools/... responded 400. Bad Request",
+                           status=400, detail="Bad Request")
+        s.embed_metadata = refused
+        rep = self.pull(s)
+        self.assertEqual(rep["copied"], 1)
+        self.assertEqual(self.book().read_bytes(), book_file())
+        self.assertEqual(len(rep["notes"]), 1, rep)
+        self.assertIn("would not embed", rep["notes"][0])
+        self.assertIsNone(self.rec()["files"][0]["tags"])
+
     def test_an_embed_that_never_finishes_gives_up_and_copies_as_is(self):
         s = Server({"111": book_file()})
         s.embedding = lambda item_id: True
@@ -637,6 +671,26 @@ class TestPullByBytes(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["A.m4b", "B.m4b"])
         self.assertEqual((folder / "B.m4b").read_bytes(), book_file())
         self.assertEqual((folder / "A.m4b").read_bytes(), book_file(AUDIO[::-1]))
+
+    def test_a_record_whose_files_are_not_a_list_is_copied_over_not_a_crash(self):
+        """The index is the player's own file, so anything may be in it.
+        Files that are not a list say nothing of what was written: the book
+        is copied again, with tags, and the record put right."""
+        for bad in (5, "abc", {"name": "x"}, True):
+            with self.subTest(files=bad):
+                s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+                try:
+                    self.pull(s)
+                    folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+                    data = index_mod.load(str(self.dev))
+                    data["entries"][folder.name]["files"] = bad
+                    index_mod.save(str(self.dev), data)
+                    self.pull(s, force=True)
+                    rec = index_mod.load(str(self.dev))["entries"][folder.name]
+                    self.assertEqual(len(rec["files"]), 2)
+                finally:
+                    shutil.rmtree(self.dev)
+                    (self.dev / "AUDIOBOOKS").mkdir(parents=True)
 
     def test_an_index_key_leading_out_of_the_books_folder_is_not_the_book(self):
         """The index is the player's own file. A key such as "../X" names a
