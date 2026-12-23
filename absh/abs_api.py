@@ -10,6 +10,7 @@ and asserted by the contract tests, so an upstream change fails a build rather
 than silently emptying the book list.
 """
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -32,8 +33,79 @@ class AbsError(RuntimeError):
         self.path = path
 
 
+def _disposition_value(value):
+    """A name or filename made safe to quote in Content-Disposition.
+
+    A `"` would end the quoted string early and a CR or LF would start a new
+    header line inside the part. Browsers percent-encode exactly these three
+    (the HTML spec's multipart/form-data encoding algorithm), so a server
+    sees the same thing it would from a browser upload.
+    """
+    return (str(value).replace("\r", "%0D").replace("\n", "%0A")
+            .replace('"', "%22"))
+
+
+class _MultipartBody:
+    """A multipart/form-data body, read on demand.
+
+    An audiobook is hundreds of megabytes. Reading each file whole and then
+    joining the parts held about twice that in memory at once; this reads
+    each file a block at a time as urllib sends it. `length` is known up
+    front, so the request carries an exact Content-Length rather than chunked
+    encoding, which not every server or proxy in front of one accepts.
+
+    It can be read only once: a redirect or retry that sent it again would
+    send an empty or partial body under the same Content-Length, so whatever
+    sends it must build a fresh one for each attempt.
+    """
+
+    def __init__(self, segments):
+        # Each segment is bytes, or a (path, size) to read when it is reached.
+        self._segments = segments
+        self.length = sum(len(s) if isinstance(s, bytes) else s[1] for s in segments)
+        self._i = 0
+        self._f = None          # the open file, or BytesIO, being read now
+        self._left = 0          # bytes still owed by the current segment
+
+    def _advance(self):
+        self.close()
+        seg = self._segments[self._i]
+        if isinstance(seg, bytes):
+            self._f, self._left = io.BytesIO(seg), len(seg)
+        else:
+            self._f, self._left = open(seg[0], "rb"), seg[1]
+
+    def read(self, size=-1):
+        out = []
+        want = None if size is None or size < 0 else size
+        while self._i < len(self._segments) and want != 0:
+            if self._f is None:
+                self._advance()
+            n = self._left if want is None else min(want, self._left)
+            block = self._f.read(n) if n else b""
+            if len(block) < n:
+                # Content-Length is already promised; sending fewer bytes would
+                # leave the server waiting and then reject a truncated book.
+                raise AbsError(f"{self._segments[self._i][0]} changed size "
+                               "while it was being uploaded")
+            out.append(block)
+            self._left -= n
+            if want is not None:
+                want -= n
+            if not self._left:
+                self.close()
+                self._i += 1
+        return b"".join(out)
+
+    def close(self):
+        if self._f is not None:
+            self._f.close()
+            self._f = None
+
+
 def _encode_multipart(fields, files):
-    """Build a multipart/form-data body.
+    """Build a multipart/form-data body. Returns (body, content_type), where
+    body is a file-like _MultipartBody with a `length`.
 
     urllib has no multipart support and this is the one place we need it, so a
     small encoder beats a dependency in a module the browser has to be able to
@@ -49,22 +121,38 @@ def _encode_multipart(fields, files):
         if value is None:
             continue
         out.append(b"--" + boundary.encode())
-        out.append(('Content-Disposition: form-data; name="%s"' % name).encode())
+        out.append(('Content-Disposition: form-data; name="%s"'
+                    % _disposition_value(name)).encode("utf-8"))
         out.append(b"")
         out.append(str(value).encode("utf-8"))
     for field, filename, payload in files:
-        if not isinstance(payload, (bytes, bytearray)):
-            payload = Path(payload).read_bytes()
+        if isinstance(payload, (bytes, bytearray)):
+            payload = bytes(payload)
+        else:
+            payload = (Path(payload), os.stat(payload).st_size)
         ctype = mimetypes.guess_type(filename)[0] or "application/octet-stream"
         out.append(b"--" + boundary.encode())
         out.append(('Content-Disposition: form-data; name="%s"; filename="%s"'
-                    % (field, filename)).encode("utf-8"))
+                    % (_disposition_value(field), _disposition_value(filename))
+                    ).encode("utf-8"))
         out.append(("Content-Type: %s" % ctype).encode())
         out.append(b"")
-        out.append(bytes(payload))
+        out.append(payload)
     out.append(b"--" + boundary.encode() + b"--")
     out.append(b"")
-    return crlf.join(out), "multipart/form-data; boundary=" + boundary
+
+    # The same CRLF-joined layout as one big join, except that a file stays a
+    # (path, size) to be read when the body is sent.
+    segments, text = [], []
+    for item in out:
+        if isinstance(item, bytes):
+            text.append(item)
+        else:
+            segments.append(crlf.join(text) + crlf)
+            segments.append(item)
+            text = [b""]        # the CRLF between the file and what follows
+    segments.append(crlf.join(text))
+    return _MultipartBody(segments), "multipart/form-data; boundary=" + boundary
 
 
 class Client:
@@ -90,13 +178,18 @@ class Client:
             raise AbsError(f"server URL must be http or https, got {scheme or 'nothing'!r}")
 
     # ------------------------------------------------------------- transport
-    def _request(self, path, data=None, content_type=None, method=None, timeout=None):
+    def _request(self, path, data=None, content_type=None, method=None, timeout=None,
+                 length=None):
         url = self.base + path
         req = urllib.request.Request(url, data=data, method=method or ("POST" if data else "GET"))
         req.add_header("Authorization", "Bearer " + self.api_key)
         req.add_header("Accept", "application/json")
         if content_type:
             req.add_header("Content-Type", content_type)
+        if length is not None:
+            # Without it urllib falls back to chunked encoding for a body it
+            # cannot measure, which is a file-like one.
+            req.add_header("Content-Length", str(length))
         try:
             return self._opener(req, timeout=timeout or self.timeout)
         except urllib.error.HTTPError as e:
@@ -233,9 +326,13 @@ class Client:
             fields["series"] = series
         payload = [("file%d" % i, name, src) for i, (name, src) in enumerate(files)]
         body, ctype = _encode_multipart(fields, payload)
-        with self._request("/api/upload", data=body, content_type=ctype,
-                           method="POST", timeout=timeout) as r:
-            raw = r.read().decode("utf-8", "replace")
+        try:
+            with self._request("/api/upload", data=body, content_type=ctype,
+                               method="POST", timeout=timeout,
+                               length=body.length) as r:
+                raw = r.read().decode("utf-8", "replace")
+        finally:
+            body.close()
         try:
             return json.loads(raw) if raw.strip() else {"ok": True}
         except ValueError:

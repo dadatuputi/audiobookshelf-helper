@@ -314,9 +314,9 @@
   const MP4_KEYS = { "\xa9nam": "title", "\xa9ART": "author", aART: "albumartist",
                      "\xa9alb": "album", "\xa9wrt": "composer" };
 
-  /* The Python reads the whole file. A book can be hundreds of megabytes and
-   * its moov atom is often at the end, so this walks the top level reading
-   * only headers, then reads moov alone - the same atoms, the same bounds. */
+  /* A book can be hundreds of megabytes and its moov atom is often at the
+   * end, so this walks the top level reading only headers, then reads moov
+   * alone - the same atoms, the same bounds. absh/tags.py does the same. */
   async function readMp4(file) {
     const size = file.size;
     let i = 0;

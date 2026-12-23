@@ -26,12 +26,18 @@ import argparse, json, re, sys
 TAG = re.compile(r"""
     ^v?
     (?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)
-    (?:-(?P<kind>alpha|beta|rc)\.?(?P<num>\d+)?)?
+    (?:-(?P<kind>alpha|beta|rc)\.?(?P<num>0|[1-9]\d*)?)?
     $""", re.X)
+# No leading zeros in the number, as semver requires: rc.01 read as rc.1
+# would give version strings that no longer match the tag. A bare 0 still
+# matches so that it gets the clearer "1 to 99" error below.
 
-# Keeps prereleases ordered among themselves inside Chrome's fourth component,
-# and leaves room for a generous number of each.
+# Keeps prereleases ordered among themselves inside Chrome's fourth component.
+# Each kind owns a block of 100, so the number has to stay within 1-99: 0 would
+# make alpha.0 x.y.z.0, which browsers read as the stable x.y.z, and 100 would
+# run into the next kind's block (alpha.101 and beta.1 both x.y.z.101).
 OFFSET = {"alpha": 0, "beta": 100, "rc": 200}
+MAX_NUM = 99
 
 # What both stores will accept: 1-4 integers, <=9 digits, no leading zeros.
 VALID = re.compile(r"^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){0,3}$")
@@ -72,9 +78,10 @@ def parse_tag(tag: str) -> dict:
         return {"tag": tag, "semver": base, "base": base, "prerelease": False,
                 "kind": "", "firefox": base, "chrome": base}
 
+    if not 1 <= num <= MAX_NUM:
+        raise ValueError(
+            f"tag {tag!r}: prerelease number must be 1 to {MAX_NUM}, got {num}")
     ordinal = OFFSET[kind] + num
-    if ordinal > 65535:
-        raise ValueError(f"prerelease number {num} is too large for Chrome")
     return {
         "tag": tag,
         "semver": f"{base}-{kind}.{num}",
