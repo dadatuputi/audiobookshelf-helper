@@ -49,7 +49,7 @@ def pin_line(*secrets):
 
 def build_native_zip(dest: Path, release: str, break_host=False, escape=False,
                      drop=None, break_devices=False, blind_devices=False,
-                     host_mode=None):
+                     host_mode=None, extra=None):
     """The same archive tools/package.py produces, at a chosen version.
 
     `host_mode` records that permission for absh_host.py instead of whatever
@@ -87,6 +87,8 @@ def build_native_zip(dest: Path, release: str, break_host=False, escape=False,
                                 '    return []\n')
             else:
                 z.write(f, arc)
+        for arc, text in (extra or {}).items():
+            z.writestr(arc, text)
         if escape:
             z.writestr("../escaped.txt", "should never be written")
     return dest
@@ -521,8 +523,12 @@ class SurvivesAFailedSwap(UpdateCase):
 
     def test_keeps_the_backup_and_says_where_when_the_rollback_fails_too(self):
         self.serve("v1.0.0-alpha.2")
+        # Fail after absh/version.py has been replaced: a rollback that cannot
+        # write back the files the swap actually changed has failed. (One that
+        # meets only files still matching the old copy has nothing to do.)
+        changed = len(list((ROOT / "absh").glob("*.py")))
         with mock.patch.object(U.shutil, "copy2",
-                               failing_copy(after=4, also_from=("backup",))):
+                               failing_copy(after=changed, also_from=("backup",))):
             with self.assertRaises(U.UpdateError) as e:
                 U.apply(root=self.root)
         msg = str(e.exception)
@@ -533,6 +539,98 @@ class SurvivesAFailedSwap(UpdateCase):
             self.assertIn("1.0.0-alpha.1", (kept / "absh" / "version.py").read_text())
         finally:
             shutil.rmtree(kept.parent, ignore_errors=True)
+
+
+def locked_copy(name):
+    """shutil.copy2 that cannot write over the installed `name`, in either
+    direction - the way Windows refuses a file some process holds open, for as
+    long as it is held. Reading it into the backup still works."""
+    real = shutil.copy2
+
+    def copy2(src, dst, *a, **k):
+        if Path(dst).name == name and "install" in Path(dst).parts:
+            raise PermissionError(13, "The process cannot access the file", str(dst))
+        return real(src, dst, *a, **k)
+    return copy2
+
+
+class RollsBackPastALockedFile(UpdateCase):
+    """The locked file that stopped the swap is still locked when the rollback
+    runs, and still the old one. The rollback must step past it rather than
+    stop there and tell the user to restore by hand an install that is
+    already back to the old version."""
+
+    def test_a_file_locked_throughout_does_not_fail_the_rollback(self):
+        before = installed_files(self.root)
+        old_host = (self.root / "absh_host.py").read_bytes()
+        self.serve("v1.0.0-alpha.2")
+        # absh_host.py sorts after absh/version.py, so the swap has already
+        # changed the version by the time it reaches the locked file.
+        with mock.patch.object(U.shutil, "copy2", locked_copy("absh_host.py")):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        msg = str(e.exception)
+        self.assertIn("could not replace", msg)
+        self.assertNotIn("could not put the previous version back", msg)
+        self.assertIn("put the previous version back", msg)
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        self.assertEqual((self.root / "absh_host.py").read_bytes(), old_host)
+        # The release's additions are gone too, though a copy failed first.
+        self.assertEqual(installed_files(self.root), before)
+        self.assertIsNone(U._self_check(self.root))
+
+    def test_still_fails_when_a_changed_file_cannot_go_back(self):
+        # version.py did change, so a rollback that cannot write it has not
+        # put the old version back, and must say so.
+        self.serve("v1.0.0-alpha.2", break_host=True)
+        real = shutil.copy2
+
+        def copy2(src, dst, *a, **k):
+            if "backup" in Path(src).parts and Path(dst).name == "version.py":
+                raise PermissionError(13, "Permission denied", str(dst))
+            return real(src, dst, *a, **k)
+        with mock.patch.object(U.shutil, "copy2", copy2):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        msg = str(e.exception)
+        self.assertIn("could not put the previous version back", msg)
+        self.assertIn("version.py", msg)
+        self.assertNotIn("host.py", msg.split("either (")[1].split(")")[0])
+        kept = Path(msg.split("previous files are in ")[1].split(" - ")[0])
+        shutil.rmtree(kept.parent, ignore_errors=True)
+        # Everything else did go back.
+        self.assertNotIn("this build is broken",
+                         (self.root / "absh" / "host.py").read_text())
+
+
+class RollsBackNewDirectories(UpdateCase):
+    def test_a_directory_the_release_added_goes_with_it(self):
+        before = installed_files(self.root)
+        self.serve("v1.0.0-alpha.2", break_host=True,
+                   extra={"absh/plugins/extra/one.py": "X = 1\n"})
+        with self.assertRaises(U.UpdateError):
+            U.apply(root=self.root)
+        self.assertEqual(installed_files(self.root), before)
+        self.assertFalse((self.root / "absh" / "plugins").exists())
+
+    def test_its_bytecode_cache_goes_too_and_old_directories_stay(self):
+        root = Path(self.tmp) / "r"
+        backup = Path(self.tmp) / "b"
+        (backup / "absh").mkdir(parents=True)
+        (backup / "absh" / "a.py").write_text("old\n")
+        (root / "absh" / "__pycache__").mkdir(parents=True)
+        (root / "absh" / "a.py").write_text("new\n")
+        (root / "keep").mkdir()                       # existed before
+        new_dir = root / "absh" / "plugins"
+        (new_dir / "__pycache__").mkdir(parents=True)
+        (new_dir / "__pycache__" / "p.cpython-312.pyc").write_bytes(b"x")
+        (new_dir / "p.py").write_text("p\n")
+        U._restore(backup, root, added=[Path("absh/plugins/p.py")],
+                   made=[Path("absh/plugins")])
+        self.assertEqual((root / "absh" / "a.py").read_text(), "old\n")
+        self.assertFalse(new_dir.exists())
+        self.assertFalse((root / "absh" / "__pycache__").exists())
+        self.assertTrue((root / "keep").is_dir())
 
 
 class SelfCheck(UpdateCase):
