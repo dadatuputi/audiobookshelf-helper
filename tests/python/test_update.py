@@ -698,6 +698,31 @@ class RollsBackNewDirectories(UpdateCase):
         self.assertTrue((root / "keep").is_dir())
 
 
+class ComparesBytes(unittest.TestCase):
+    def test_a_file_rewritten_with_the_same_size_and_mtime_is_not_the_same(self):
+        # filecmp caches by (size, mtime), so a file rewritten within the
+        # same timestamp would be reported unchanged by an earlier answer.
+        d = Path(tempfile.mkdtemp(prefix="absh-same-"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        a, b = d / "a", d / "b"
+        a.write_bytes(b"old bytes")
+        b.write_bytes(b"old bytes")
+        st = b.stat()
+        self.assertTrue(U._same(a, b))
+        b.write_bytes(b"new bytes")
+        os.utime(b, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertFalse(U._same(a, b))
+
+    def test_files_of_different_length_differ(self):
+        d = Path(tempfile.mkdtemp(prefix="absh-same-"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        (d / "a").write_bytes(b"x" * 70000)
+        (d / "b").write_bytes(b"x" * 70001)
+        self.assertFalse(U._same(d / "a", d / "b"))
+        self.assertFalse(U._same(d / "a", d / "missing"))
+        self.assertTrue(U._same(d / "a", d / "a"))
+
+
 class SelfCheck(UpdateCase):
     def test_does_not_depend_on_what_is_plugged_in_or_configured(self):
         # Whatever this machine has mounted or configured, the check looks

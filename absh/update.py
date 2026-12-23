@@ -26,7 +26,6 @@ workflows here or controls the maintainer's account; they can sign too. There is
 release is downloading a zip and running install.py, and a flag that does the
 same thing from here would only be something to talk a person into typing.
 """
-import filecmp
 import hashlib
 import json
 import re
@@ -481,8 +480,18 @@ def _put_one(src, dest):
 
 
 def _same(a, b):
+    # Not filecmp.cmp: it caches its answer by size and mtime, and a file
+    # rewritten within the same timestamp would get the stale answer.
     try:
-        return b.is_file() and filecmp.cmp(a, b, shallow=False)
+        if not b.is_file() or a.stat().st_size != b.stat().st_size:
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            while True:
+                x, y = fa.read(65536), fb.read(65536)
+                if x != y:
+                    return False
+                if not x:
+                    return True
     except OSError:
         return False
 
