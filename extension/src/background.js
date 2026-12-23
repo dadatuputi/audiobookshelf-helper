@@ -1041,4 +1041,8 @@ if (browser.runtime.onStartup) {
 }
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.absUrl) syncContentScript();
+  // The shelf kept for the popup is the saved library's. Saved anew, or
+  // unsaved, it is another library's now, and popupShelf would otherwise go
+  // on measuring every read against it.
+  if (area === "local" && changes.libraryId) LAST_STATUS = null;
 });

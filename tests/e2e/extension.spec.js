@@ -1090,7 +1090,13 @@ test.describe("the popup's cached shelf", () => {
     await page.evaluate(() => chrome.storage.local.set({ libraryId: "lib2" }));
     expect(await kept("lib2")).toBe("lib2");
     expect(await kept("lib1")).toBe("lib2");
+    // Unsaved again: the shelf kept was the old saved library's, not the
+    // popup's now, and it must not stand in for the first library.
     await page.evaluate(() => chrome.storage.local.remove("libraryId"));
+    await expect.poll(() => page.evaluate(async () =>
+      (await chrome.runtime.sendMessage({ type: "lastStatus" })).data)).toBeNull();
+    expect(await kept("lib1")).toBe("lib1");
+    expect(await kept("lib2")).toBe("lib1");
     await page.close();
   });
 });
