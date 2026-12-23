@@ -120,6 +120,11 @@ def already_on_device(opts, item):
     """
     root = device_root(opts["devicePath"], opts.get("subdir"))
     for name, rec in index_mod.load(opts["devicePath"]).get("entries", {}).items():
+        # The key is the player's own, and the name found here is written to
+        # and deleted in: one that leads out of the books folder is no place
+        # of this book's.
+        if not _valid_name(name) or not isinstance(rec, dict):
+            continue
         if rec.get("itemId") and rec["itemId"] == item.get("id") and (root / name).exists():
             return name
     return None
@@ -139,7 +144,7 @@ def taken_names(device_path, root):
     except OSError:
         pass
     for name, rec in index_mod.load(device_path).get("entries", {}).items():
-        if rec.get("itemId") and (root / name).exists():
+        if _valid_name(name) and isinstance(rec, dict) and rec.get("itemId") and (root / name).exists():
             taken[Path(name).stem if rec.get("kind") == "file" else name] = rec["itemId"]
     return taken
 
@@ -177,9 +182,7 @@ def pull_book(client, item, opts, report, emit=_noop):
         # under the names its files have there now, which may be ones given
         # them on the player.
         name = Path(have).stem if was.get("kind") == "file" else have
-        have_names = [have] if was.get("kind") == "file" else \
-            [n for n in (f.get("name") if isinstance(f, dict) else None
-                         for f in was.get("files") or []) if n]
+        have_names = [have] if was.get("kind") == "file" else _zip_names(was)
     else:
         try:
             name = free_name(name, item, taken_names(opts["devicePath"], root))
@@ -206,6 +209,25 @@ def pull_book(client, item, opts, report, emit=_noop):
 def _valid_name(n):
     """A plain file name, as the index should hold: none that leads out."""
     return isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n
+
+
+def _zip_names(rec):
+    """The names a book's parts have on the player, for pairing in order
+    with the parts of its zip, sorted by name - or none when that order is
+    not the record's.
+
+    This path writes its record in that sorted order. A copy made file by
+    file over the API writes it in the server's track order, which can
+    differ: paired by place, one part's audio would go under another's
+    name. Such a record (its files carry an inode) is kept only for a book
+    of one file, where there is nothing to mix up; otherwise the parts get
+    the names this tool gives, and the old ones go as leftovers."""
+    files = [f for f in rec.get("files") or [] if isinstance(f, dict)] \
+        if isinstance(rec.get("files"), list) else []
+    names = [f.get("name") for f in files if f.get("name")]
+    if len(names) > 1 and any("ino" in f for f in files):
+        return []
+    return names
 
 
 def _split_on_server(report, title, n):
@@ -515,27 +537,52 @@ def _same_file(a, b):
         return False
 
 
-# The names this tool gives the parts of a book in a folder: "001 - ...".
-_PART_NAME = re.compile(r"^\d{3} - ")
-
-
-def _names_there(root, have, rec):
-    """The names a book's files have on the player now, in order: from its
-    record, or else the audio files in its folder that carry this tool's
-    part names. Not every audio file there: one someone added would be
-    written over with a part of the book, recorded as this tool's, and so
-    deleted later as a leftover."""
-    names = _recorded_names(rec)
+def _names_there(root, have, rec, files, expected):
+    """The names the server's `files` have on the player now, in their
+    order, or none to keep: from the book's record, or else the files in its
+    folder that carry the very names `expected` (the layout this tool would
+    give it now). Not any file there that looks like one of this tool's: one
+    someone added would be written over with a part of the book, recorded as
+    this tool's, and so deleted later as a leftover."""
     if rec.get("kind") == "file":
         return [have]
     folder = root / have
-    if names and all((folder / n).is_file() for n in names):
-        return names
+    recs = [r for r in rec.get("files") or [] if isinstance(r, dict) and _valid_name(r.get("name"))] \
+        if isinstance(rec.get("files"), list) else []
+    if recs and all((folder / r["name"]).is_file() for r in recs):
+        return _in_server_order(recs, files)
+    want = {_fold(n): i for i, n in enumerate(expected)}
+    found = {}
     try:
-        return sorted(p.name for p in folder.iterdir()
-                      if p.is_file() and p.suffix.lower() in AUDIO_EXT and _PART_NAME.match(p.name))
+        for p in folder.iterdir():
+            if p.is_file() and _fold(p.name) in want:
+                found.setdefault(want[_fold(p.name)], p.name)
     except OSError:
         return []
+    return [found[i] for i in sorted(found)]
+
+
+def _in_server_order(recs, files):
+    """The recorded names lined up with the server's files, or none.
+
+    A record written file by file over the API names each file's inode, so
+    each name goes back to its own file, whatever the server's order now. A
+    record written from a zip lists the parts sorted by name, and the zip's
+    parts are the book's files by their paths; it lines up only when the
+    server lists them in that order too. Otherwise one part's audio would
+    be written under another's name."""
+    names = [r["name"] for r in recs]
+    if len(names) == 1 == len(files):
+        return names
+    inos = [r.get("ino") for r in recs]
+    if all(isinstance(i, str) and i for i in inos) and len(set(inos)) == len(inos):
+        by_ino = dict(zip(inos, names))
+        out = [by_ino.get(f["ino"]) for f in files]
+        return out if all(out) else []
+    paths = [f["relPath"] for f in files]
+    if not any("ino" in r for r in recs) and paths == sorted(paths):
+        return names
+    return []
 
 
 def _record_differs(rec, item, out_files):
@@ -618,8 +665,10 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
             report.fail(title, str(e))
             return None
     kind = kind_now
-    dsts = _layout(entry_name, files, root, rename, kind,
-                   _names_there(root, have, rec or {"kind": kind}) if have else None)
+    dsts = _layout(entry_name, files, root, rename, kind)
+    if have:
+        dsts = _layout(entry_name, files, root, rename, kind,
+                       _names_there(root, have, rec or {"kind": kind}, files, [d.name for d in dsts]))
     if kind == "file":
         entry_name = dsts[0].name
 

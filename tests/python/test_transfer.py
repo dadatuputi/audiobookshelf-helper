@@ -588,11 +588,79 @@ class TestPullByBytes(unittest.TestCase):
         folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
         (folder / "002 - part 2.m4b").unlink()
         (folder / "bonus.mp3").write_bytes(b"mine")
-        self.assertEqual(sync._names_there(folder.parent, folder.name, self.rec_of(folder)),
+        files = embed.audio_files(s.item("li_1"))
+        expected = ["001 - part 1.m4b", "002 - part 2.m4b"]
+        self.assertEqual(sync._names_there(folder.parent, folder.name, self.rec_of(folder),
+                                           files, expected),
                          ["001 - part 1.m4b"])
         self.pull(s, force=True, writeTags=False)
         self.assertEqual((folder / "bonus.mp3").read_bytes(), b"mine")
         self.assertNotIn("bonus.mp3", [f["name"] for f in self.rec_of(folder)["files"]])
+
+    def test_a_file_someone_added_with_a_part_name_is_not_taken_over(self):
+        """Named like this tool's parts ("NNN - ...") but not a name this
+        book would have: taken for a part of the book it would be written
+        over, recorded as this tool's, and deleted later as a leftover."""
+        s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        (folder / "002 - part 2.m4b").unlink()
+        (folder / "000 - My intro.mp3").write_bytes(b"mine")
+        files = embed.audio_files(s.item("li_1"))
+        self.assertEqual(sync._names_there(folder.parent, folder.name, self.rec_of(folder),
+                                           files, ["001 - part 1.m4b", "002 - part 2.m4b"]),
+                         ["001 - part 1.m4b"])
+        self.pull(s, force=True, writeTags=False)
+        self.assertEqual((folder / "000 - My intro.mp3").read_bytes(), b"mine")
+        self.assertNotIn("000 - My intro.mp3", [f["name"] for f in self.rec_of(folder)["files"]])
+        s.change("2", book_file(AUDIO[:100]))           # fewer bytes: leftovers are dropped
+        self.pull(s, writeTags=False)
+        self.assertEqual((folder / "000 - My intro.mp3").read_bytes(), b"mine")
+
+    def test_recorded_names_go_back_to_their_own_files_by_inode(self):
+        """A record lists each file's inode; the names it holds are kept for
+        the file they were written for, not for whichever is in that place
+        in the server's list now."""
+        s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        data = index_mod.load(str(self.dev))
+        rec = data["entries"][folder.name]
+        (folder / "001 - part 1.m4b").rename(folder / "B.m4b")
+        (folder / "002 - part 2.m4b").rename(folder / "A.m4b")
+        rec["files"] = [dict(rec["files"][1], name="A.m4b"), dict(rec["files"][0], name="B.m4b")]
+        index_mod.save(str(self.dev), data)
+        self.pull(s, force=True, writeTags=False)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["A.m4b", "B.m4b"])
+        self.assertEqual((folder / "B.m4b").read_bytes(), book_file())
+        self.assertEqual((folder / "A.m4b").read_bytes(), book_file(AUDIO[::-1]))
+
+    def test_an_index_key_leading_out_of_the_books_folder_is_not_the_book(self):
+        """The index is the player's own file. A key such as "../X" names a
+        place outside the books folder: taken for the book's, it would be
+        written over, and files in it deleted as leftovers."""
+        outside = self.dev / "Outside.m4b"
+        outside.write_bytes(b"not a book")
+        index_mod.record(str(self.dev), "../Outside.m4b", dict(ITEM, updatedAt=1),
+                         [{"name": "Outside.m4b", "size": 10}], "file", ".m4b")
+        opts = dict(self.opts, writeTags=False)
+        self.assertIsNone(sync.already_on_device(opts, dict(ITEM, updatedAt=2)))
+        self.assertNotIn("Outside", sync.taken_names(str(self.dev), self.dev / "AUDIOBOOKS"))
+        s = Server({"111": book_file()})
+        rep = sync.pull(s, [dict(ITEM, updatedAt=2)], dict(opts, force=True))
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(outside.read_bytes(), b"not a book")
+        self.assertEqual(self.book().read_bytes(), book_file())
+
+    def test_a_zip_is_paired_with_a_records_names_only_in_its_own_order(self):
+        """A record made over the API (its files carry an inode) is in the
+        server's track order, which need not be the zip's sorted order."""
+        self.assertEqual(sync._zip_names({"files": [{"name": "B.m4b", "ino": "1"},
+                                                    {"name": "A.m4b", "ino": "2"}]}), [])
+        self.assertEqual(sync._zip_names({"files": [{"name": "B.m4b", "ino": "1"}]}), ["B.m4b"])
+        self.assertEqual(sync._zip_names({"files": [{"name": "B.m4b"}, {"name": "A.m4b"}]}),
+                         ["B.m4b", "A.m4b"])
+        self.assertEqual(sync._zip_names({"files": "B.m4b"}), [])
 
     def rec_of(self, folder):
         return index_mod.load(str(self.dev))["entries"][folder.name]

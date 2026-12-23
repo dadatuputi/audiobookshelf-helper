@@ -1051,6 +1051,10 @@
   async function alreadyOnDevice(dev, root, item) {
     const idx = (await loadIndex(dev)).entries;
     for (const [name, rec] of Object.entries(idx)) {
+      // The key is the player's own, and the name found here is written to
+      // and deleted in: one that leads out of the books folder is no place
+      // of this book's.
+      if (!validName(name)) continue;
       if (rec && rec.itemId && rec.itemId === item.id && (await child(root, name))) return name;
     }
     return null;
@@ -1064,7 +1068,7 @@
       taken.set(h.kind === "file" ? stem(name) : name, null);
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
-      if (rec && rec.itemId && (await child(root, name))) {
+      if (validName(name) && rec && rec.itemId && (await child(root, name))) {
         taken.set(rec.kind === "file" ? stem(name) : name, rec.itemId);
       }
     }
@@ -1099,8 +1103,7 @@
       name = rec.kind === "file" ? stem(have) : have;
       // The names its files have now, which may not be the ones this would
       // give them: kept, so they are written over rather than copied twice.
-      haveNames = rec.kind === "file" ? [have]
-        : (rec.files || []).map((f) => f && f.name).filter(Boolean);
+      haveNames = rec.kind === "file" ? [have] : zipNames(rec);
     } else {
       try {
         name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub)));
@@ -1170,6 +1173,18 @@
     await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt);
     rep.books += 1;
     return got.entry;
+  }
+
+  /** sync._zip_names: the names a book's parts have on the player, for
+   *  pairing in order with the zip's parts sorted by name, or none when that
+   *  order is not the record's. A copy made by the helper file by file over
+   *  the API records the server's track order (its files carry an inode),
+   *  and paired by place one part's audio could go under another's name. */
+  function zipNames(rec) {
+    const files = (Array.isArray(rec.files) ? rec.files : []).filter(isPlainObject);
+    const names = files.map((f) => f.name).filter(Boolean);
+    if (names.length > 1 && files.some((f) => "ino" in f)) return [];
+    return names;
   }
 
   /** sync._drop_leftovers: the files the book's old record lists that its

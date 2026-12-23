@@ -593,6 +593,33 @@ def pull_cases():
                                            "files": [{"name": "One.m4a"}, {"name": "Two.m4a"}]}})},
          "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
                                 "body": B64(zipped(disc[:2]))}}},
+        # The index is the player's own file: a key that leads out of the
+        # books folder is no place of the book's, to write over or delete in.
+        {"name": "an index key leading out of the books folder is not the book",
+         "items": [{**redwall, "updatedAt": 200}], "opts": {},
+         "tree": {"Redwall.m4a": B64(b"not a book"),
+                  **index_tree({"../Redwall.m4a": {"itemId": "bk_r", "kind": "file",
+                                                   "itemUpdatedAt": 100}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        # Copied file by file over the API, the record is in the server's
+        # track order. Paired by place with the zip's sorted parts, chapter
+        # one would be written under chapter two's name.
+        {"name": "changed on the server, parts recorded in another order get this tool's names",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit/001 - 02 - Chapter Two.m4a": B64(b"old 2"),
+                  "AUDIOBOOKS/Hobbit/002 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
+                                           "files": [{"name": "001 - 02 - Chapter Two.m4a", "ino": "2"},
+                                                     {"name": "002 - 01 - Chapter One.m4a", "ino": "1"}]}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        {"name": "changed on the server, a record whose files are not a list",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
+                                           "files": "001 - 01 - Chapter One.m4a"}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
         {"name": "zip into a folder that has some parts", "items": [hobbit], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a":
                   B64(b"partial")},
