@@ -493,6 +493,27 @@ class TestPullByBytes(unittest.TestCase):
         st = device.status(str(self.dev), "AUDIOBOOKS", [newer], read_tags=False)
         self.assertFalse(st["both"][0]["stale"])
 
+    def test_a_book_just_embedded_is_not_shown_as_changed_on_the_server(self):
+        """Embedding rewrites the book's files, and Audiobookshelf moves its
+        updatedAt for that. The time the listing gave from before the embed
+        would mark the book changed the moment it was copied."""
+        class Bumps(Server):
+            updated = 100
+
+            def item(self, item_id):
+                return dict(super().item(item_id), updatedAt=self.updated)
+
+            def embed_metadata(self, item_id):
+                super().embed_metadata(item_id)
+                self.updated = 150
+
+        s = Bumps({"111": book_file()})
+        self.assertEqual(sync.pull(s, [dict(ITEM, updatedAt=100)], self.opts)["errors"], [])
+        self.assertEqual(s.embeds, ["li_1"])
+        self.assertEqual(self.rec()["itemUpdatedAt"], 150)
+        st = device.status(str(self.dev), "AUDIOBOOKS", [dict(ITEM, updatedAt=150)], read_tags=False)
+        self.assertFalse(st["both"][0]["stale"])
+
     def test_a_player_pulled_out_mid_download_is_not_made_again(self):
         s = Server({"111": book_file(), "222": book_file()})
         dev = self.dev

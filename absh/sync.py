@@ -476,6 +476,12 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
             refetch = True
             full = _full_item(client, item) or full
             files = embed.audio_files(full)
+            # The embed rewrote the book's files, and Audiobookshelf moves its
+            # updatedAt for that. The record takes the new time, or the book
+            # would show as changed on the server as soon as it was copied.
+            after = full.get("updatedAt") or 0
+            if isinstance(after, (int, float)) and after > (item.get("updatedAt") or 0):
+                item = dict(item, updatedAt=after)
     elif had != {digest}:
         digest = None               # not embedded, or embedded before a change
 
