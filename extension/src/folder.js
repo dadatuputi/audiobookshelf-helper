@@ -1465,6 +1465,9 @@
     const rep = report();
     for (let name of names) {
       name = String(name);
+      // Failures kept by the name asked for too, as sync.remove keeps them:
+      // the extension knows a removal by its name.
+      rep.book = name;
       if (!name || name === "." || name === ".." || pathName(name) !== name || name.includes("\\")) {
         rep.fail(name, "refusing a name that is not a single entry");
         continue;
@@ -1484,6 +1487,7 @@
         rep.fail(name, explain(e));
       }
     }
+    rep.book = null;
     if (rep.removed.length) await forgetIndex(dev, rep.removed);
     return rep;
   }
@@ -1618,12 +1622,43 @@
     return libs[0].id;
   }
 
+  /** host.cmd_pull: the books asked for by id, from one library - all of
+   *  it when none is named. An id the library does not have - deleted since
+   *  the page was drawn, or in another library - fails by its id. Left out,
+   *  the extension heard nothing about it and counted it as copied. */
+  async function pullIds(c, dev, lib, ids, cfg, emit = () => {}) {
+    ids = ids.map(String);
+    const wanted = new Set(ids);
+    const items = (await c.items(lib)).filter((i) => !wanted.size || wanted.has(i.id));
+    if (!items.length && !wanted.size) throw new Error("no matching books to pull");
+    const rep = items.length ? await pull(c, dev, items, cfg, emit) : report();
+    const found = new Set(items.map((i) => i.id));
+    for (const id of wanted) {
+      if (found.has(id)) continue;
+      rep.book = id;
+      rep.fail(id, "not in this library");
+      rep.book = null;
+    }
+    return rep;
+  }
+
   async function ping(msg) {
     const cfg = settings(msg);
     const st = await handleState();
     const gaps = missing(cfg);
     return { ok: true, backend: "folder", tags: "builtin", folder: st.name, access: st.state,
              configured: !gaps.length, missing: gaps };
+  }
+
+  /** host.cmd_push's upload folder. The saved folder belongs to the saved
+   *  library, and a page on another library sends its own, so the folder is
+   *  kept only when that library has it; otherwise the book goes into the
+   *  library's first folder rather than into the saved library. A folder
+   *  with no id is no place to upload to, so it does not count as one. */
+  async function uploadFolder(c, lib, folder) {
+    const folders = (await c.libraryFolders(lib)).map((f) => f && f.id).filter(Boolean);
+    if (!folders.length) throw new Error("that library has no folder to upload into");
+    return folders.includes(folder) ? folder : folders[0];
   }
 
   /** Every command the helper answers that the folder can, by name.
@@ -1656,22 +1691,13 @@
       case "pull": {
         const dev = await openDevice();
         const c = await clientFor(cfg, fetchImpl);
-        const lib = await libraryId(c, cfg, msg);
-        const wanted = new Set(msg.ids || []);
-        const items = (await c.items(lib)).filter((i) => !wanted.size || wanted.has(i.id));
-        if (!items.length) throw new Error("no matching books to pull");
-        return pull(c, dev, items, cfg, emit);
+        return pullIds(c, dev, await libraryId(c, cfg, msg), msg.ids || [], cfg, emit);
       }
       case "push": {
         const dev = await openDevice();
         const c = await clientFor(cfg, fetchImpl);
         const lib = await libraryId(c, cfg, msg);
-        let folder = msg.folderId || cfg.folderId;
-        if (!folder) {
-          const folders = await c.libraryFolders(lib);
-          if (!folders.length) throw new Error("that library has no folder to upload into");
-          folder = folders[0].id;
-        }
+        const folder = await uploadFolder(c, lib, msg.folderId || cfg.folderId);
         const entries = await scan(dev, cfg.subdir, cfg.folderTemplate);
         const names = new Set(msg.names || []);
         const chosen = entries.filter((e) => !names.size || names.has(e.name));
@@ -1696,7 +1722,7 @@
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,
     // the device
-    scan, diff, serialisable, pull, push, remove, loadIndex,
+    scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex,
     client, settings, run, AbsError,
     // the stored handle
     loadHandle, saveHandle, forgetHandle, handleState,

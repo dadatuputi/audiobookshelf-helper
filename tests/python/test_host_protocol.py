@@ -230,6 +230,51 @@ class TestCopyAgain(unittest.TestCase):
         self.assertFalse(self.run_pull({"ids": ["a"]}).get("force"))
 
 
+class TestPullMissing(unittest.TestCase):
+    """An id the chosen library does not have is a failure of that book, by
+    its id - not left out, which the extension counted as copied."""
+
+    def run_pull(self, ids, have=("a",)):
+        from unittest import mock
+        asked = {}
+
+        class C:
+            def items(self, lib):
+                asked["lib"] = lib
+                return [{"id": i, "title": i.upper()} for i in have]
+
+        def pull(client, items, cfg, emit):
+            rep = H.sync_mod.Report()
+            rep["books"] = len(items)
+            asked["pulled"] = [i["id"] for i in items]
+            return rep
+        with tempfile.TemporaryDirectory() as dev, \
+                mock.patch.object(H, "client_for", lambda cfg: C()), \
+                mock.patch.object(H.sync_mod, "pull", pull):
+            out = H.handle({"cmd": "pull", "ids": ids, "devicePath": dev, "libraryId": "L2"})
+        return out, asked
+
+    def test_a_missing_id_fails_by_id(self):
+        out, asked = self.run_pull(["a", "gone"])
+        self.assertTrue(out["ok"])
+        self.assertEqual(asked, {"lib": "L2", "pulled": ["a"]})
+        self.assertEqual(list(out["failed"]), ["gone"])
+        self.assertIn("not in this library", out["failed"]["gone"])
+        self.assertEqual(len(out["errors"]), 1)
+        self.assertTrue(out["errors"][0].startswith("gone: "))
+
+    def test_none_found_still_answers_for_each(self):
+        out, asked = self.run_pull(["x", "y"])
+        self.assertTrue(out["ok"])
+        self.assertNotIn("pulled", asked)          # nothing to copy, nothing swept
+        self.assertEqual(sorted(out["failed"]), ["x", "y"])
+
+    def test_pull_everything_from_an_empty_library_is_an_error(self):
+        out, _ = self.run_pull([], have=())
+        self.assertFalse(out["ok"])
+        self.assertIn("no matching books", out["error"])
+
+
 class TestWirePayload(unittest.TestCase):
     def test_status_does_not_leak_filesystem_paths(self):
         st = {"both": [{"name": "a", "kind": "file", "bytes": 1, "files": 1,
@@ -272,3 +317,61 @@ class Watch(unittest.TestCase):
         self.assertEqual(unframe(buf.getvalue()), [{"event": "devices-changed"}])
 
 
+
+
+class TestPushFolder(unittest.TestCase):
+    """Upload goes into a folder of the library it is sent to. The saved
+    folder belongs to the saved library, so on a page for another library it
+    would put the book in the wrong one. The same cases hold folder.js in
+    tests/js/folder.test.js."""
+
+    FOLDERS = {"A": [{"id": "fa1"}, {"id": "fa2"}], "B": [{"id": "fb1"}, {"id": "fb2"}],
+               "E": [], "M": [{"id": ""}, {"id": "fm1"}], "N": [{"id": ""}, {"id": None}, {}]}
+
+    def run_push(self, msg, saved_folder="fa2"):
+        from unittest import mock
+        seen = {}
+        folders = self.FOLDERS
+
+        class C:
+            def library_folders(self, lib):
+                return folders[lib]
+
+        def push(client, chosen, opts, emit):
+            seen.update(libraryId=opts["libraryId"], folderId=opts["folderId"])
+            return {"books": 0}
+        with tempfile.TemporaryDirectory() as dev:
+            (Path(dev) / "AUDIOBOOKS").mkdir()
+            (Path(dev) / "AUDIOBOOKS" / "x.m4a").write_bytes(b"x")
+            with mock.patch.object(H, "client_for", lambda cfg: C()), \
+                    mock.patch.object(H.sync_mod, "push", push), \
+                    mock.patch.object(H.config_mod, "config_path",
+                                      lambda p=None: Path(dev) / "no-config.json"):
+                H.cmd_push(dict(msg, devicePath=dev, subdir="AUDIOBOOKS",
+                                folderId=saved_folder), lambda e: None)
+        return seen
+
+    def test_the_saved_folder_on_its_own_library(self):
+        self.assertEqual(self.run_push({"libraryId": "A"}),
+                         {"libraryId": "A", "folderId": "fa2"})
+
+    def test_another_library_gets_its_own_first_folder(self):
+        self.assertEqual(self.run_push({"libraryId": "B"}),
+                         {"libraryId": "B", "folderId": "fb1"})
+
+    def test_no_saved_folder_takes_the_first(self):
+        self.assertEqual(self.run_push({"libraryId": "A"}, saved_folder=""),
+                         {"libraryId": "A", "folderId": "fa1"})
+
+    def test_a_library_with_no_folder_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no folder"):
+            self.run_push({"libraryId": "E"})
+
+    def test_a_folder_with_no_id_is_not_one_to_upload_to(self):
+        # No folder saved, and a folder with no id would match it.
+        self.assertEqual(self.run_push({"libraryId": "M"}, saved_folder=""),
+                         {"libraryId": "M", "folderId": "fm1"})
+
+    def test_a_library_whose_folders_have_no_ids_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no folder"):
+            self.run_push({"libraryId": "N"})

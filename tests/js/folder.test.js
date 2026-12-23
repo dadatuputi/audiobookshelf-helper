@@ -410,6 +410,39 @@ describe("the commands, with a server and no browser", () => {
   });
 });
 
+describe("pulling by id, as the helper's cmd_pull does", () => {
+  const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
+                blob: new Blob([Buffer.from("audio")]) };
+  const client = (ids, seen = {}) => ({
+    async items(lib) {
+      seen.lib = lib;
+      return ids.map((id) => ({ id, title: id.toUpperCase(), author: "Au" }));
+    },
+    async download() { return one; },
+  });
+
+  it("fails an id the library does not have, by that id, and copies the rest", async () => {
+    const seen = {};
+    const rep = await F.pullIds(client(["a"], seen), new MemDir(), "lib2", ["a", "gone"],
+                                { subdir: "AUDIOBOOKS" });
+    expect(seen.lib).toBe("lib2");
+    expect(rep.books).toBe(1);
+    expect(rep.failed).toEqual({ gone: "not in this library" });
+    expect(rep.errors).toEqual(["gone: not in this library"]);
+  });
+
+  it("answers for each when none is there", async () => {
+    const rep = await F.pullIds(client([]), new MemDir(), "lib2", ["x", "y"], { subdir: "AUDIOBOOKS" });
+    expect(Object.keys(rep.failed)).toEqual(["x", "y"]);
+    expect(rep.books).toBe(0);
+  });
+
+  it("refuses to pull everything from an empty library", async () => {
+    await expect(F.pullIds(client([]), new MemDir(), "lib2", [], { subdir: "AUDIOBOOKS" }))
+      .rejects.toThrow("no matching books to pull");
+  });
+});
+
 describe("the player unplugged mid-run", () => {
   // absh/sync.py TestUnplugged: stop, say what is left, fail nothing.
   const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
@@ -436,5 +469,32 @@ describe("the player unplugged mid-run", () => {
     unplug(dev);
     const rep = await F.pull({ async download() { return one; } }, dev, books, { subdir: "AUDIOBOOKS" });
     expect([rep.books, rep.errors, rep.interrupted]).toEqual([0, [], ["b1", "b2", "b3"]]);
+  });
+});
+
+describe("the upload folder, as the helper's cmd_push picks it", () => {
+  // The same cases as tests/python/test_host_protocol.py TestPushFolder.
+  const FOLDERS = { A: [{ id: "fa1" }, { id: "fa2" }], B: [{ id: "fb1" }, { id: "fb2" }], E: [],
+                    M: [{ id: "" }, { id: "fm1" }], N: [{ id: "" }, { id: null }, {}] };
+  const c = { async libraryFolders(lib) { return FOLDERS[lib]; } };
+
+  it("keeps the saved folder on its own library", async () => {
+    expect(await F.uploadFolder(c, "A", "fa2")).toBe("fa2");
+  });
+  it("gives another library its own first folder", async () => {
+    expect(await F.uploadFolder(c, "B", "fa2")).toBe("fb1");
+  });
+  it("takes the first folder when none is saved", async () => {
+    expect(await F.uploadFolder(c, "A", "")).toBe("fa1");
+  });
+  it("refuses a library with no folder", async () => {
+    await expect(F.uploadFolder(c, "E", "fa2")).rejects.toThrow("no folder");
+  });
+  it("does not count a folder with no id as one to upload to", async () => {
+    // No folder saved, and a folder with no id would match it.
+    expect(await F.uploadFolder(c, "M", "")).toBe("fm1");
+  });
+  it("refuses a library whose folders have no ids", async () => {
+    await expect(F.uploadFolder(c, "N", "fa2")).rejects.toThrow("no folder");
   });
 });

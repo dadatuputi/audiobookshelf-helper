@@ -435,7 +435,10 @@ async function viaFolder(type, msg, onProgress) {
     Promise.resolve(browser.runtime.getPlatformInfo()).catch(() => {});
   }, 20_000);
   try {
-    const r = await FOLDER.run(type, { ...(await cfg()), ...FOLDER_ARGS[type](msg) },
+    // A field the request leaves out keeps the saved setting, as the helper's
+    // own settings do; spread as undefined, it would erase it.
+    const args = Object.fromEntries(Object.entries(FOLDER_ARGS[type](msg)).filter(([, v]) => v !== undefined));
+    const r = await FOLDER.run(type, { ...(await cfg()), ...args },
                                onProgress || undefined);
     if (type === "libraries") return r.libraries;
     if (type === "folders") return r.folders;
@@ -455,13 +458,32 @@ async function pingEither() {
   return p.ok ? p : { ...p, folderAvailable: true };
 }
 
+/** Whether a shelf just read is the popup's, kept for a popup opened
+ *  mid-copy. The popup shows the saved library, or the helper's default -
+ *  the first library - when none is saved. Every library page names its own
+ *  library, so a read of that same one is kept too; a page on another
+ *  library must not replace it. */
+async function popupShelf(msg, st) {
+  if (!msg.libraryId) return true;
+  if (!st || !st.libraryId) return false;
+  const saved = (await cfg()).libraryId;
+  if (saved) return st.libraryId === saved;
+  if (LAST_STATUS && LAST_STATUS.libraryId) return st.libraryId === LAST_STATUS.libraryId;
+  try {
+    const r = await route({ type: "libraries" });
+    return !!(r.ok && r.data && r.data.length && r.data[0].id === st.libraryId);
+  } catch {
+    return false;
+  }
+}
+
 /* --------------------------------------------------------------- routing */
 async function route(msg, onProgress) {
   const type = msg && msg.type;
   if (FOLDER) {
     if (FOLDER_ARGS[type] && (await backend()) === "folder") {
       const data = await viaFolder(type, msg, onProgress);
-      if (type === "status") LAST_STATUS = data;
+      if (type === "status" && (await popupShelf(msg, data))) LAST_STATUS = data;
       return { ok: true, data };
     }
     if (type === "ping") return { ok: true, data: await pingEither() };
@@ -478,15 +500,17 @@ async function route(msg, onProgress) {
     case "devices":   return { ok: true, data: (await call("devices")).devices };
     case "group":     return { ok: true, data: (await call("group", { kind: msg.kind, id: msg.id,
                                                                      libraryId: msg.libraryId })).ids };
-    case "status":
-      LAST_STATUS = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false });
+    case "status": {
+      const st = await call("status", { libraryId: msg.libraryId, readTags: msg.readTags !== false });
+      if (await popupShelf(msg, st)) LAST_STATUS = st;
       // The player answered: a run waiting for it can carry on.
       if (JOBS.paused && !RESUMING) setTimeout(tryResume, 0);
-      return { ok: true, data: LAST_STATUS };
+      return { ok: true, data: st };
+    }
     case "lastStatus": return { ok: true, data: LAST_STATUS };
     case "cover":      return { ok: true, data: await cover(msg.id) };
     case "jobAdd":    return { ok: true, data: addJob(msg.op, msg.items || [], msg.player, msg.writeTags,
-                                                    !!msg.force) };
+                                                    !!msg.force, msg.libraryId) };
     case "tagsAsk":   return { ok: true, data: await tagsAsk() };
     case "tagsRemember":
       await browser.storage.local.set({ writeTags: msg.value === "always" ? "always" : "never" });
@@ -628,7 +652,7 @@ function tagsArg(v) {
   return typeof v === "boolean" ? { writeTags: v } : {};
 }
 
-function addJob(op, items, player, writeTags, force = false) {
+function addJob(op, items, player, writeTags, force = false, libraryId = "") {
   // A run is everything queued from idle until idle again - ten covers
   // clicked one after another are one run of ten, whatever the jobs. Counted
   // as a run, so a finished book is "2 of 10", not gone from "1 of 9".
@@ -640,6 +664,8 @@ function addJob(op, items, player, writeTags, force = false) {
     ...(op === "pull" && typeof writeTags === "boolean" ? { writeTags } : {}),
     // Force copy: books already on the player, checked file by file.
     ...(op === "pull" && force ? { force: true } : {}),
+    // The library the page showed: its ids mean nothing in another one.
+    ...(op === "pull" && libraryId ? { libraryId: String(libraryId) } : {}),
     items: items.map((i) => ({ key: i.key, ref: i.ref, title: i.title || i.ref,
                               bytes: Number(i.bytes) || 0, state: "waiting", done: 0, total: 0,
                               // The room it takes on the player, when that is not its size.
@@ -682,6 +708,7 @@ async function runJobs() {
     const todo = job.items.filter((i) => i.state !== "done");
     const refs = todo.map((i) => i.ref);
     const msg = job.op === "pull" ? { type: "pull", ids: refs, ...(job.force ? { force: true } : {}),
+                                          ...(job.libraryId ? { libraryId: job.libraryId } : {}),
                                           ...tagsArg(job.writeTags) }
       : { type: job.op, names: refs };
     let left = new Set();
@@ -692,18 +719,21 @@ async function runJobs() {
       // The player went away partway: those were not tried, and wait for it.
       left = new Set(job.result.interrupted || []);
       if (left.size) JOBS.paused = { why: "player", player: job.player, since: Date.now() };
-      // An error line reads "<title>: why"; those items failed, the rest are done.
+      // An error line reads "<title>: why" - "<name>: why" for a removal,
+      // which knows the entry by its name; those items failed, the rest are
+      // done.
       const errs = (job.result.errors || []).map(String);
       // A note is worth saying but the book is fine - copied without tags.
       const notes = (job.result.notes || []).map(String);
       for (const it of todo) {
         if (left.has(it.ref)) { it.state = "waiting"; continue; }
-        // By id where the result says, since two editions can share a title
-        // and "<title>: why" cannot tell them apart; by title from a helper
-        // too old to say.
+        // By id (a removal's by name) where the result says, since two
+        // editions can share a title and "<title>: why" cannot tell them
+        // apart; by the line's lead from a helper too old to say.
+        const lead = job.op === "remove" ? it.ref : it.title;
         const byTitle = (lines) => {
-          const hit = lines.find((e) => e.startsWith(`${it.title}:`));
-          return hit ? hit.slice(it.title.length + 1).trim() : "";
+          const hit = lines.find((e) => e.startsWith(`${lead}:`));
+          return hit ? hit.slice(lead.length + 1).trim() : "";
         };
         const { failed, noted, wrote } = job.result;
         const bad = (failed && failed[it.ref]) || byTitle(errs);
@@ -1011,4 +1041,8 @@ if (browser.runtime.onStartup) {
 }
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.absUrl) syncContentScript();
+  // The shelf kept for the popup is the saved library's. Saved anew, or
+  // unsaved, it is another library's now, and popupShelf would otherwise go
+  // on measuring every read against it.
+  if (area === "local" && changes.libraryId) LAST_STATUS = null;
 });

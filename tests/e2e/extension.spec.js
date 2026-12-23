@@ -141,8 +141,10 @@ function startAbs() {
         ]);
       }
       if (req.url.includes("/items")) {
+        // A second library, which has only Holes.
+        const books = req.url.startsWith("/api/libraries/lib2/") ? BOOKS.filter((b) => b.id === "bk2") : BOOKS;
         return send({
-          results: BOOKS.map((b) => ({
+          results: books.map((b) => ({
             id: b.id, relPath: b.relPath, size: REPORTED_SIZE[b.id] || 2048,
             media: { numTracks: 1, duration: b.duration || 0,
                      metadata: { title: b.title, authorName: b.author,
@@ -991,6 +993,111 @@ test.describe("full loop in a real browser", () => {
     await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
     await expect(pop.locator("#jobBox")).toContainText(`Copied ${BOOKS.length} to`, { timeout: 20_000 });
     await pop.close();
+  });
+});
+
+/* What the background makes of a job's answer: a book that failed is not
+ * counted as done, whichever way it failed. */
+test.describe("a job's failures", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension and a native host");
+  let env;
+  test.beforeAll(async () => {
+    const { srv, port } = await startAbs();
+    const { lib, dev } = makeLibrary();
+    const absUrl = `http://127.0.0.1:${port}${BASE}`;
+    process.env.ABSH_DEVICE_ROOTS = dev;
+    const ctx = await launch(makeProfile(`${absUrl}/*`));
+    env = { ctx, srv, lib, dev, absUrl };
+    await (await configure(ctx, env)).close();
+  });
+  test.afterAll(async () => {
+    await env?.ctx?.close();
+    env?.srv?.close();
+  });
+
+  const run = async (job) => {
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const last = await page.evaluate(async (job) => {
+      const { data: added } = await chrome.runtime.sendMessage({ type: "jobAdd", player: "test", ...job });
+      const id = Math.max(...[added.current, ...added.queue].filter(Boolean).map((j) => j.id));
+      for (;;) {
+        const { data } = await chrome.runtime.sendMessage({ type: "jobState" });
+        if (data.last && data.last.id === id) return data.last;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }, job);
+    await page.close();
+    return Object.fromEntries(last.items.map((i) => [i.ref, [i.state, i.error || ""]]));
+  };
+
+  test("a book the page's library does not have fails, and the rest copy from that library",
+    async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const got = await run({ op: "pull", libraryId: "lib2",
+      items: BOOKS.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+    expect(got).toEqual({ bk1: ["failed", "not in this library"], bk2: ["done", ""] });
+    expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
+  });
+
+  test("a removal that fails is not reported as removed", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    writeFileSync(join(env.dev, "AUDIOBOOKS", "Louis Sachar - Holes.m4a"), "audio");
+    const got = await run({ op: "remove", items: [
+      { key: "x", ref: "Nobody - Missing.m4a", title: "Missing" },
+      { key: "bk2", ref: "Louis Sachar - Holes.m4a", title: "Holes" }] });
+    expect(got).toEqual({ "Nobody - Missing.m4a": ["failed", "not on the device"],
+                          "Louis Sachar - Holes.m4a": ["done", ""] });
+    expect(deviceFiles(env.dev)).toEqual([]);
+  });
+});
+
+/* Every library page now names its library when it reads the player, so the
+ * shelf kept for the popup - the one it shows when it opens mid-copy - must
+ * still follow a page that reads the popup's own library, and only that. */
+test.describe("the popup's cached shelf", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension and a native host");
+  let env;
+  test.beforeAll(async () => {
+    const { srv, port } = await startAbs();
+    const { lib, dev } = makeLibrary();
+    const absUrl = `http://127.0.0.1:${port}${BASE}`;
+    process.env.ABSH_DEVICE_ROOTS = dev;
+    const ctx = await launch(makeProfile(`${absUrl}/*`));
+    env = { ctx, srv, lib, dev, absUrl };
+    await (await configure(ctx, env)).close();
+  });
+  test.afterAll(async () => {
+    await env?.ctx?.close();
+    env?.srv?.close();
+  });
+
+  test("keeps a page's read of the popup's library, and not another's", async () => {
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const kept = (libraryId) => page.evaluate(async (libraryId) => {
+      await chrome.runtime.sendMessage({ type: "status", libraryId });
+      const { data } = await chrome.runtime.sendMessage({ type: "lastStatus" });
+      return data && data.libraryId;
+    }, libraryId);
+    // None saved: the popup shows the helper's default, the first library.
+    expect(await kept("lib2")).toBeFalsy();
+    expect(await kept("lib1")).toBe("lib1");
+    expect(await kept("lib2")).toBe("lib1");
+    // Saved: the popup shows that one.
+    await page.evaluate(() => chrome.storage.local.set({ libraryId: "lib2" }));
+    expect(await kept("lib2")).toBe("lib2");
+    expect(await kept("lib1")).toBe("lib2");
+    // Unsaved again: the shelf kept was the old saved library's, not the
+    // popup's now, and it must not stand in for the first library.
+    await page.evaluate(() => chrome.storage.local.remove("libraryId"));
+    await expect.poll(() => page.evaluate(async () =>
+      (await chrome.runtime.sendMessage({ type: "lastStatus" })).data)).toBeNull();
+    expect(await kept("lib1")).toBe("lib1");
+    expect(await kept("lib2")).toBe("lib1");
+    await page.close();
   });
 });
 
