@@ -260,6 +260,7 @@ class TestClient(unittest.TestCase):
         body, ctype = _encode_multipart(
             {"library": "lib1", "title": "T", "series": None},
             [("file0", "Book.m4b", b"\x00\x01\xff audio")])
+        body = body.read()
         msg = message_from_bytes(b"Content-Type: " + ctype.encode()
                                  + b"\r\nMIME-Version: 1.0\r\n\r\n" + body)
         self.assertTrue(msg.is_multipart())
@@ -270,6 +271,95 @@ class TestClient(unittest.TestCase):
         self.assertEqual(parts["file0"].get_payload(decode=True), b"\x00\x01\xff audio")
         self.assertEqual(parts["file0"].get_param("filename",
                                                   header="content-disposition"), "Book.m4b")
+
+    def test_multipart_escapes_quotes_and_line_breaks_in_a_filename(self):
+        # Unescaped, a quote ends the filename early and a CR/LF starts a new
+        # header line inside the part - the request is malformed, or worse,
+        # says something else. Browsers percent-encode exactly these three
+        # (HTML spec, multipart/form-data encoding algorithm).
+        name = 'He said "hi"\r\nContent-Type: text/html.mp3'
+        body, ctype = _encode_multipart({"ti\"tle": "T"}, [("file0", name, b"audio")])
+        raw = body.read()
+        self.assertIn(b'filename="He said %22hi%22%0D%0AContent-Type: text/html.mp3"', raw)
+        self.assertIn(b'name="ti%22tle"', raw)
+        msg = message_from_bytes(b"Content-Type: " + ctype.encode()
+                                 + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw)
+        parts = msg.get_payload()
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[1].get_content_type(), "audio/mpeg")
+        self.assertEqual(parts[1].get_payload(decode=True), b"audio")
+
+    def test_multipart_streams_a_file_rather_than_holding_it(self):
+        """A book is hundreds of MB; reading it whole (and joining a copy)
+        put twice that in memory on whatever machine the helper runs on."""
+        import tracemalloc
+        big = Path(tempfile.mkdtemp()) / "Book.m4b"
+        self.addCleanup(shutil.rmtree, big.parent, ignore_errors=True)
+        size = 32 * 1024 * 1024
+        with open(big, "wb") as f:                     # sparse where it can be
+            f.write(b"head")
+            f.seek(size - 4)
+            f.write(b"tail")
+        tracemalloc.start()
+        try:
+            body, _ = _encode_multipart({"title": "T"}, [("file0", "Book.m4b", big)])
+            sent = 0
+            last = b""
+            while True:
+                block = body.read(64 * 1024)
+                if not block:
+                    break
+                sent += len(block)
+                last = (last + block)[-64:]
+            body.close()
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(sent, body.length)
+        self.assertGreater(sent, size)
+        self.assertIn(b"tail", last)
+        self.assertLess(peak, 4 * 1024 * 1024, f"peak {peak} bytes while streaming")
+
+    def test_upload_sends_the_file_with_an_exact_content_length(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        seen = {}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                seen["length"] = self.headers.get("Content-Length")
+                seen["chunked"] = self.headers.get("Transfer-Encoding")
+                seen["ctype"] = self.headers.get("Content-Type")
+                seen["body"] = self.rfile.read(int(seen["length"]))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        src = Path(tempfile.mkdtemp()) / "a.mp3"
+        self.addCleanup(shutil.rmtree, src.parent, ignore_errors=True)
+        src.write_bytes(os.urandom(300_000))
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = Client(f"http://127.0.0.1:{srv.server_address[1]}", "k")
+            c.upload("lib1", "fol1", "T", "A", [('Bad "name".mp3', src)])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertIsNone(seen["chunked"])
+        self.assertEqual(int(seen["length"]), len(seen["body"]))
+        msg = message_from_bytes(b"Content-Type: " + seen["ctype"].encode()
+                                 + b"\r\nMIME-Version: 1.0\r\n\r\n" + seen["body"])
+        parts = {p.get_param("name", header="content-disposition"): p
+                 for p in msg.get_payload()}
+        self.assertEqual(parts["file0"].get_payload(decode=True), src.read_bytes())
+        self.assertEqual(parts["file0"].get_param("filename", header="content-disposition"),
+                         "Bad %22name%22.mp3")
+        self.assertEqual(parts["title"].get_payload(), "T")
 
     def test_http_errors_are_explained(self):
         import urllib.error
