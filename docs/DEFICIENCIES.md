@@ -6,7 +6,7 @@ and can be wrong in public. Every claim here was checked against the code or
 a real run on the date noted; where something is believed rather than
 verified, it says so.
 
-Last reviewed: 2026-10-14, after `v1.0.0-alpha.7`. Status lines record what
+Last reviewed: 2026-12-23, after Audiobookshelf v3 support (N18). Status lines record what
 changed since an entry was written, with the commit or release that did it.
 CI runs the helper's suite on Windows, macOS and Linux under Python 3.9, 3.11
 and 3.13, and the real-server suite in Chromium and Firefox against both ends
@@ -499,6 +499,20 @@ on the player. **Done in the helper** (CLI, TUI, extension through the helper):
 whole, with no embed. It could call the same endpoint, but its downloads are
 whole books, so it would re-copy every embedded book in full; the setting says
 it needs the helper, and the question is not asked in folder mode.
+
+### N18. Audiobookshelf v3 replaced the web client — FIXED (2026-12-23)
+v3.0.0 (2026-12-21) swapped the Vue client for a React one, moved the server
+to TypeScript on Node 24, and dropped the legacy user token. The daily
+upstream watch went red (#19): the harness could not build v3, and once it
+could, 10 of 12 real-server tests failed, all in the page UI; the API side
+was unchanged. **Status:** PR #20. The harness builds v3 (`build:server`,
+`fetch-client`, `REACT_CLIENT_PATH`) and reads `user.accessToken`; the page
+script tries v2's selectors first and then v3's (`[cy-id="MediaCard"]`, the
+item id from a React fiber prop, `[cy-id="library-toolbar"]`), so one script
+covers both. The real suite passes on v2.39.0, v3.0.0 and v3.0.1 in Chromium.
+Found on the way: the screenshots test passed only after an earlier test had
+ticked "Don't ask again"; run alone it waited on the tags question for good.
+It answers it now. **Unverified:** Firefox against v3 locally; CI runs it.
 
 ## Todo
 
