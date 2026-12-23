@@ -1441,7 +1441,16 @@
       const n = isPlainObject(f) ? f.name : null;
       if (!validName(n) || keptFolded.has(foldName(n))) continue;
       const h = await child(folder, n);
-      if (h && h.kind === "file") await folder.removeEntry(n).catch(() => {});
+      if (!h || h.kind !== "file") continue;
+      try {
+        await folder.removeEntry(n);
+      } catch {
+        continue;                   // a leftover is untidy, not a failed copy
+      }
+      // Its cue sheet, if this tool wrote one for it: alone it would be a
+      // list of chapters for nothing. One that names a kept file of the
+      // same stem is that file's, and removeCue leaves it.
+      await removeCue(folder, n);
     }
   }
 

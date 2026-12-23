@@ -553,6 +553,30 @@ def pull_cases():
                   "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": B64(b"not this")},
          "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
                                 "body": B64(zipped(disc[:2]))}}},
+        # A leftover's cue sheet goes with it when this tool wrote it for
+        # that file: alone it would be a list of chapters for nothing, shown
+        # by Rockbox as a book. Someone else's stays, and so does one of ours
+        # for a file that is kept, cue sheets on or off.
+        {"name": "copied again in fewer parts: our cue sheets of the old ones go",
+         "items": [hobbit], "opts": {"force": True},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": B64(b"old 2"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.cue": B64(cues.sheet(
+                      "Two", "002 - 02 - Chapter Two.m4a", [(0, "a"), (60, "b")]).encode("utf-8")),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.cue": B64(cues.sheet(
+                      "Three", "003 - Chapter Three.m4a", [(0, "a"), (60, "b")]).encode("utf-8")),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/004 - Chapter Four.m4a": B64(b"old 4"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/004 - Chapter Four.cue": B64(b"theirs\r\n"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit",
+                      "author": "J.R.R. Tolkien", "files": [
+                          {"name": "001 - 01 - Chapter One.m4a", "size": 5},
+                          {"name": "002 - 02 - Chapter Two.m4a", "size": 5},
+                          {"name": "003 - Chapter Three.m4a", "size": 5},
+                          {"name": "004 - Chapter Four.m4a", "size": 5}]}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
         # The player is FAT or exFAT, where a name differing only in case
         # opens the file written now: a recorded name like that is not a
         # leftover to delete. The tree holds no file under the recorded

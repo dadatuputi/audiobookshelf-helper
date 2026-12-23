@@ -362,6 +362,42 @@ class TestRemove(DeviceCase):
         self.assertEqual((self.root / "Book.cue").read_bytes(), body)
 
 
+class TestLeftovers(unittest.TestCase):
+    """A book's file the server's copy no longer has is deleted as a
+    leftover (sync._drop_leftovers). Its cue sheet would then be a list of
+    chapters for nothing, and Rockbox shows it as a book of its own."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def test_a_leftovers_sheet_of_ours_goes_with_it(self):
+        (self.folder / "001 - old.mp3").write_bytes(b"old")
+        (self.folder / "001 - old.cue").write_bytes(
+            cues.sheet("T", "001 - old.mp3", [(0, "a"), (5, "b")]).encode("utf-8"))
+        (self.folder / "001 - new.m4b").write_bytes(b"new")
+        sync._drop_leftovers(self.folder, {"files": [{"name": "001 - old.mp3"}]},
+                             {"001 - new.m4b"})
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["001 - new.m4b"])
+
+    def test_a_sheet_someone_else_wrote_stays(self):
+        (self.folder / "001 - old.mp3").write_bytes(b"old")
+        (self.folder / "001 - old.cue").write_text("theirs", encoding="utf-8")
+        sync._drop_leftovers(self.folder, {"files": [{"name": "001 - old.mp3"}]}, set())
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["001 - old.cue"])
+
+    def test_a_sheet_of_ours_for_a_kept_file_of_the_same_stem_stays(self):
+        # book.mp3 gone and book.m4b kept share book.cue; the sheet names
+        # the file it is for, and this one is the kept file's.
+        (self.folder / "book.mp3").write_bytes(b"old")
+        (self.folder / "book.m4b").write_bytes(b"new")
+        body = cues.sheet("T", "book.m4b", [(0, "a"), (5, "b")]).encode("utf-8")
+        (self.folder / "book.cue").write_bytes(body)
+        sync._drop_leftovers(self.folder, {"files": [{"name": "book.mp3"}]}, {"book.m4b"})
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["book.cue", "book.m4b"])
+        self.assertEqual((self.folder / "book.cue").read_bytes(), body)
+
+
 class TestSettings(unittest.TestCase):
     def test_words_for_yes_and_no(self):
         for v in (True, "true", "on", "1", "yes"):

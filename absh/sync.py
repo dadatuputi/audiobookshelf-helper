@@ -598,7 +598,11 @@ def _drop_leftovers(folder, rec, kept):
                 continue
             p.unlink()
         except OSError:
-            pass                    # a leftover is untidy, not a failed copy
+            continue                # a leftover is untidy, not a failed copy
+        # Its cue sheet, if this tool wrote one for it: alone it would be a
+        # list of chapters for nothing. One that names a kept file of the
+        # same stem is that file's, and _remove_cue leaves it.
+        _remove_cue(folder / cues_mod.cue_name(n), n)
 
 
 def _same_file(a, b):
