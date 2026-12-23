@@ -159,6 +159,40 @@ class TestDispatch(unittest.TestCase):
             p.wait()
             srv.close()
 
+    def test_ping_is_answered_while_an_update_waits_behind_a_copy(self):
+        """An update asked for mid-copy waits its turn behind the copy. Until it
+        starts, nothing has changed on disk, so ping is still this code's to
+        answer: held behind the update, it waited out the whole copy, tripped
+        the extension's ping timeout, and the helper was dropped mid-copy."""
+        import socket, threading
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(8)                                  # accepts into the backlog, never replies
+        dev = self.tmp / "player"
+        dev.mkdir()
+        self.cfg.write_text(json.dumps({"absUrl": f"http://127.0.0.1:{srv.getsockname()[1]}",
+                                        "apiKey": "k", "devicePath": str(dev)}))
+        p = subprocess.Popen([sys.executable, str(HOST_SCRIPT)], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, env=self.env)
+        got = []
+
+        def read():
+            n = struct.unpack("<I", p.stdout.read(4))[0]
+            got.append(json.loads(p.stdout.read(n)))
+        try:
+            p.stdin.write(frame([{"cmd": "pull", "rid": 1}, {"cmd": "update", "rid": 2},
+                                 {"cmd": "ping", "rid": 3}]))
+            p.stdin.flush()
+            t = threading.Thread(target=read, daemon=True)
+            t.start()
+            t.join(20)
+            self.assertEqual([m["rid"] for m in got], [3],
+                             f"ping waited behind the queued update: {got}")
+        finally:
+            p.kill()
+            p.wait()
+            srv.close()
+
     def test_unknown_command(self):
         r = self.run_host([{"cmd": "nope"}])[0]
         self.assertFalse(r["ok"])
@@ -183,6 +217,57 @@ class TestDispatch(unittest.TestCase):
     def test_the_api_key_is_never_echoed_back(self):
         r = self.run_host([{"cmd": "config"}])[0]
         self.assertEqual(r["config"]["apiKey"], "***")
+
+
+class TestUpdateGate(unittest.TestCase):
+    """Once an update has started replacing files, nothing else is answered
+    by this process: the code in memory is about to be the old code."""
+
+    def run_main(self, update_fn):
+        import queue, threading
+        from unittest import mock
+        inbox, out = queue.Queue(), queue.Queue()
+        with mock.patch.object(H, "read_msg", lambda stream=None: inbox.get()), \
+                mock.patch.object(H, "write_msg", lambda obj, stream=None: out.put(obj)), \
+                mock.patch.dict(H.COMMANDS, {"update": update_fn}):
+            t = threading.Thread(target=H.main, daemon=True)
+            t.start()
+            yield inbox, out
+            inbox.put(None)
+            t.join(20)
+
+    def test_ping_waits_once_the_update_has_started(self):
+        import queue, threading
+        started, release = threading.Event(), threading.Event()
+
+        def update(msg, emit):
+            started.set()
+            release.wait(20)
+            return {"ok": True, "updated": True, "restarting": True}
+        gen = self.run_main(update)
+        inbox, out = next(gen)
+        inbox.put({"cmd": "update", "rid": 1})
+        self.assertTrue(started.wait(20))
+        inbox.put({"cmd": "ping", "rid": 2})
+        with self.assertRaises(queue.Empty,
+                               msg="ping was answered by code being replaced"):
+            out.get(timeout=1)
+        release.set()
+        self.assertEqual(out.get(timeout=20)["rid"], 1)
+        # It restarted: the ping queued behind it is the next helper's to answer.
+        with self.assertRaises(queue.Empty):
+            out.get(timeout=1)
+        next(gen, None)
+
+    def test_an_update_that_did_not_restart_lets_ping_through_again(self):
+        import threading
+        gen = self.run_main(lambda msg, emit: {"ok": False, "error": "refused"})
+        inbox, out = next(gen)
+        inbox.put({"cmd": "update", "rid": 1})
+        self.assertEqual(out.get(timeout=20)["rid"], 1)
+        inbox.put({"cmd": "ping", "rid": 2})
+        self.assertEqual(out.get(timeout=20)["rid"], 2)
+        next(gen, None)
 
 
 class TestProgressOptIn(unittest.TestCase):

@@ -421,12 +421,14 @@ def main():
     """
     work = queue.Queue()
     threads = []
-    # How many update requests are queued or running. A count rather than a
-    # flag, because the gate has to open again: an update that is refused,
-    # fails, or finds nothing newer does not restart, and while the gate stayed
-    # shut every ping queued behind the next copy, outlived the extension's
-    # ping timeout, and got the helper dropped mid-copy.
-    updates = [0]
+    # Whether an update is running right now, as opposed to waiting its turn.
+    # Only a running one can be swapping files, so only then are the read-only
+    # commands held back: answered after the swap they would be the old code
+    # speaking from memory. An update that is merely queued - behind a copy,
+    # say - has changed nothing yet, and holding ping behind it held ping
+    # behind the whole copy: it outlived the extension's ping timeout and the
+    # helper was dropped mid-copy, copy and all.
+    updating = [False]
     gate = threading.Lock()
 
     def reader():
@@ -440,21 +442,18 @@ def main():
                 break
             send = _replier(msg.get("rid"))
             emit = send if msg.get("progress") else None
-            # Once an update is queued, nothing jumps ahead of it: a ping
-            # answered after the files are swapped would be the old code
-            # speaking from memory. If it restarts, what waits behind it is
-            # never answered here, and the next connection asks a new helper.
+            # While an update runs, everything waits behind it. If it restarts,
+            # what waited is never answered here, and the next connection asks
+            # a new helper.
             with gate:
-                if msg.get("cmd") == "update":
-                    updates[0] += 1
-                concurrent = msg.get("cmd") in CONCURRENT and not updates[0]
-            if concurrent:
-                t = threading.Thread(
-                    target=lambda m=msg, s=send, e=emit: s({**handle(m, e), "event": "done"}),
-                    name=f"absh-{msg.get('cmd')}", daemon=True)
-                t.start()
-                threads.append(t)
-            else:
+                concurrent = msg.get("cmd") in CONCURRENT and not updating[0]
+                if concurrent:
+                    t = threading.Thread(
+                        target=lambda m=msg, s=send, e=emit: s({**handle(m, e), "event": "done"}),
+                        name=f"absh-{msg.get('cmd')}", daemon=True)
+                    t.start()
+                    threads.append(t)
+            if not concurrent:
                 work.put((msg, send, emit))
         work.put(None)                  # stdin closed: finish what is queued, then stop
 
@@ -464,16 +463,26 @@ def main():
         if item is None:
             break
         msg, send, emit = item
+        is_update = msg.get("cmd") == "update"
+        if is_update:
+            with gate:
+                updating[0] = True
+                running = [t for t in threads if t.is_alive()]
+            # A read-only command that started before this one has to finish
+            # first, or it could import a module after the swap and answer
+            # half from new code. Bounded by the network timeouts inside it.
+            for t in running:
+                t.join()
         reply = handle(msg, emit)
         send({**reply, "event": "done"})
-        if msg.get("cmd") == "update":
+        if is_update:
             if reply.get("restarting") is True:
                 break               # see cmd_update: the files changed under us
             # Still the code that was loaded, so its answers are current again.
-            # What was read while the update waited is already queued behind
-            # it and keeps its place.
+            # What was read while the update ran is already queued behind it
+            # and keeps its place.
             with gate:
-                updates[0] -= 1
+                updating[0] = False
 
     # stdin closing is the caller hanging up on its side, but an answer already
     # being worked on is still owed to whoever reads stdout to the end - a
