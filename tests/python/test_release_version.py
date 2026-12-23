@@ -94,6 +94,16 @@ class TestRejects(unittest.TestCase):
                 RV.parse_tag(tag)
             self.assertIn("1 to 99", str(cm.exception))
 
+    def test_prerelease_number_with_a_leading_zero(self):
+        """rc.01 is not valid semver, so it cannot be read as rc.1: the
+        version strings would then disagree with the tag they came from."""
+        for tag in ("v1.0.0-rc.01", "v1.0.0-alpha.007", "v1.0.0-beta01"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                RV.parse_tag(tag)
+
+    def test_a_bare_kind_is_number_one(self):
+        self.assertEqual(RV.parse_tag("v1.0.0-beta")["semver"], "1.0.0-beta.1")
+
     def test_prerelease_number_that_spills_into_the_next_kind(self):
         """alpha.101 and beta.1 would both map to x.y.z.101."""
         for tag in ("v1.0.0-alpha.100", "v1.0.0-alpha.101", "v1.0.0-beta.100",

@@ -26,8 +26,11 @@ import argparse, json, re, sys
 TAG = re.compile(r"""
     ^v?
     (?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)
-    (?:-(?P<kind>alpha|beta|rc)\.?(?P<num>\d+)?)?
+    (?:-(?P<kind>alpha|beta|rc)\.?(?P<num>0|[1-9]\d*)?)?
     $""", re.X)
+# No leading zeros in the number, as semver requires: rc.01 read as rc.1
+# would give version strings that no longer match the tag. A bare 0 still
+# matches so that it gets the clearer "1 to 99" error below.
 
 # Keeps prereleases ordered among themselves inside Chrome's fourth component.
 # Each kind owns a block of 100, so the number has to stay within 1-99: 0 would
