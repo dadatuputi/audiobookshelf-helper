@@ -33,12 +33,16 @@ jobs:
         include:
           - os: ubuntu-24.04
             python: "3.9"
-          # macOS runners are what this CI waits on: twice in one week every
-          # macOS job queued for 15 minutes and was cancelled unstarted. So
-          # macOS gets one runner that tests all three Pythons in turn, rather
-          # than three runners. Each version still runs if another fails, and
-          # a failure names its version.
-          - os: macos-latest
+          # macOS runners are what this CI waits on: in December 2026 GitHub's
+          # arm64 macOS pool (macos-latest, macos-15, macos-26) repeatedly left
+          # jobs queued 15 minutes and cancelled them unstarted, while the Intel
+          # pool started them within a minute. So macOS runs on Intel, and on
+          # one runner that tests all three Pythons in turn, rather than three.
+          # Each version still runs if another fails, and a failure names its
+          # version. The native host is pure Python, so the architecture is
+          # the least of what this covers; move back to macos-latest once the
+          # arm64 pool keeps up.
+          - os: macos-26-intel
             python: "3.9\n3.11\n3.13"
             label: "3.9, 3.11, 3.13"
     steps:
