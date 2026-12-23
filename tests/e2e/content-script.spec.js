@@ -216,6 +216,54 @@ test.describe("content script behaviour", () => {
       .toMatchObject({ op: "pull", force: true, items: [{ ref: "li_1", title: "B" }] });
   });
 
+  /* A shelf with one cover, and a helper that has two books neither on the
+   * player. The page reuses that cover for another book as it scrolls. */
+  const shelfPage = async (page, deviceOnly = []) => {
+    await page.route("**/library/**", (r) => r.fulfill({ status: 200, contentType: "text/html",
+      body: `<!doctype html><html><body><div id="toolbar"></div>
+               <div id="book-card-0" data-absh-id="li_1"><div id="cover-area-0"></div></div>
+             </body></html>` }));
+    await page.addInitScript((deviceOnly) => {
+      window.SENT = [];
+      const answer = (m) => {
+        if (m.type === "status") {
+          return { backend: "native", both: [], free: {}, deviceOnly,
+                   serverOnly: [{ id: "li_1", title: "One", size: 1 },
+                                { id: "li_2", title: "Two", size: 2 }] };
+        }
+        if (m.type === "tagsAsk") return { ask: false, write: false };
+        if (m.type === "jobAdd") return { current: null, queue: [], last: null };
+        if (m.type === "remove") return { errors: [] };
+        return null;
+      };
+      window.browser = { runtime: {
+        sendMessage: (m) => { window.SENT.push(m); return Promise.resolve({ ok: true, data: answer(m) }); },
+        onMessage: { addListener() {} },
+      } };
+    }, deviceOnly);
+    await page.goto("https://abs.test/library/main");
+    await page.addScriptTag({ content: readFileSync(contentJs, "utf8") });
+  };
+
+  test("a cover reused for another book copies only that book", async ({ page }) => {
+    await shelfPage(page);
+    const strip = page.locator("#book-card-0 .absh-badge");
+    await expect(strip).toHaveText("Copy to player");
+    await expect(strip).toHaveAttribute("data-absh-id", "li_1");
+
+    // The app hands the same element to the next book.
+    await page.evaluate(() =>
+      document.getElementById("book-card-0").setAttribute("data-absh-id", "li_2"));
+    await expect(strip).toHaveAttribute("data-absh-id", "li_2");
+    await strip.click();
+    await expect.poll(() => page.evaluate(() => SENT.filter((m) => m.type === "jobAdd").length))
+      .toBe(1);
+    // Long enough for a second listener's copy to have been sent, if there were one.
+    await page.waitForTimeout(300);
+    const adds = await page.evaluate(() => SENT.filter((m) => m.type === "jobAdd"));
+    expect(adds.map((a) => a.items.map((i) => i.ref))).toEqual([["li_2"]]);
+  });
+
   test("a collection too big for the player says so instead of starting", async ({ page }) => {
     await groupPage(page, 5 * GB);
     const box = page.locator("#absh-group");

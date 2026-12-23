@@ -392,11 +392,14 @@
       strip.title = kind === "failed" && st.it.error ? st.it.error
         : kind === "update" ? `Changed in Audiobookshelf since it was copied. Update it on ${PLAYER}`
         : `Copy to ${PLAYER}`;
-      strip.addEventListener("click", (e) => {
+      // Assigned, not added: the app hands this cover to another book as the
+      // shelf scrolls, and the strip is kept. A listener added for each book
+      // would stay, so one click would copy every book the cover has shown.
+      strip.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();          // the cover would open the book
         copy(id);
-      });
+      };
     }
   }
 
