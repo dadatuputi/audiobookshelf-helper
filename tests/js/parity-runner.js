@@ -59,7 +59,9 @@
     const entries = (await F.loadIndex(dir)).entries;
     const out = {};
     for (const k of Object.keys(entries).sort(F.cmpCodePoints)) {
-      const { syncedAt, ...rest } = entries[k];   // eslint-disable-line no-unused-vars
+      const rec = entries[k];
+      if (!rec || typeof rec !== "object" || Array.isArray(rec)) { out[k] = rec; continue; }   // as read_index keeps it
+      const { syncedAt, ...rest } = rec;   // eslint-disable-line no-unused-vars
       out[k] = rest;
     }
     return out;

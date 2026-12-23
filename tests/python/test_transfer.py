@@ -672,6 +672,26 @@ class TestPullByBytes(unittest.TestCase):
         self.assertEqual((folder / "B.m4b").read_bytes(), book_file())
         self.assertEqual((folder / "A.m4b").read_bytes(), book_file(AUDIO[::-1]))
 
+    def test_a_record_whose_files_are_not_a_list_is_copied_over_not_a_crash(self):
+        """The index is the player's own file, so anything may be in it.
+        Files that are not a list say nothing of what was written: the book
+        is copied again, with tags, and the record put right."""
+        for bad in (5, "abc", {"name": "x"}, True):
+            with self.subTest(files=bad):
+                s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+                try:
+                    self.pull(s)
+                    folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+                    data = index_mod.load(str(self.dev))
+                    data["entries"][folder.name]["files"] = bad
+                    index_mod.save(str(self.dev), data)
+                    self.pull(s, force=True)
+                    rec = index_mod.load(str(self.dev))["entries"][folder.name]
+                    self.assertEqual(len(rec["files"]), 2)
+                finally:
+                    shutil.rmtree(self.dev)
+                    (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+
     def test_an_index_key_leading_out_of_the_books_folder_is_not_the_book(self):
         """The index is the player's own file. A key such as "../X" names a
         place outside the books folder: taken for the book's, it would be
