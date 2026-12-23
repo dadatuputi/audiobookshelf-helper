@@ -358,7 +358,8 @@ test.describe("content script behaviour", () => {
             : { backend: "native", libraryId: lib, free: {}, deviceOnly: [], both: [],
                 serverOnly: [{ id: "li_1", title: "One", size: 1 }] };
         }
-        if (m.type === "group") return ["li_8", "li_9"];
+        // A group's books are the library's own: asked of another, another's.
+        if (m.type === "group") return m.libraryId === "lib_2" ? ["li_8", "li_9"] : ["li_1"];
         if (m.type === "tagsAsk") return { ask: false, write: false };
         if (m.type === "jobAdd") return { current: null, queue: [], last: null };
         if (m.type === "push") return { errors: [] };
@@ -434,6 +435,46 @@ test.describe("content script behaviour", () => {
     const go = page.locator("#absh-group button", { hasText: "Copy collection to" });
     await expect(go).toHaveText(/1 left/);
     expect(await sent(page, "group")).toMatchObject([{ kind: "collection", id: "col_1", libraryId: "lib_2" }]);
+    await go.click();
+    await expect.poll(() => sent(page, "jobAdd"))
+      .toMatchObject([{ op: "pull", libraryId: "lib_2", items: [{ ref: "li_8" }] }]);
+  });
+
+  test("a v2 collection waits for the app's library rather than asking the default one", async ({ page }) => {
+    // page-hook.js stamps the app's library on its own schedule; on a slow
+    // machine the content script is up and asking first.
+    await twoLibraries(page, "/collection/col_1", `<!doctype html><html><body>
+      <div id="page-wrapper"><div class="row"><h1>Two</h1></div></div></body></html>`);
+    await page.waitForTimeout(400);
+    expect(await sent(page, "group")).toEqual([]);
+    await page.evaluate(() => {
+      window.$nuxt = { $store: { state: { libraries: { currentLibraryId: "lib_2" } } } };
+    });
+    await page.addScriptTag({ content: readFileSync(resolve(root, "extension/src/page-hook.js"), "utf8") });
+    const go = page.locator("#absh-group button", { hasText: "Copy collection to" });
+    await expect(go).toHaveText(/1 left/);
+    expect(await sent(page, "group")).toMatchObject([{ kind: "collection", id: "col_1", libraryId: "lib_2" }]);
+    await go.click();
+    await expect.poll(() => sent(page, "jobAdd"))
+      .toMatchObject([{ op: "pull", libraryId: "lib_2", items: [{ ref: "li_8" }] }]);
+  });
+
+  test("a v2 collection whose library turns up late drops the books it was given without one",
+    async ({ page }) => {
+    await twoLibraries(page, "/collection/col_1", `<!doctype html><html><body>
+      <div id="page-wrapper"><div class="row"><h1>Two</h1></div></div></body></html>`);
+    // Nothing says which library for long enough: the helper's choice it is.
+    await expect.poll(() => sent(page, "group"), { timeout: 5000 })
+      .toMatchObject([{ kind: "collection", id: "col_1" }]);
+    expect((await sent(page, "group"))[0].libraryId).toBeUndefined();
+    await page.evaluate(() => {
+      window.$nuxt = { $store: { state: { libraries: { currentLibraryId: "lib_2" } } } };
+    });
+    await page.addScriptTag({ content: readFileSync(resolve(root, "extension/src/page-hook.js"), "utf8") });
+    await expect.poll(async () => (await sent(page, "group")).map((m) => m.libraryId))
+      .toEqual([undefined, "lib_2"]);
+    const go = page.locator("#absh-group button", { hasText: "Copy collection to" });
+    await expect(go).toHaveText(/1 left/);
     await go.click();
     await expect.poll(() => sent(page, "jobAdd"))
       .toMatchObject([{ op: "pull", libraryId: "lib_2", items: [{ ref: "li_8" }] }]);

@@ -628,6 +628,24 @@
     return queuePull(items);
   }
 
+  /* v2 leaves the library out of a collection's, a playlist's and an
+     author's address, and page-hook.js writes the app's own onto the page on
+     its own schedule. A content script that got there first asked the
+     helper's default library for the books, which on any other library are
+     the wrong ones or none. So with nothing yet saying which library, wait a
+     little for page-hook.js; past that, ask without one and let the helper
+     choose, and ask again if a library turns up. The stamp arriving is a
+     mutation the observer below already renders on. */
+  const LIBRARY_WAIT_MS = 2000;
+  let LIBRARY_WAIT = null;
+  function awaitingLibrary(page) {
+    if (!LIBRARY_WAIT || LIBRARY_WAIT.page !== page) {
+      LIBRARY_WAIT = { page, until: Date.now() + LIBRARY_WAIT_MS };
+      setTimeout(scheduleRender, LIBRARY_WAIT_MS + 20);
+    }
+    return Date.now() < LIBRARY_WAIT.until;
+  }
+
   function groupPage() {
     const g = groupHere();
     let box = document.getElementById(GROUP_BOX);
@@ -637,14 +655,21 @@
       if (GCONFIRM) ungroupConfirm(false);
       return;
     }
-    if (!GROUP || GROUP.key !== g.key) {
+    // The books are asked for one library, and asked again when the page
+    // turns out to be on another: the answer for the first is not this one.
+    const lib = g.lib || pageLibrary();
+    const want = `${g.key}@${lib || ""}`;
+    if (!GROUP || GROUP.key !== want) {
       if (GCONFIRM) ungroupConfirm(false);
-      const want = g.key;
-      GROUP = { key: want };
-      send({ type: "group", kind: g.kind, id: g.id, libraryId: g.lib || pageLibrary() || undefined })
-        .then((ids) => { if (GROUP && GROUP.key === want) GROUP.ids = ids || []; })
-        .catch((e) => { if (GROUP && GROUP.key === want) GROUP.error = String(e.message || e); })
-        .finally(scheduleRender);
+      if (!lib && awaitingLibrary(g.key)) {
+        GROUP = { key: null };
+      } else {
+        GROUP = { key: want };
+        send({ type: "group", kind: g.kind, id: g.id, libraryId: lib || undefined })
+          .then((ids) => { if (GROUP && GROUP.key === want) GROUP.ids = ids || []; })
+          .catch((e) => { if (GROUP && GROUP.key === want) GROUP.error = String(e.message || e); })
+          .finally(scheduleRender);
+      }
     }
     const row = groupRow(g);
     if (!row) return;                       // not rendered yet
@@ -669,7 +694,7 @@
     const need = left.reduce((n, id) => n + (Number(serverItem(id).size) || 0), 0);
     const free = !down && STATUS.free && STATUS.free.free;
     const asking = !!(GCONFIRM && GCONFIRM.key === g.key);
-    const sig = JSON.stringify([g.key, PLAYER, ids && ids.length, GROUP.error, !!down,
+    const sig = JSON.stringify([GROUP.key, PLAYER, ids && ids.length, GROUP.error, !!down,
       on.length, active.length, left.length, need, free, asking, !!JOB.paused]);
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;

@@ -128,6 +128,9 @@
   const start = () => {
     new MutationObserver(later).observe(document.documentElement,
       { childList: true, subtree: true, attributes: true, attributeFilter: ["id"] });
+    // At once as well as on the next frame: the content script waits on the
+    // library stamp, and a frame is not always soon on a busy machine.
+    try { stamp(); } catch { /* never break the page */ }
     later();
   };
   if (document.documentElement) start();
