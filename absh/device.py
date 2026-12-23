@@ -66,8 +66,9 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         else:
             continue
 
+        # Under this name, but perhaps of a same-named book in another folder.
         rec = idx.get(p.name)
-        if rec:
+        if rec and index_mod.in_folder(rec, subdir):
             entry.update({"itemId": rec.get("itemId"), "title": rec.get("title") or p.stem,
                           "author": rec.get("author") or "", "series": rec.get("series") or "",
                           "source": "index", "itemUpdatedAt": rec.get("itemUpdatedAt") or 0,
@@ -87,10 +88,11 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
                           "series": "", "source": "name"})
         out.append(entry)
 
-    # Anything the index still claims but the filesystem no longer has was
-    # deleted outside this tool; stop reporting it. Only records as they were
-    # when this looked: a copy running beside it may have added one since.
-    index_mod.prune(device_path, {e["name"] for e in out}, seen=idx)
+    # Anything the index still claims for this folder but the folder no
+    # longer has was deleted outside this tool; stop reporting it. Only this
+    # folder's records: the index is the whole player's. Only records as they
+    # were when this looked: a copy running beside it may have added one since.
+    index_mod.prune(device_path, {e["name"] for e in out}, seen=idx, subdir=subdir)
     return out
 
 

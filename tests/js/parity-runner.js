@@ -15,8 +15,8 @@
   const plain = (x) => JSON.parse(JSON.stringify(x));
   // The counts both sides keep alike (tools/parity_vectors.py report_view).
   // Bytes written differ by design: folder mode writes a changed file whole.
-  const REPORT = ["copied", "skipped", "uploaded", "removed", "freed", "errors", "notes", "books",
-                  "interrupted"];
+  const REPORT = ["copied", "skipped", "uploaded", "removed", "freed", "errors", "failed", "notes",
+                  "books", "interrupted"];
   const view = (rep) => plain(Object.fromEntries(REPORT.filter((k) => k in rep).map((k) => [k, rep[k]])));
 
   async function buildTree(dir, tree) {

@@ -18,7 +18,10 @@ import os
 import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
+
+from .naming import safe_subdir
 
 INDEX_DIR = ".absh"
 INDEX_NAME = "index.json"
@@ -79,16 +82,48 @@ def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def record(device_path, name, item, files, kind, source_ext="", cues=None):
-    """Note that `name` on the device is library item `item`.
+def books_folder(subdir):
+    """The books folder as a record holds it: "/"-joined, as safe_subdir
+    leaves it."""
+    return "/".join(safe_subdir(subdir).parts)
+
+
+def _folder_key(subdir):
+    # FAT and exFAT on the player take "Audiobooks" and "AUDIOBOOKS" for one
+    # folder. NFC, then a plain lower(), as folder.js does. On a player
+    # formatted case-sensitive (ext4, say) those are two folders, and this
+    # takes one's records for the other's: a look at either judges both, so a
+    # book in the one not looked at loses its record and is then shown as one
+    # this tool did not copy. Players are almost all FAT or exFAT, and a
+    # record lost costs only that, so the common case wins.
+    return unicodedata.normalize("NFC", books_folder(subdir)).lower()
+
+
+def in_folder(rec, subdir):
+    """Whether record `rec` is of a book in the books folder `subdir`.
+
+    The index is keyed by name alone, and is the whole player's, so a record
+    under a name the folder looked at holds may be of a book of that name in
+    another folder. A record with no folder is from before records held one,
+    and counts as this folder's, as prune treats it.
+    """
+    f = rec.get("subdir") if isinstance(rec, dict) else None
+    return not isinstance(f, str) or _folder_key(f) == _folder_key(subdir)
+
+
+def record(device_path, name, item, files, kind, source_ext="", subdir=None,
+           cues=None):
+    """Note that `name` on the device is library item `item`, in the books
+    folder `subdir`.
 
     `cues` are the cue sheets written beside it, when cue sheets are on; a
     record without the key is of a book copied while they were off."""
     with _LOCK:
-        return _record(device_path, name, item, files, kind, source_ext, cues)
+        return _record(device_path, name, item, files, kind, source_ext, subdir,
+                       cues)
 
 
-def _record(device_path, name, item, files, kind, source_ext, cues):
+def _record(device_path, name, item, files, kind, source_ext, subdir, cues):
     data = load(device_path)
     rec = data.setdefault("entries", {})[name] = {
         "itemId": item.get("id"),
@@ -104,6 +139,9 @@ def _record(device_path, name, item, files, kind, source_ext, cues):
     }
     if cues is not None:
         rec["cues"] = cues
+    # No folder given is the default one, where the copy went: safe_subdir
+    # says AUDIOBOOKS for nothing, as folder.js does.
+    rec["subdir"] = books_folder(subdir)
     save(device_path, data)
     return data
 
@@ -119,11 +157,21 @@ def forget(device_path, names):
         return dropped
 
 
-def prune(device_path, present_names, seen=None):
+def prune(device_path, present_names, seen=None, subdir=None):
     """Remove records for anything no longer on the device.
 
     Someone deleting a folder in Finder is normal; the index should not keep
     claiming the book is there.
+
+    `present_names` is what the books folder `subdir` holds, so only records
+    of that folder can be judged by it. The index is the whole player's, and
+    a book in another folder - the one set before the setting changed - is
+    not gone because this one lacks it. Records written before each one held
+    its folder are this folder's: every look used to drop whatever the folder
+    it looked at did not have, so what survived was in the folder looked at
+    last, which is the one set now. One found here is marked as this folder's
+    so that a later look elsewhere leaves it be. No `subdir` is the default
+    folder, as everywhere else, not every folder.
 
     `seen` is the index's entries as they were when the caller looked at the
     device. A record that has changed since was made by a copy that ran in
@@ -132,10 +180,19 @@ def prune(device_path, present_names, seen=None):
     with _LOCK:
         data = load(device_path)
         entries = data.setdefault("entries", {})
-        stale = [n for n in entries if n not in present_names
-                 and (seen is None or seen.get(n) == entries[n])]
+
+        def unchanged(n):
+            return seen is None or seen.get(n) == entries[n]
+
+        mine = [n for n in entries if in_folder(entries[n], subdir)]
+        stale = [n for n in mine if n not in present_names and unchanged(n)]
         for n in stale:
             entries.pop(n, None)
-        if stale:
+        claimed = [n for n in mine if n in present_names and unchanged(n)
+                   and isinstance(entries[n], dict) and entries[n]
+                   and not isinstance(entries[n].get("subdir"), str)]
+        for n in claimed:
+            entries[n]["subdir"] = books_folder(subdir)
+        if stale or claimed:
             save(device_path, data)
         return stale

@@ -222,15 +222,25 @@ def cmd_pull(msg, emit):
     require_device(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
-    wanted = set(msg.get("ids") or [])
+    ids = [str(i) for i in (msg.get("ids") or [])]
+    wanted = set(ids)
     items = [i for i in client.items(lib) if not wanted or i["id"] in wanted]
-    if not items:
+    if not items and not wanted:
         raise ValueError("no matching books to pull")
     # "Force copy": check every file of a book already on the player, even
     # ones the server has not touched. Still writes only what differs.
     if msg.get("force"):
         cfg["force"] = True
-    return {"ok": True, **sync_mod.pull(client, items, cfg, emit)}
+    report = sync_mod.pull(client, items, cfg, emit) if items else sync_mod.Report()
+    # A book asked for by id that this library does not have - deleted since
+    # the page was drawn, or in another library - fails by its id. Left out,
+    # the extension heard nothing about it and counted it as copied.
+    found = {i["id"] for i in items}
+    for i in (i for i in dict.fromkeys(ids) if i not in found):
+        report.book = i
+        report.fail(i, "not in this library")
+        report.book = None
+    return {"ok": True, **report}
 
 
 def cmd_push(msg, emit):
@@ -238,12 +248,17 @@ def cmd_push(msg, emit):
     require_device(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
+    # The saved folder belongs to the saved library. The page now sends its
+    # own library, and a folder of another one would put the book there, so
+    # the folder is kept only when this library has it; otherwise the book
+    # goes into this library's first folder. A folder with no id is no place
+    # to upload to, so it does not count as one.
     folder = msg.get("folderId") or cfg.get("folderId")
-    if not folder:
-        folders = client.library_folders(lib)
-        if not folders:
-            raise ValueError("that library has no folder to upload into")
-        folder = folders[0]["id"]
+    folders = [f.get("id") for f in client.library_folders(lib) if f and f.get("id")]
+    if not folders:
+        raise ValueError("that library has no folder to upload into")
+    if folder not in folders:
+        folder = folders[0]
 
     entries = device_mod.scan(cfg["devicePath"], cfg["subdir"], cfg["folderTemplate"])
     names = set(msg.get("names") or [])
@@ -406,10 +421,15 @@ def main():
     """
     work = queue.Queue()
     threads = []
-    updating = False
+    # How many update requests are queued or running. A count rather than a
+    # flag, because the gate has to open again: an update that is refused,
+    # fails, or finds nothing newer does not restart, and while the gate stayed
+    # shut every ping queued behind the next copy, outlived the extension's
+    # ping timeout, and got the helper dropped mid-copy.
+    updates = [0]
+    gate = threading.Lock()
 
     def reader():
-        nonlocal updating
         while True:
             try:
                 msg = read_msg()
@@ -424,9 +444,11 @@ def main():
             # answered after the files are swapped would be the old code
             # speaking from memory. If it restarts, what waits behind it is
             # never answered here, and the next connection asks a new helper.
-            if msg.get("cmd") == "update":
-                updating = True
-            if msg.get("cmd") in CONCURRENT and not updating:
+            with gate:
+                if msg.get("cmd") == "update":
+                    updates[0] += 1
+                concurrent = msg.get("cmd") in CONCURRENT and not updates[0]
+            if concurrent:
                 t = threading.Thread(
                     target=lambda m=msg, s=send, e=emit: s({**handle(m, e), "event": "done"}),
                     name=f"absh-{msg.get('cmd')}", daemon=True)
@@ -444,8 +466,14 @@ def main():
         msg, send, emit = item
         reply = handle(msg, emit)
         send({**reply, "event": "done"})
-        if msg.get("cmd") == "update" and reply.get("restarting") is True:
-            break                   # see cmd_update: the files changed under us
+        if msg.get("cmd") == "update":
+            if reply.get("restarting") is True:
+                break               # see cmd_update: the files changed under us
+            # Still the code that was loaded, so its answers are current again.
+            # What was read while the update waited is already queued behind
+            # it and keeps its place.
+            with gate:
+                updates[0] -= 1
 
     # stdin closing is the caller hanging up on its side, but an answer already
     # being worked on is still owed to whoever reads stdout to the end - a

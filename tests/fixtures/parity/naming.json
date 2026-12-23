@@ -5708,6 +5708,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -5724,6 +5725,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -5731,6 +5733,7 @@
      "books": 2,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -5858,6 +5861,7 @@
       "kind": "dir",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -5874,6 +5878,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -5881,6 +5886,7 @@
      "books": 2,
      "copied": 3,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6027,6 +6033,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone (3).m4a": {
@@ -6043,6 +6050,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -6059,6 +6067,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -6066,6 +6075,7 @@
      "books": 3,
      "copied": 3,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6160,6 +6170,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      },
      "J.K. Rowling - Philosopher's Stone.m4a": {
@@ -6173,6 +6184,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6256,6 +6268,7 @@
       "kind": "file",
       "series": "Harry Potter",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Philosopher's Stone"
      }
     },
@@ -6263,6 +6276,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6344,6 +6358,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -6351,6 +6366,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6428,6 +6444,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -6435,6 +6452,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6514,6 +6532,7 @@
       "kind": "file",
       "series": "",
       "sourceExt": ".mp3",
+      "subdir": "AUDIOBOOKS",
       "title": "Who? Me: \"Yes\" <No>"
      }
     },
@@ -6521,6 +6540,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6598,6 +6618,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".bin",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -6605,6 +6626,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6682,6 +6704,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "Music/Books",
       "title": "Redwall"
      }
     },
@@ -6689,6 +6712,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6806,6 +6830,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -6813,6 +6838,7 @@
      "books": 1,
      "copied": 4,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -6930,6 +6956,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -6937,6 +6964,7 @@
      "books": 1,
      "copied": 4,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7032,6 +7060,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -7039,6 +7068,7 @@
      "books": 1,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7142,6 +7172,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -7149,6 +7180,7 @@
      "books": 1,
      "copied": 3,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7253,6 +7285,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".mp3",
+      "subdir": "AUDIOBOOKS",
       "title": "Who? Me: \"Yes\" <No>"
      }
     },
@@ -7260,6 +7293,7 @@
      "books": 1,
      "copied": 3,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7324,6 +7358,9 @@
      "errors": [
       "The Hobbit: download contained no audio files"
      ],
+     "failed": {
+      "bk_h": "download contained no audio files"
+     },
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7416,6 +7453,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -7423,6 +7461,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7506,6 +7545,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -7513,6 +7553,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7593,6 +7634,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -7600,6 +7642,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7692,6 +7735,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "A Title That Goes On And On Well Past What Any Player Shows"
      }
     },
@@ -7699,6 +7743,7 @@
      "books": 1,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7821,6 +7866,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -7828,6 +7874,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -7942,6 +7989,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -7949,6 +7997,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8061,6 +8110,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -8068,6 +8118,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [
@@ -8182,6 +8233,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -8189,6 +8241,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8397,6 +8450,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -8404,6 +8458,7 @@
      "books": 1,
      "copied": 4,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8502,6 +8557,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -8509,6 +8565,7 @@
      "books": 1,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8612,6 +8669,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -8619,6 +8677,7 @@
      "books": 1,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8704,6 +8763,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -8711,6 +8771,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8793,6 +8854,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -8800,6 +8862,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8870,6 +8933,7 @@
      "books": 0,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -8952,6 +9016,7 @@
       "kind": "dir",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -8959,6 +9024,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9044,6 +9110,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -9051,6 +9118,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9134,6 +9202,7 @@
       "kind": "file",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -9141,6 +9210,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9211,6 +9281,7 @@
      "books": 0,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [
@@ -9307,6 +9378,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -9314,6 +9386,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9404,6 +9477,7 @@
       "kind": "file",
       "series": "Redwall",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      }
     },
@@ -9411,6 +9485,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9506,6 +9581,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -9513,6 +9589,7 @@
      "books": 1,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9610,6 +9687,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -9617,6 +9695,7 @@
      "books": 1,
      "copied": 2,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9649,6 +9728,275 @@
    "tree": {
     ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAia2luZCI6ICJkaXIiLCAiaXRlbVVwZGF0ZWRBdCI6IDEwMCwgImZpbGVzIjogIjAwMSAtIDAxIC0gQ2hhcHRlciBPbmUubTRhIn19fQ==",
     "AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": "b2xkIDE="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Hobbit.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "J.R.R. Tolkien - The Hobbit.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit.m4a": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "J.R.R. Tolkien - The Hobbit.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "no books folder set copies to the default one, and records it",
+   "opts": {
+    "subdir": null
+   }
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Redwall.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "Brian Jacques - Redwall.m4a",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "Brian Jacques - Redwall.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_r",
+      "itemUpdatedAt": 100,
+      "kind": "file",
+      "series": "Redwall",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "Redwall"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/Brian Jacques - Redwall.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall",
+     "updatedAt": 100
+    }
+   ],
+   "name": "another folder's record of this book is not this copy",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSI6IHsiaXRlbUlkIjogImJrX3IiLCAia2luZCI6ICJmaWxlIiwgIml0ZW1VcGRhdGVkQXQiOiAxMDAsICJzdWJkaXIiOiAiT2xkIEJvb2tzIn19fQ==",
+    "AUDIOBOOKS/Brian Jacques - Redwall.m4a": "Y29waWVkIGJ5IGhhbmQ="
+   }
+  },
+  {
+   "downloads": {
+    "bk_h": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"Hobbit.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "J.R.R. Tolkien - The Hobbit.m4a",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 1
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit.m4a": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "J.R.R. Tolkien - The Hobbit.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "another folder's record does not take the name here",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdC5tNGEiOiB7Iml0ZW1JZCI6ICJia19vdGhlciIsICJraW5kIjogImZpbGUiLCAic3ViZGlyIjogIk9sZCBCb29rcyJ9fX0=",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit.m4a": "Y29waWVkIGJ5IGhhbmQ="
    }
   },
   {
@@ -9713,6 +10061,7 @@
       "kind": "dir",
       "series": "",
       "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
       "title": "The Hobbit"
      }
     },
@@ -9720,6 +10069,7 @@
      "books": 1,
      "copied": 1,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9777,6 +10127,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9831,6 +10182,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9885,6 +10237,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -9951,6 +10304,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -10016,6 +10370,7 @@
      "books": 1,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -10073,6 +10428,7 @@
      "books": 0,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 65,
      "interrupted": [],
      "notes": [],
@@ -10138,6 +10494,16 @@
       "B - Two/001.m4a: refusing a name that is not a single entry",
       "missing.m4a: not on the device"
      ],
+     "failed": {
+      "": "refusing a name that is not a single entry",
+      ".": "refusing a name that is not a single entry",
+      "..": "refusing a name that is not a single entry",
+      "../outside.mp3": "refusing a name that is not a single entry",
+      "/outside.mp3": "refusing a name that is not a single entry",
+      "B - Two/001.m4a": "refusing a name that is not a single entry",
+      "a/b": "refusing a name that is not a single entry",
+      "missing.m4a": "not on the device"
+     },
      "freed": 7,
      "interrupted": [],
      "notes": [],
@@ -10207,6 +10573,7 @@
      "books": 0,
      "copied": 0,
      "errors": [],
+     "failed": {},
      "freed": 205,
      "interrupted": [],
      "notes": [],
@@ -10261,6 +10628,9 @@
      "errors": [
       "anything: not on the device"
      ],
+     "failed": {
+      "anything": "not on the device"
+     },
      "freed": 0,
      "interrupted": [],
      "notes": [],

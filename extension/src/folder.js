@@ -718,11 +718,24 @@
     return mine;
   }
 
-  function recordIndex(dev, name, item, files, kind, srcExt, cues = null) {
-    return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt, cues));
+  /** index.py books_folder: the books folder as a record holds it. */
+  const booksFolder = (subdir) => safeSubdir(subdir).join("/");
+  /** index.py _folder_key: FAT and exFAT take "Audiobooks" for "AUDIOBOOKS".
+   *  On a player formatted case-sensitive the two are different folders and
+   *  this takes them for one; see the Python for why that is accepted. */
+  const folderKey = (subdir) => booksFolder(subdir).normalize("NFC").toLowerCase();
+  /** index.py in_folder: whether a record is of a book in the books folder
+   *  `subdir`. The index is keyed by name alone, so a record under a name
+   *  this folder holds may be of a same-named book in another folder. One
+   *  with no folder is from before records held one, and is this folder's. */
+  const inFolder = (r, subdir) => !(isPlainObject(r) && typeof r.subdir === "string")
+    || folderKey(r.subdir) === folderKey(subdir);
+
+  function recordIndex(dev, name, item, files, kind, srcExt, subdir, cues = null) {
+    return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt, subdir, cues));
   }
 
-  async function recordIndexNow(dev, name, item, files, kind, srcExt, cues) {
+  async function recordIndexNow(dev, name, item, files, kind, srcExt, subdir, cues) {
     const data = await loadIndex(dev);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
@@ -732,6 +745,9 @@
       files, itemUpdatedAt: item.updatedAt || 0, syncedAt: utcNow(),
       ...(cues === null ? {} : { cues }),
     };
+    // No folder given is the default one, where the copy went: safeSubdir
+    // says AUDIOBOOKS for nothing, as index.py does.
+    data.entries[name].subdir = booksFolder(subdir);
     await saveIndex(dev, data);
   }
 
@@ -754,16 +770,27 @@
     return dropped;
   }
 
-  /** index.py prune: `seen` is the index as the scan found it, and a record
-   *  that has changed since was made by a copy the scan could not see. */
-  function pruneIndex(dev, present, seen = null) {
+  /** index.py prune: `present` is what the books folder `subdir` holds, so
+   *  only that folder's records are judged by it - the index is the whole
+   *  player's. A record without a folder is from before records held one,
+   *  and is this folder's: it is marked so when found here. `seen` is the
+   *  index as the scan found it, and a record that has changed since was
+   *  made by a copy the scan could not see. No `subdir` is the default
+   *  folder, as everywhere else, not every folder. */
+  function pruneIndex(dev, present, seen = null, subdir = null) {
     return indexChange(async () => {
       const data = await loadIndex(dev);
+      const entries = data.entries;
       const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
-        && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(data.entries[n])));
-      const stale = Object.keys(data.entries).filter((n) => !present.has(n) && same(n));
-      for (const n of stale) delete data.entries[n];
-      if (stale.length) await saveIndex(dev, data);
+        && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(entries[n])));
+      const mine = Object.keys(entries).filter((n) => inFolder(entries[n], subdir));
+      const stale = mine.filter((n) => !present.has(n) && same(n));
+      for (const n of stale) delete entries[n];
+      const claimed = mine.filter((n) => present.has(n) && same(n)
+        && isPlainObject(entries[n]) && Object.keys(entries[n]).length
+        && typeof entries[n].subdir !== "string");
+      for (const n of claimed) entries[n].subdir = booksFolder(subdir);
+      if (stale.length || claimed.length) await saveIndex(dev, data);
       return stale;
     });
   }
@@ -772,11 +799,12 @@
    * absh/device.py. Paths are "/"-joined and relative to the device root,
    * which is what the parity fixtures record. */
 
-  const recOf = (idx, name) => {
+  const recOf = (idx, name, subdir) => {
     if (!Object.prototype.hasOwnProperty.call(idx, name)) return null;
     const r = idx[name];
-    // Python's `if rec:` - an empty record is no record.
-    return isPlainObject(r) && Object.keys(r).length ? r : null;
+    // Python's `if rec:` - an empty record is no record. Nor is one of a
+    // same-named book in another books folder.
+    return isPlainObject(r) && Object.keys(r).length && inFolder(r, subdir) ? r : null;
   };
 
   async function scan(dev, subdir, template, readTagsToo = true) {
@@ -804,7 +832,7 @@
       }
       Object.defineProperty(entry, "handles", { value: files.map((f) => f.handle) });
 
-      const rec = recOf(idx, name);
+      const rec = recOf(idx, name, subdir);
       if (rec) {
         Object.assign(entry, {
           itemId: rec.itemId === undefined ? null : rec.itemId,
@@ -832,10 +860,11 @@
       }
       out.push(entry);
     }
-    // Anything the index still claims but the folder no longer has was
-    // deleted outside this tool. Only records as they were when this looked:
-    // a copy running beside it may have added one since.
-    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx);
+    // Anything the index still claims for this folder but the folder no
+    // longer has was deleted outside this tool. Only this folder's records:
+    // the index is the whole player's. Only records as they were when this
+    // looked: a copy running beside it may have added one since.
+    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx, subdir);
     return out;
   }
 
@@ -1195,27 +1224,29 @@
     return String((e && e.message) || e);
   }
 
-  async function alreadyOnDevice(dev, root, item) {
+  async function alreadyOnDevice(dev, root, item, subdir) {
     const idx = (await loadIndex(dev)).entries;
     for (const [name, rec] of Object.entries(idx)) {
       // The key is the player's own, and the name found here is written to
       // and deleted in: one that leads out of the books folder is no place
       // of this book's.
-      if (!validName(name)) continue;
+      // A record of another books folder is of a book there, not here.
+      if (!validName(name) || !inFolder(rec, subdir)) continue;
       if (rec && rec.itemId && rec.itemId === item.id && (await child(root, name))) return name;
     }
     return null;
   }
 
   /** sync.taken_names: each name in the books folder, and the item holding it. */
-  async function takenNames(dev, root) {
+  async function takenNames(dev, root, subdir) {
     const taken = new Map();
     if (!root) return taken;
     for (const [name, h] of await sortedChildren(root)) {
       taken.set(h.kind === "file" ? stem(name) : name, null);
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
-      if (validName(name) && rec && rec.itemId && (await child(root, name))) {
+      if (validName(name) && rec && inFolder(rec, subdir) && rec.itemId
+          && (await child(root, name))) {
         taken.set(rec.kind === "file" ? stem(name) : name, rec.itemId);
       }
     }
@@ -1230,7 +1261,7 @@
     const step = (done, total, label) =>
       emit({ event: "progress", id: item.id, title, file: label, done, total });
 
-    const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item);
+    const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item, opts.subdir);
     let haveNames = [];
     const was = have ? ((await loadIndex(dev)).entries[have] || {}) : null;
     // Changed on the server since it was copied: fetched again and compared,
@@ -1253,7 +1284,7 @@
       haveNames = rec.kind === "file" ? [have] : zipNames(rec);
     } else {
       try {
-        name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub)));
+        name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub), opts.subdir));
       } catch (e) {
         rep.fail(title, explain(e));
         return null;
@@ -1327,7 +1358,7 @@
       const h = await child(d, n);
       if (h && h.kind === "file") files.push({ name: n, size: (await h.getFile()).size });
     }
-    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, cues);
+    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir, cues);
     rep.books += 1;
     return got.entry;
   }
@@ -1660,6 +1691,9 @@
     const rep = report();
     for (let name of names) {
       name = String(name);
+      // Failures kept by the name asked for too, as sync.remove keeps them:
+      // the extension knows a removal by its name.
+      rep.book = name;
       if (!name || name === "." || name === ".." || pathName(name) !== name || name.includes("\\")) {
         rep.fail(name, "refusing a name that is not a single entry");
         continue;
@@ -1681,6 +1715,7 @@
         rep.fail(name, explain(e));
       }
     }
+    rep.book = null;
     if (rep.removed.length) await forgetIndex(dev, rep.removed);
     return rep;
   }
@@ -1815,12 +1850,43 @@
     return libs[0].id;
   }
 
+  /** host.cmd_pull: the books asked for by id, from one library - all of
+   *  it when none is named. An id the library does not have - deleted since
+   *  the page was drawn, or in another library - fails by its id. Left out,
+   *  the extension heard nothing about it and counted it as copied. */
+  async function pullIds(c, dev, lib, ids, cfg, emit = () => {}) {
+    ids = ids.map(String);
+    const wanted = new Set(ids);
+    const items = (await c.items(lib)).filter((i) => !wanted.size || wanted.has(i.id));
+    if (!items.length && !wanted.size) throw new Error("no matching books to pull");
+    const rep = items.length ? await pull(c, dev, items, cfg, emit) : report();
+    const found = new Set(items.map((i) => i.id));
+    for (const id of wanted) {
+      if (found.has(id)) continue;
+      rep.book = id;
+      rep.fail(id, "not in this library");
+      rep.book = null;
+    }
+    return rep;
+  }
+
   async function ping(msg) {
     const cfg = settings(msg);
     const st = await handleState();
     const gaps = missing(cfg);
     return { ok: true, backend: "folder", tags: "builtin", folder: st.name, access: st.state,
              configured: !gaps.length, missing: gaps };
+  }
+
+  /** host.cmd_push's upload folder. The saved folder belongs to the saved
+   *  library, and a page on another library sends its own, so the folder is
+   *  kept only when that library has it; otherwise the book goes into the
+   *  library's first folder rather than into the saved library. A folder
+   *  with no id is no place to upload to, so it does not count as one. */
+  async function uploadFolder(c, lib, folder) {
+    const folders = (await c.libraryFolders(lib)).map((f) => f && f.id).filter(Boolean);
+    if (!folders.length) throw new Error("that library has no folder to upload into");
+    return folders.includes(folder) ? folder : folders[0];
   }
 
   /** Every command the helper answers that the folder can, by name.
@@ -1853,22 +1919,13 @@
       case "pull": {
         const dev = await openDevice();
         const c = await clientFor(cfg, fetchImpl);
-        const lib = await libraryId(c, cfg, msg);
-        const wanted = new Set(msg.ids || []);
-        const items = (await c.items(lib)).filter((i) => !wanted.size || wanted.has(i.id));
-        if (!items.length) throw new Error("no matching books to pull");
-        return pull(c, dev, items, cfg, emit);
+        return pullIds(c, dev, await libraryId(c, cfg, msg), msg.ids || [], cfg, emit);
       }
       case "push": {
         const dev = await openDevice();
         const c = await clientFor(cfg, fetchImpl);
         const lib = await libraryId(c, cfg, msg);
-        let folder = msg.folderId || cfg.folderId;
-        if (!folder) {
-          const folders = await c.libraryFolders(lib);
-          if (!folders.length) throw new Error("that library has no folder to upload into");
-          folder = folders[0].id;
-        }
+        const folder = await uploadFolder(c, lib, msg.folderId || cfg.folderId);
         const entries = await scan(dev, cfg.subdir, cfg.folderTemplate);
         const names = new Set(msg.names || []);
         const chosen = entries.filter((e) => !names.size || names.has(e.name));
@@ -1895,7 +1952,7 @@
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,
     // the device
-    scan, diff, serialisable, pull, push, remove, loadIndex,
+    scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex,
     client, settings, run, AbsError,
     // the stored handle
     loadHandle, saveHandle, forgetHandle, handleState,
