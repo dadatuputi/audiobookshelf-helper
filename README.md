@@ -185,14 +185,17 @@ copy it runs from, and the browser starts the installed one, so run from the
 download it would update a folder nothing uses:
 
 ```bash
-cd ~/Library/"Application Support/Audiobookshelf Helper"   # Mac
-cd ~/.local/share/audiobookshelf-helper                    # Linux
-cd /d "%LOCALAPPDATA%\Audiobookshelf Helper"               # Windows (Command Prompt)
+cd ~/Library/"Application Support/Audiobookshelf Helper"            # Mac
+cd "${XDG_DATA_HOME:-$HOME/.local/share}/audiobookshelf-helper"     # Linux
+cd /d "%LOCALAPPDATA%\Audiobookshelf Helper"                        # Windows (Command Prompt)
 
 python3 -m absh.cli update --check   # what is available, and whether it is signed
 python3 -m absh.cli update           # install it, then restart the browser
 python3 -m absh.cli update --tag v1.0.0-alpha.4   # go back to a specific release
 ```
+
+On Windows, where there is no `python3`, use `py` (or `python`) in its place:
+`py -m absh.cli update`.
 
 Downloading the new release's helper app zip and running `python3 install.py`
 in it again also works: it replaces the installed copy. That skips the
