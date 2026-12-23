@@ -42,11 +42,28 @@ def _snapshot(system=None):
     nothing to do with removable media (a container layer, a network share),
     and waking the page for those would be no better than the timer this
     replaces.
+
+    Each root comes with what is mounted on it. On Linux the roots are the
+    folders under /media, /run/media and /mnt, and one of those can be there
+    whether or not anything is mounted on it - /mnt/player from fstab - so
+    the names alone do not move when the player is mounted there. The device
+    and inode the folder shows do: a mount brings another filesystem's root,
+    and a bind mount, on the same device, another folder.
     """
     try:
-        return tuple(sorted(str(p) for p in devices.roots(system)))
+        return tuple(sorted((str(p), _mounted(p)) for p in devices.roots(system)))
     except OSError:
         return ()
+
+
+def _mounted(path):
+    """What the folder at `path` is: its device and inode, which a mount on
+    it replaces with those of what was mounted."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino)
 
 
 def _watch_linux(changed, stop):

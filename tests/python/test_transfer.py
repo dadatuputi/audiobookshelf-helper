@@ -7,9 +7,12 @@ file until it next scans.
 """
 import argparse
 import json
+import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -477,6 +480,212 @@ class TestPullByBytes(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["Part 1.m4b", "Part 2.m4b"])
         self.assertEqual((folder / "Part 2.m4b").read_bytes(), book_file(AUDIO[::-1]))
 
+    def test_a_book_changed_only_in_its_details_is_up_to_date_after_a_copy(self):
+        """A new description moves the item's updatedAt but not its files.
+        With tags off nothing is fetched, and the record must still take the
+        new time, or the book is shown as changed on the server for good and
+        every copy picks it again."""
+        s = Server({"111": book_file()})
+        rep = sync.pull(s, [dict(ITEM, updatedAt=100)], dict(self.opts, writeTags=False))
+        self.assertEqual(rep["errors"], [])
+        newer = dict(ITEM, updatedAt=200, series="Redwall")
+        rep = sync.pull(s, [newer], dict(self.opts, writeTags=False))
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(s.fetched, ["111"], "fetched a file that had not changed")
+        self.assertEqual((self.rec()["itemUpdatedAt"], self.rec()["series"]), (200, "Redwall"))
+        st = device.status(str(self.dev), "AUDIOBOOKS", [newer], read_tags=False)
+        self.assertFalse(st["both"][0]["stale"])
+
+    def test_a_book_just_embedded_is_not_shown_as_changed_on_the_server(self):
+        """Embedding rewrites the book's files, and Audiobookshelf moves its
+        updatedAt for that. The time the listing gave from before the embed
+        would mark the book changed the moment it was copied."""
+        class Bumps(Server):
+            updated = 100
+
+            def item(self, item_id):
+                return dict(super().item(item_id), updatedAt=self.updated)
+
+            def embed_metadata(self, item_id):
+                super().embed_metadata(item_id)
+                self.updated = 150
+
+        s = Bumps({"111": book_file()})
+        self.assertEqual(sync.pull(s, [dict(ITEM, updatedAt=100)], self.opts)["errors"], [])
+        self.assertEqual(s.embeds, ["li_1"])
+        self.assertEqual(self.rec()["itemUpdatedAt"], 150)
+        st = device.status(str(self.dev), "AUDIOBOOKS", [dict(ITEM, updatedAt=150)], read_tags=False)
+        self.assertFalse(st["both"][0]["stale"])
+
+    def test_a_book_in_fewer_parts_on_the_server_leaves_none_behind(self):
+        s = Server({"1": book_file(), "2": book_file(), "3": book_file()})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        (folder / "cover.jpg").write_bytes(b"jpeg")             # not ours to touch
+        del s.files["3"]
+        self.pull(s, writeTags=False)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         ["001 - part 1.m4b", "002 - part 2.m4b", "cover.jpg"])
+
+    def test_a_book_split_on_the_server_does_not_play_twice_on_the_player(self):
+        """The player's books are mostly one file in a folder of their own,
+        some renamed there. When the server's copy becomes two files they are
+        written under new names, and the one this tool put there before
+        would be played as well: it goes. A file it did not put there stays."""
+        folder = self.legacy_folder("Mossflower, cut short.m4b")
+        (folder / "Mossflower, my notes.mp3").write_bytes(b"mine")
+        s = Server({"111": book_file(), "222": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         ["001 - part 1.m4b", "002 - part 2.m4b", "Mossflower, my notes.mp3"])
+        rec = index_mod.load(str(self.dev))["entries"][folder.name]
+        self.assertEqual([f["name"] for f in rec["files"]], ["001 - part 1.m4b", "002 - part 2.m4b"])
+
+    def test_a_record_naming_a_path_out_of_the_folder_deletes_nothing(self):
+        folder = self.legacy_folder("Mossflower.m4b")
+        outside = self.dev / "AUDIOBOOKS" / "Other.m4b"
+        outside.write_bytes(b"other")
+        data = index_mod.load(str(self.dev))
+        data["entries"][folder.name]["files"].append({"name": "../Other.m4b", "size": 5})
+        index_mod.save(str(self.dev), data)
+        self.pull(Server({"111": book_file(), "222": book_file()}), writeTags=False)
+        self.assertTrue(outside.exists())
+
+    def test_a_leftover_differing_only_in_case_is_the_file_just_written(self):
+        """The player is FAT or exFAT, and a Mac's own disks ignore case too:
+        "001 - Part 1.m4b" in the record and "001 - part 1.m4b" written now
+        are one file there. Treated as a leftover it would be deleted, and
+        with it the copy just made."""
+        folder = self.tmp / "book"
+        folder.mkdir()
+        (folder / "001 - part 1.m4b").write_bytes(b"new")
+        # Windows and a Mac's own disks ignore case as the player does, so
+        # the recorded name already opens the file. Linux tells the two
+        # apart; there a second link stands for the name the record holds,
+        # so deleting it shows as its absence.
+        if not (folder / "001 - Part 1.m4b").exists():
+            os.link(folder / "001 - part 1.m4b", folder / "001 - Part 1.m4b")
+        rec = {"files": [{"name": "001 - Part 1.m4b"}, {"name": "002 - Part 2.m4b"}]}
+        sync._drop_leftovers(folder, rec, {"001 - part 1.m4b"})
+        self.assertTrue((folder / "001 - Part 1.m4b").exists())
+        self.assertEqual((folder / "001 - part 1.m4b").read_bytes(), b"new")
+
+    def test_a_leftover_that_is_a_kept_file_under_another_name_stays(self):
+        """However the player's filesystem folds names, a recorded name that
+        opens the very file just written is that file."""
+        folder = self.tmp / "book"
+        folder.mkdir()
+        (folder / "001 - part 1.m4b").write_bytes(b"new")
+        os.link(folder / "001 - part 1.m4b", folder / "001 - PART 1.M4B~")
+        sync._drop_leftovers(folder, {"files": [{"name": "001 - PART 1.M4B~"}]},
+                             {"001 - part 1.m4b"})
+        self.assertTrue((folder / "001 - PART 1.M4B~").exists())
+
+    def test_files_found_in_the_folder_are_never_taken_for_this_tools(self):
+        """A record whose files are not all there falls back to what is in
+        the folder. Only names this tool gives ("NNN - ...") count: a file
+        someone added would otherwise be written over, recorded as ours, and
+        deleted later as a leftover."""
+        s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        (folder / "002 - part 2.m4b").unlink()
+        (folder / "bonus.mp3").write_bytes(b"mine")
+        files = embed.audio_files(s.item("li_1"))
+        expected = ["001 - part 1.m4b", "002 - part 2.m4b"]
+        self.assertEqual(sync._names_there(folder.parent, folder.name, self.rec_of(folder),
+                                           files, expected),
+                         ["001 - part 1.m4b"])
+        self.pull(s, force=True, writeTags=False)
+        self.assertEqual((folder / "bonus.mp3").read_bytes(), b"mine")
+        self.assertNotIn("bonus.mp3", [f["name"] for f in self.rec_of(folder)["files"]])
+
+    def test_a_file_someone_added_with_a_part_name_is_not_taken_over(self):
+        """Named like this tool's parts ("NNN - ...") but not a name this
+        book would have: taken for a part of the book it would be written
+        over, recorded as this tool's, and deleted later as a leftover."""
+        s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        (folder / "002 - part 2.m4b").unlink()
+        (folder / "000 - My intro.mp3").write_bytes(b"mine")
+        files = embed.audio_files(s.item("li_1"))
+        self.assertEqual(sync._names_there(folder.parent, folder.name, self.rec_of(folder),
+                                           files, ["001 - part 1.m4b", "002 - part 2.m4b"]),
+                         ["001 - part 1.m4b"])
+        self.pull(s, force=True, writeTags=False)
+        self.assertEqual((folder / "000 - My intro.mp3").read_bytes(), b"mine")
+        self.assertNotIn("000 - My intro.mp3", [f["name"] for f in self.rec_of(folder)["files"]])
+        s.change("2", book_file(AUDIO[:100]))           # fewer bytes: leftovers are dropped
+        self.pull(s, writeTags=False)
+        self.assertEqual((folder / "000 - My intro.mp3").read_bytes(), b"mine")
+
+    def test_recorded_names_go_back_to_their_own_files_by_inode(self):
+        """A record lists each file's inode; the names it holds are kept for
+        the file they were written for, not for whichever is in that place
+        in the server's list now."""
+        s = Server({"1": book_file(), "2": book_file(AUDIO[::-1])})
+        self.pull(s, writeTags=False)
+        folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
+        data = index_mod.load(str(self.dev))
+        rec = data["entries"][folder.name]
+        (folder / "001 - part 1.m4b").rename(folder / "B.m4b")
+        (folder / "002 - part 2.m4b").rename(folder / "A.m4b")
+        rec["files"] = [dict(rec["files"][1], name="A.m4b"), dict(rec["files"][0], name="B.m4b")]
+        index_mod.save(str(self.dev), data)
+        self.pull(s, force=True, writeTags=False)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["A.m4b", "B.m4b"])
+        self.assertEqual((folder / "B.m4b").read_bytes(), book_file())
+        self.assertEqual((folder / "A.m4b").read_bytes(), book_file(AUDIO[::-1]))
+
+    def test_an_index_key_leading_out_of_the_books_folder_is_not_the_book(self):
+        """The index is the player's own file. A key such as "../X" names a
+        place outside the books folder: taken for the book's, it would be
+        written over, and files in it deleted as leftovers."""
+        outside = self.dev / "Outside.m4b"
+        outside.write_bytes(b"not a book")
+        index_mod.record(str(self.dev), "../Outside.m4b", dict(ITEM, updatedAt=1),
+                         [{"name": "Outside.m4b", "size": 10}], "file", ".m4b")
+        opts = dict(self.opts, writeTags=False)
+        self.assertIsNone(sync.already_on_device(opts, dict(ITEM, updatedAt=2)))
+        self.assertNotIn("Outside", sync.taken_names(str(self.dev), self.dev / "AUDIOBOOKS"))
+        s = Server({"111": book_file()})
+        rep = sync.pull(s, [dict(ITEM, updatedAt=2)], dict(opts, force=True))
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(outside.read_bytes(), b"not a book")
+        self.assertEqual(self.book().read_bytes(), book_file())
+
+    def test_a_zip_is_paired_with_a_records_names_only_in_its_own_order(self):
+        """A record made over the API (its files carry an inode) is in the
+        server's track order, which need not be the zip's sorted order."""
+        self.assertEqual(sync._zip_names({"files": [{"name": "B.m4b", "ino": "1"},
+                                                    {"name": "A.m4b", "ino": "2"}]}), [])
+        self.assertEqual(sync._zip_names({"files": [{"name": "B.m4b", "ino": "1"}]}), ["B.m4b"])
+        self.assertEqual(sync._zip_names({"files": [{"name": "B.m4b"}, {"name": "A.m4b"}]}),
+                         ["B.m4b", "A.m4b"])
+        self.assertEqual(sync._zip_names({"files": "B.m4b"}), [])
+
+    def rec_of(self, folder):
+        return index_mod.load(str(self.dev))["entries"][folder.name]
+
+    def test_a_one_file_book_split_on_the_server_is_a_note_not_a_failure(self):
+        """It fails the same way on every pull --all until someone acts, so
+        it is said, not counted as a failed copy each time."""
+        s = Server({"111": book_file()})
+        self.pull(s, writeTags=False)
+        s.files["222"] = book_file(AUDIO[::-1])
+        s.mtimes["222"], s.sizes["222"] = 1000, len(s.files["222"])
+        rep = sync.pull(s, [ITEM], dict(self.opts, writeTags=False, force=True))
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["skipped"], 1)
+        self.assertEqual(len(rep["notes"]), 1)
+        self.assertIn("remove it from the player and copy it again", rep["notes"][0])
+        self.assertEqual(sorted(p.name for p in (self.dev / "AUDIOBOOKS").iterdir()),
+                         [self.book().name])
+
+    def test_a_record_with_a_file_entry_that_is_not_a_dict_is_rewritten(self):
+        self.assertTrue(sync._record_differs({"files": ["x.m4b"]}, ITEM, [{"name": "x.m4b", "tags": None}]))
+
     def test_a_player_pulled_out_mid_download_is_not_made_again(self):
         s = Server({"111": book_file(), "222": book_file()})
         dev = self.dev
@@ -585,6 +794,55 @@ class TestAskingAboutTags(unittest.TestCase):
         self.assertFalse(self.choose(["never"]))
         self.assertEqual(self.saved(), "never")
         self.assertEqual(json.loads(self.cfg_file.read_text())["absUrl"], "http://abs")
+
+
+class TestIndexFromTwoThreads(unittest.TestCase):
+    """The host answers a status while a copy runs (host.CONCURRENT): the
+    scan prunes the index while the copy records a book in it. Each reads
+    the whole file, changes it and writes it back, so one could write over
+    the other's change, and a book whose record was lost is copied again."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "AUDIOBOOKS"
+        self.root.mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_record_made_while_the_index_is_pruned_is_kept(self):
+        index.record(str(self.tmp), "Deleted in Finder.m4b", {"id": "li_0"}, [], "file")
+        real_load = index.load
+        pruning = threading.Event()
+
+        def slow_load(device_path):
+            data = real_load(device_path)
+            if threading.current_thread().name == "prune":
+                pruning.set()
+                time.sleep(0.3)             # the copy gets in here, if it can
+            return data
+
+        with mock.patch.object(index, "load", slow_load):
+            t = threading.Thread(target=index.prune, args=(str(self.tmp), set()), name="prune")
+            t.start()
+            pruning.wait(2)
+            index.record(str(self.tmp), "Brian Jacques - Mossflower.m4b", ITEM, [], "file")
+            t.join()
+        self.assertEqual(list(index.load(str(self.tmp))["entries"]), ["Brian Jacques - Mossflower.m4b"])
+
+    def test_a_book_copied_while_the_player_is_scanned_keeps_its_record(self):
+        """The scan lists the folder, then prunes what it did not see. A book
+        that arrived in between was not seen, but it is there."""
+        real_prune = index.prune
+
+        def copied_meanwhile(device_path, *a, **kw):
+            (self.root / "Brian Jacques - Mossflower.m4b").write_bytes(book_file())
+            index.record(device_path, "Brian Jacques - Mossflower.m4b", ITEM, [], "file")
+            return real_prune(device_path, *a, **kw)
+
+        with mock.patch.object(index, "prune", copied_meanwhile):
+            self.assertEqual(device.scan(str(self.tmp), "AUDIOBOOKS", read_tags=False), [])
+        self.assertIn("Brian Jacques - Mossflower.m4b", index.load(str(self.tmp))["entries"])
 
 
 class TestChangedOnTheServer(unittest.TestCase):

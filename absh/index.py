@@ -16,12 +16,22 @@ case is that everything falls back to tag matching.
 import json
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 INDEX_DIR = ".absh"
 INDEX_NAME = "index.json"
 VERSION = 1
+
+# The host answers a status while a copy runs, each on its own thread. Both
+# change the index by reading the whole file, changing it and writing it
+# back, so without this one could write over the other's change: a record
+# lost that way makes its book look absent, and it is copied a second time.
+# Every read-modify-write below holds it. It covers the threads of one
+# process only: an `absh pull` run from a terminal beside the host is another
+# process, and the two can still write over each other's change.
+_LOCK = threading.RLock()
 
 
 def index_path(device_path):
@@ -71,6 +81,11 @@ def _now():
 
 def record(device_path, name, item, files, kind, source_ext=""):
     """Note that `name` on the device is library item `item`."""
+    with _LOCK:
+        return _record(device_path, name, item, files, kind, source_ext)
+
+
+def _record(device_path, name, item, files, kind, source_ext):
     data = load(device_path)
     data.setdefault("entries", {})[name] = {
         "itemId": item.get("id"),
@@ -90,25 +105,32 @@ def record(device_path, name, item, files, kind, source_ext=""):
 
 def forget(device_path, names):
     """Drop entries - called after a successful delete."""
-    data = load(device_path)
-    entries = data.setdefault("entries", {})
-    dropped = [n for n in names if entries.pop(n, None) is not None]
-    if dropped:
-        save(device_path, data)
-    return dropped
+    with _LOCK:
+        data = load(device_path)
+        entries = data.setdefault("entries", {})
+        dropped = [n for n in names if entries.pop(n, None) is not None]
+        if dropped:
+            save(device_path, data)
+        return dropped
 
 
-def prune(device_path, present_names):
+def prune(device_path, present_names, seen=None):
     """Remove records for anything no longer on the device.
 
     Someone deleting a folder in Finder is normal; the index should not keep
     claiming the book is there.
+
+    `seen` is the index's entries as they were when the caller looked at the
+    device. A record that has changed since was made by a copy that ran in
+    the meantime, for a book the look could not have seen, so it is kept.
     """
-    data = load(device_path)
-    entries = data.setdefault("entries", {})
-    stale = [n for n in entries if n not in present_names]
-    for n in stale:
-        entries.pop(n, None)
-    if stale:
-        save(device_path, data)
-    return stale
+    with _LOCK:
+        data = load(device_path)
+        entries = data.setdefault("entries", {})
+        stale = [n for n in entries if n not in present_names
+                 and (seen is None or seen.get(n) == entries[n])]
+        for n in stale:
+            entries.pop(n, None)
+        if stale:
+            save(device_path, data)
+        return stale

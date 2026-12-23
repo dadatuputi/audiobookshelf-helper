@@ -88,8 +88,9 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         out.append(entry)
 
     # Anything the index still claims but the filesystem no longer has was
-    # deleted outside this tool; stop reporting it.
-    index_mod.prune(device_path, {e["name"] for e in out})
+    # deleted outside this tool; stop reporting it. Only records as they were
+    # when this looked: a copy running beside it may have added one since.
+    index_mod.prune(device_path, {e["name"] for e in out}, seen=idx)
     return out
 
 

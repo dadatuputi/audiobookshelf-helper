@@ -270,7 +270,7 @@ class FakeClient:
 
 def report_view(rep):
     return {k: rep[k] for k in ("copied", "skipped", "uploaded", "removed", "freed",
-                                "errors", "books", "interrupted")}
+                                "errors", "notes", "books", "interrupted")}
 
 
 # ------------------------------------------------------------ naming.json
@@ -501,6 +501,130 @@ def pull_cases():
          "downloads": {"bk_long": {"contentType": "application/zip", "disposition": None,
                                    "body": B64(zipped([("Part " * 30 + "1.m4b", audio(40)),
                                                        ("Part " * 30 + "2.m4b", audio(41))]))}}},
+        {"name": "copied again in fewer parts: the old ones go, others' files stay",
+         "items": [hobbit], "opts": {"force": True},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": B64(b"old 2"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/cover.jpg": B64(b"jpeg"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit",
+                      "author": "J.R.R. Tolkien", "files": [
+                          {"name": "001 - 01 - Chapter One.m4a", "size": 5},
+                          {"name": "002 - 02 - Chapter Two.m4a", "size": 5},
+                          {"name": "003 - Chapter Three.m4a", "size": 5},
+                          {"name": "../J.R.R. Tolkien - Elsewhere.m4a", "size": 5}]}}),
+                  "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": B64(b"not this")},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        # The player is FAT or exFAT, where a name differing only in case
+        # opens the file written now: a recorded name like that is not a
+        # leftover to delete. The tree holds no file under the recorded
+        # name, so the outcome is the same whether the disk running this
+        # tells case apart or not (Linux does; Windows and macOS runners do
+        # not). With one there, the written file would keep the old name on
+        # those and sit beside it here. On a case-blind disk, deleting the
+        # recorded name would delete the new copy, so the vector still bites
+        # there; tests/js/folder.test.js runs it on a case-blind folder, and
+        # test_transfer covers the case-blind rule on Linux with a hard link.
+        {"name": "copied again: a recorded name differing only in case is kept",
+         "items": [hobbit], "opts": {"force": True},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - Chapter Three.m4a": B64(b"old 3"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit",
+                      "author": "J.R.R. Tolkien", "files": [
+                          {"name": "001 - 01 - CHAPTER ONE.m4a", "size": 5},
+                          {"name": "002 - 02 - Chapter Two.m4a", "size": 5},
+                          {"name": "003 - Chapter Three.m4a", "size": 5}]}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        # Changed on the server since it was copied ("Update on player"):
+        # fetched again even without force, and only what differs written.
+        {"name": "changed on the server: copied again over it",
+         "items": [{**redwall, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(audio(300, 9)),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "bk_r", "kind": "file", "title": "Redwall", "author": "Brian Jacques",
+                      "itemUpdatedAt": 100,
+                      "files": [{"name": "Brian Jacques - Redwall.m4a", "size": len(audio(300, 9))}]}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "changed on the server, the same bytes: only the record moves",
+         "items": [{**redwall, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(one),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "bk_r", "kind": "file", "title": "Redwall", "author": "Brian Jacques",
+                      "itemUpdatedAt": 100, "files": [{"name": "Brian Jacques - Redwall.m4a",
+                                                       "size": len(one)}]}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "not changed since it was copied: skipped",
+         "items": [{**redwall, "updatedAt": 100}], "opts": {},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(audio(300, 9)),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "bk_r", "kind": "file", "itemUpdatedAt": 100}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "changed on the server, one file in its own folder renamed on the player",
+         "items": [{**redwall, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall/Redwall, short.m4a": B64(audio(300, 9)),
+                  "AUDIOBOOKS/Brian Jacques - Redwall/Redwall.jpg": B64(b"jpeg"),
+                  **index_tree({"Brian Jacques - Redwall": {
+                      "itemId": "bk_r", "kind": "dir", "title": "Redwall", "author": "Brian Jacques",
+                      "itemUpdatedAt": 100, "files": [{"name": "Redwall, short.m4a", "size": 5}]}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        {"name": "changed on the server, one file in its own folder, zipped with its cover",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/Hobbit.m4a": B64(b"old"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
+                      "files": [{"name": "Hobbit.m4a", "size": 3}]}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped([disc[0], disc[4]]))}}},
+        {"name": "changed on the server, one file there, zipped with its cover",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit.m4a": B64(b"old"),
+                  **index_tree({"Hobbit.m4a": {"itemId": "bk_h", "kind": "file", "itemUpdatedAt": 100}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped([disc[0], disc[4]]))}}},
+        {"name": "changed on the server, one file there, in parts now: says so",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit.m4a": B64(b"old"),
+                  **index_tree({"Hobbit.m4a": {"itemId": "bk_h", "kind": "file", "itemUpdatedAt": 100}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        {"name": "changed on the server, parts renamed on the player keep their names",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit/One.m4a": B64(b"old 1"),
+                  "AUDIOBOOKS/Hobbit/Two.m4a": B64(audio(130, 3)),
+                  **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
+                                           "files": [{"name": "One.m4a"}, {"name": "Two.m4a"}]}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        # The index is the player's own file: a key that leads out of the
+        # books folder is no place of the book's, to write over or delete in.
+        {"name": "an index key leading out of the books folder is not the book",
+         "items": [{**redwall, "updatedAt": 200}], "opts": {},
+         "tree": {"Redwall.m4a": B64(b"not a book"),
+                  **index_tree({"../Redwall.m4a": {"itemId": "bk_r", "kind": "file",
+                                                   "itemUpdatedAt": 100}})},
+         "downloads": {"bk_r": single(one, "Redwall.m4b")}},
+        # Copied file by file over the API, the record is in the server's
+        # track order. Paired by place with the zip's sorted parts, chapter
+        # one would be written under chapter two's name.
+        {"name": "changed on the server, parts recorded in another order get this tool's names",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit/001 - 02 - Chapter Two.m4a": B64(b"old 2"),
+                  "AUDIOBOOKS/Hobbit/002 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
+                                           "files": [{"name": "001 - 02 - Chapter Two.m4a", "ino": "2"},
+                                                     {"name": "002 - 01 - Chapter One.m4a", "ino": "1"}]}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
+        {"name": "changed on the server, a record whose files are not a list",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
+                  **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
+                                           "files": "001 - 01 - Chapter One.m4a"}})},
+         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
+                                "body": B64(zipped(disc[:2]))}}},
         {"name": "zip into a folder that has some parts", "items": [hobbit], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a":
                   B64(b"partial")},
