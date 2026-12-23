@@ -4,7 +4,7 @@ What the engine does is covered in test_absh.py; this covers the wire: framing,
 opt-in progress, request ids, and turning failures into answers rather than a
 dead helper.
 """
-import io, json, os, struct, subprocess, sys, shutil, tempfile, unittest
+import io, json, os, struct, subprocess, sys, shutil, tempfile, time, types, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -183,8 +183,7 @@ class TestDispatch(unittest.TestCase):
             p.stdin.write(frame([{"cmd": "pull", "rid": 1}]))
             p.stdin.flush()
             # Let the pull get going first, as a copy has when the page asks
-            # for an update. An update read with nothing ahead of it starts
-            # at once, and a ping read beside it rightly waits.
+            # for an update.
             import time
             time.sleep(1)
             p.stdin.write(frame([{"cmd": "update", "rid": 2}, {"cmd": "ping", "rid": 3}]))
@@ -274,6 +273,51 @@ class TestUpdateGate(unittest.TestCase):
         inbox.put({"cmd": "ping", "rid": 2})
         self.assertEqual(out.get(timeout=20)["rid"], 2)
         next(gen, None)
+
+    def test_ping_is_answered_between_two_queued_commands_ahead_of_an_update(self):
+        """Between one queued item and the next the main loop runs nothing.
+        With a copy and then an update still queued, that is no reason to
+        hold ping: it would wait out the whole next copy behind the update,
+        which has changed nothing yet. The pause here is the main loop
+        reaching for its next item after the first pull is done."""
+        import queue, threading
+        from unittest import mock
+        release_a, in_window, leave_window = (threading.Event(), threading.Event(),
+                                              threading.Event())
+        gets = []
+
+        class Work(queue.Queue):
+            def get(self, *a, **k):
+                gets.append(1)
+                if len(gets) == 2:          # pull A is done, pull B is next
+                    in_window.set()
+                    leave_window.wait(20)
+                return super().get(*a, **k)
+
+        def pull(msg, emit):
+            if msg.get("rid") == 1:
+                release_a.wait(20)
+            return {"ok": True}
+        # Only the main loop's own queue; the test's inbox stays a plain one.
+        with mock.patch.object(H, "queue", types.SimpleNamespace(Queue=Work)):
+            gen = self.run_main(lambda msg, emit: {"ok": False, "error": "refused"})
+            inbox, out = next(gen)
+            with mock.patch.dict(H.COMMANDS, {"pull": pull}):
+                for m in ({"cmd": "pull", "rid": 1}, {"cmd": "pull", "rid": 2},
+                          {"cmd": "update", "rid": 3}):
+                    inbox.put(m)
+                time.sleep(0.3)                     # all three read and queued
+                release_a.set()
+                self.assertEqual(out.get(timeout=20)["rid"], 1)
+                self.assertTrue(in_window.wait(20))
+                inbox.put({"cmd": "ping", "rid": 4})
+                try:
+                    self.assertEqual(out.get(timeout=5)["rid"], 4,
+                                     "ping was held behind the queued update")
+                finally:
+                    leave_window.set()
+                self.assertEqual([out.get(timeout=20)["rid"] for _ in range(2)], [2, 3])
+            next(gen, None)
 
 
 class TestProgressOptIn(unittest.TestCase):

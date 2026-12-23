@@ -421,15 +421,15 @@ def main():
     """
     work = queue.Queue()
     threads = []
-    # What the main loop is doing - None, "update" or "other" - and how many
-    # updates are queued behind it. Only an update can swap files, so the
-    # read-only commands are held back only while one runs, or is next with
-    # nothing ahead of it: answered after the swap they would be the old code
-    # speaking from memory. An update queued behind a copy has changed nothing
-    # yet, and holding ping behind it held ping behind the whole copy: it
-    # outlived the extension's ping timeout and the helper was dropped
-    # mid-copy, copy and all.
-    state = {"running": None, "pending": 0}
+    # What the main loop is doing: None, "update" or "other". Only an update
+    # can swap files, so the read-only commands are held back only while one
+    # runs: answered after the swap they would be the old code speaking from
+    # memory. One let through just before the update starts is joined before
+    # the update does anything. An update queued behind a copy has changed
+    # nothing yet, and holding ping behind it held ping behind the whole
+    # copy: it outlived the extension's ping timeout and the helper was
+    # dropped mid-copy, copy and all.
+    state = {"running": None}
     gate = threading.Lock()
 
     def reader():
@@ -447,10 +447,7 @@ def main():
             # waited is never answered here, and the next connection asks a
             # new helper.
             with gate:
-                if msg.get("cmd") == "update":
-                    state["pending"] += 1
-                held = (state["running"] == "update"
-                        or (state["pending"] and state["running"] is None))
+                held = state["running"] == "update"
                 concurrent = msg.get("cmd") in CONCURRENT and not held
                 if concurrent:
                     t = threading.Thread(
@@ -471,10 +468,8 @@ def main():
         is_update = msg.get("cmd") == "update"
         with gate:
             state["running"] = "update" if is_update else "other"
-            if is_update:
-                state["pending"] -= 1
             running = [t for t in threads if t.is_alive()] if is_update else []
-        # A read-only command let through while the update waited has to
+        # A read-only command let through while the update was queued has to
         # finish first, or it could import a module after the swap and answer
         # half from new code. Bounded by the network timeouts inside it.
         for t in running:
