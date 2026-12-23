@@ -491,10 +491,14 @@ on the player. **Done in the helper** (CLI, TUI, extension through the helper):
   names in a list are ignored. Not compared: the description and comment
   (long, free text), the year, and any other format (FLAC, Ogg, ...), which
   is left unchecked rather than called untagged; so is a file whose tag is
-  stored in a form the reader does not decode. If a file differs, the copy
-  stands, the report says "copied without tags - Audiobookshelf didn't write
-  them; check its logs", and no digest is recorded, so the next copy asks
-  again. Checked against a real v3.0.1 embed on .m4b, .m4a, .mp3 and mixed
+  stored in a form the reader does not decode. A file counts as tagged if it
+  matches either the item fetched before the embed or the one fetched after
+  it, since a book edited in Audiobookshelf in between holds the newer
+  details. If a file differs, the copy stands, the report says "copied without
+  tags" ("N of M files were copied without tags" when only some differ), adds
+  that Audiobookshelf needs write access to the book's folder and to check its
+  logs, and no digest is recorded, so the next copy asks again - and, while the
+  cause stays, downloads the book again. Checked against a real v3.0.1 embed on .m4b, .m4a, .mp3 and mixed
   .m4b+.mp3 books (series, several authors and narrators, subtitles with
   `; = # \`, non-ASCII titles, long HTML descriptions, cover art), with
   ffmpeg 4.x and 6.1: every book matched; with the files or folder made read-only, every

@@ -992,7 +992,32 @@ class TestPullReadsTheTagsBack(unittest.TestCase):
         s.embed_metadata = half
         rep = self.pull(s)
         self.assertEqual(len(rep["notes"]), 1)
+        self.assertIn("1 of 2 files was copied without tags - Audiobookshelf didn't write it",
+                      rep["notes"][0])
         self.assertEqual(self.recs(), [None, None])
+
+    def test_the_note_says_what_to_check(self):
+        """An embed that keeps failing - a library folder Audiobookshelf
+        cannot write to, most often - is asked for again on every copy, so
+        the note names the likely cause."""
+        s = self.Tagging({"1": mp4_file([]), "2": mp4_file([])})
+        s.fails = True
+        rep = self.pull(s)
+        self.assertIn("write access to the book's folder", rep["notes"][0])
+
+    def test_details_edited_while_the_embed_ran_are_not_a_failure(self):
+        """The book is edited in Audiobookshelf after the helper fetched it
+        but before the embed task ran: the files carry the newer details,
+        which is what the item fetched after the embed says."""
+        s = self.Tagging({"1": mp4_file([]), "2": mp4_file([])})
+        real = s.embed_metadata
+
+        def edited_first(item_id):
+            s.meta = dict(s.meta, title="Mossflower (Revised)")
+            real(item_id)
+        s.embed_metadata = edited_first
+        rep = self.pull(s)
+        self.assertEqual(rep["notes"], [])
 
 
 class TestEmbedApi(unittest.TestCase):

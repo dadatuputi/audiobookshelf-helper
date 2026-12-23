@@ -792,12 +792,30 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                 pass
 
     step(len(files), len(files), entry_name)
-    if asked is not None and embed.unwritten(asked, dsts):
+    unwritten = set()
+    if asked is not None:
         # The server said the embed was done, but it can say that of one that
         # failed: Audiobookshelf takes a failed task off its list in the same
-        # moment it marks it failed. So the copies are read back. Without the
-        # fingerprint recorded, the next copy asks for the tags again.
-        report.note(title, "copied without tags - Audiobookshelf didn't write them; check its logs")
+        # moment it marks it failed. So the copies are read back. A book
+        # edited in Audiobookshelf after it was fetched but before the task
+        # ran holds the newer details, so a file is taken as tagged if it
+        # carries either what was asked for or what the server says now.
+        unwritten = {p for p, _ in embed.unwritten(asked, dsts)}
+        if unwritten and full is not asked:
+            unwritten &= {p for p, _ in embed.unwritten(full, dsts)}
+    if unwritten:
+        # Without the fingerprint recorded, the next copy asks for the tags
+        # again - and, while the cause stays, downloads the book again too.
+        # Most often the cause is a library folder Audiobookshelf cannot
+        # write to, so the note says to look there first.
+        why = ("Audiobookshelf didn't write {}; it needs write access to the book's "
+               "folder on the server - check that, then its logs")
+        if len(unwritten) < len(dsts):
+            n = len(unwritten)
+            report.note(title, f"{n} of {len(dsts)} files {'was' if n == 1 else 'were'} "
+                               f"copied without tags - " + why.format("it" if n == 1 else "them"))
+        else:
+            report.note(title, "copied without tags - " + why.format("them"))
         for r in out_files:
             r["tags"] = None
     if kind == "dir" and rec:
