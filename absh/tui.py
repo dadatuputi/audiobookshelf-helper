@@ -80,8 +80,10 @@ def _key(row):
 
 
 class App:
-    def __init__(self, cfg):
+    def __init__(self, cfg, config_path=None):
         self.cfg = cfg
+        # The file --config named, if any: settings changed here go back to it.
+        self.config_path = config_path
         self.client = Client(cfg["absUrl"], cfg["apiKey"])
         self.rows = []
         self.selected = set()
@@ -180,7 +182,7 @@ class App:
                      "[y]es [n]o [a]lways ne[v]er: ").lower()
         if a in ("a", "always", "v", "never"):
             self.cfg["writeTags"] = "always" if a.startswith("a") else "never"
-            config_mod.remember("writeTags", self.cfg["writeTags"])
+            config_mod.remember("writeTags", self.cfg["writeTags"], self.config_path)
             return self.cfg["writeTags"] == "always"
         return a in ("y", "yes")
 
@@ -363,21 +365,23 @@ def _settings(stdscr, app):
             v = _prompt(stdscr, "folder on device: ", app.cfg.get("subdir") or "")
             if v:
                 app.cfg["subdir"] = v
-                _save(app, f"folder set to {v}")
+                _save(app, "subdir", f"folder set to {v}")
         elif ch == ord("w"):
             now = str(app.cfg.get("writeTags") or "ask").lower()
             nxt = TAG_CHOICES[(TAG_CHOICES.index(now) + 1) % 3 if now in TAG_CHOICES else 0]
             app.cfg["writeTags"] = nxt
-            _save(app, f"write tags: {nxt}")
+            _save(app, "writeTags", f"write tags: {nxt}")
         elif ch == ord("t"):
             v = _prompt(stdscr, "folder template: ", app.cfg.get("folderTemplate") or "")
             if v:
                 app.cfg["folderTemplate"] = v
-                _save(app, "template updated - already-synced books may look absent")
+                _save(app, "folderTemplate", "template updated - already-synced books may look absent")
 
 
-def _save(app, note):
-    config_mod.save(app.cfg)
+def _save(app, key, note):
+    # Only the setting just changed is written: app.cfg also holds the
+    # environment's values, which belong in the environment, not the file.
+    config_mod.remember(key, app.cfg[key], app.config_path)
     app.message = note
     app.refresh()
 
@@ -417,13 +421,13 @@ def _pick_device(stdscr, app):
             resolved = devices_mod.resolve(v, app.cfg.get("subdir") or "AUDIOBOOKS")
             if resolved:
                 app.cfg["devicePath"] = resolved
-                _save(app, f"device set to {resolved}")
+                _save(app, "devicePath", f"device set to {resolved}")
                 return
             app.message = f"no volume called {v!r} - is it plugged in?"
             return
         elif ch in (10, 13, curses.KEY_ENTER) and found:
             app.cfg["devicePath"] = found[cursor]["path"]
-            _save(app, f"device set to {found[cursor]['path']}")
+            _save(app, "devicePath", f"device set to {found[cursor]['path']}")
             return
 
 
@@ -436,7 +440,7 @@ def _confirm(stdscr, app):
     return _prompt(stdscr, f"delete {n} book(s) from the device? [y/N] ").lower() in ("y", "yes")
 
 
-def run(cfg):
+def run(cfg, path=None):
     # The server is required to show anything at all; the device is not,
     # because pressing "s" is how you set it.
     gaps = config_mod.missing(cfg, need_device=False)
@@ -450,7 +454,7 @@ def run(cfg):
         print("run:  pip install windows-curses")
         print("everything else works without it - try:  absh status")
         return 1
-    app = App(cfg)
+    app = App(cfg, config_path=path)
     try:
         curses.wrapper(_loop, app)
     except curses.error as e:

@@ -1089,5 +1089,58 @@ class TestTuiActions(unittest.TestCase):
         self.remove.assert_not_called()
 
 
+class TestConfigPathIsKept(unittest.TestCase):
+    """`absh --config other.json ...` writes other.json, and writes only what
+    the file held plus what changed - never the environment's values."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.default = self.tmp / "default.json"
+        self.other = self.tmp / "other.json"
+        self.other.write_text(json.dumps({"absUrl": "http://old", "subdir": "BOOKS"}))
+        env = {"ABSH_CONFIG": str(self.default), "ABSH_API_KEY": "from-env"}
+        p = mock.patch.dict("os.environ", env)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_cli_config_writes_the_chosen_file_without_env_values(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = cli.main(["--config", str(self.other), "config", "--url", "http://new"])
+        self.assertEqual(rc, 0)
+        self.assertFalse(self.default.exists())
+        data = json.loads(self.other.read_text())
+        self.assertEqual(data["absUrl"], "http://new")
+        self.assertEqual(data["subdir"], "BOOKS")
+        self.assertNotEqual(data.get("apiKey"), "from-env")
+
+    def test_cli_config_names_the_chosen_file(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli.main(["--config", str(self.other), "config"])
+        self.assertIn(str(self.other), buf.getvalue())
+
+    def test_tui_settings_save_to_the_chosen_file_without_env_values(self):
+        from absh import tui
+        cfg = config_mod.load(path=self.other)
+        app = tui.App(cfg, config_path=self.other)
+        app.refresh = lambda: None
+        app.cfg["subdir"] = "AUDIO"
+        tui._save(app, "subdir", "folder set")
+        self.assertFalse(self.default.exists())
+        data = json.loads(self.other.read_text())
+        self.assertEqual(data["subdir"], "AUDIO")
+        self.assertEqual(data["absUrl"], "http://old")
+        self.assertNotEqual(data.get("apiKey"), "from-env")
+
+    def test_tui_tag_answer_is_remembered_in_the_chosen_file(self):
+        from absh import tui
+        app = tui.App(config_mod.load(path=self.other), config_path=self.other)
+        app.ask = lambda label: "a"
+        self.assertTrue(app.write_tags())
+        self.assertFalse(self.default.exists())
+        self.assertEqual(json.loads(self.other.read_text())["writeTags"], "always")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

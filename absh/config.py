@@ -43,7 +43,11 @@ ENV = {k: "ABSH_" + "".join("_" + c.lower() if c.isupper() else c for c in k).up
 SECRET_KEYS = {"apiKey"}
 
 
-def config_path():
+def config_path(path=None):
+    """The file in use: the one given with --config, else $ABSH_CONFIG, else
+    the per-user default."""
+    if path:
+        return Path(path)
     if os.environ.get("ABSH_CONFIG"):
         return Path(os.environ["ABSH_CONFIG"])
     base = os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")
@@ -53,7 +57,7 @@ def config_path():
 def load(overrides=None, path=None):
     """Merge defaults, file, environment and explicit overrides."""
     cfg = dict(DEFAULTS)
-    p = Path(path) if path else config_path()
+    p = config_path(path)
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
         if isinstance(data, dict):
@@ -79,7 +83,7 @@ def _coerce(default, raw):
 
 
 def save(cfg, path=None):
-    p = Path(path) if path else config_path()
+    p = config_path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: cfg.get(k, v) for k, v in DEFAULTS.items()}
     p.write_text(json.dumps(keep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -91,16 +95,23 @@ def save(cfg, path=None):
 
 
 def remember(key, value, path=None):
-    """Change one setting in the file, leaving the rest of the file as it was
-    - not the environment or the flags this run happened to be given."""
-    p = Path(path) if path else config_path()
+    """Change one setting in the file. See update()."""
+    return update({key: value}, path=path)
+
+
+def update(changes, path=None):
+    """Change some settings in the file, leaving the rest of the file as it
+    was. The merged settings a run works with also hold the environment and
+    this run's flags; saving those would quietly copy, say, an API key from
+    the environment into the file."""
+    p = config_path(path)
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
     if not isinstance(data, dict):
         data = {}
-    data[key] = value
+    data.update(changes)
     return save({**DEFAULTS, **{k: v for k, v in data.items() if k in DEFAULTS}}, path=p)
 
 
