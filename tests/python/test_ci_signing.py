@@ -225,6 +225,54 @@ exit 0
         self.assertLess(max(deleted), uploads[0],
                         "the stale signature is removed after this build's is uploaded")
 
+    def test_the_notes_say_to_update_the_installed_copy(self):
+        """Run in the unzipped download, an update replaces files nothing
+        starts: the browser runs the copy install.py made. The notes say the
+        same as the README."""
+        (self.tmp / "release" / "a.zip").write_bytes(b"zip")
+        (self.tmp / "release" / "SHA256SUMS.sig").write_bytes(b"sig")
+        notes = self.tmp / "notes.md"
+        stub = self.tmp / "bin"
+        stub.mkdir()
+        gh = stub / "gh"
+        gh.write_text(f'''#!/usr/bin/env bash
+[ "$1 $2" = "release view" ] && exit 1
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--notes-file" ]; then cp "$2" "{notes}"; fi
+  shift
+done
+exit 0
+''')
+        gh.chmod(0o755)
+        ran = W.run_step("github-release", "Publish the release",
+                         {"GH_TOKEN": "x", "TAG": TAG, "PRERELEASE": "true",
+                          "SEMVER": "1.0.0", "HOME": "/home/should-not-expand",
+                          "XDG_DATA_HOME": "/should/not/expand"},
+                         self.tmp, path_prepend=[stub],
+                         # Set to show the folders reach the notes as written,
+                         # not expanded on the runner.
+                         allow=("HOME", "XDG_DATA_HOME"))
+        self.assertEqual(ran.code, 0, ran.log)
+        text = notes.read_text(encoding="utf-8")
+        update = text.split("## Updating", 1)[1]
+        self.assertNotIn("folder you unzipped it into", update)
+        self.assertIn("not the one you unzipped", update)
+        for where in ('~/Library/"Application Support/Audiobookshelf Helper"',
+                      '"${XDG_DATA_HOME:-$HOME/.local/share}/audiobookshelf-helper"',
+                      '"%LOCALAPPDATA%\\Audiobookshelf Helper"'):
+            self.assertIn(where, update)
+        self.assertIn("`py`", update)
+        self.assertIn("python3 install.py", update)
+        self.assertNotIn("should-not-expand", text)
+        self.assertNotIn("/should/not/expand", text)
+
+        # The README gives the same folders.
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for where in ('~/Library/"Application Support/Audiobookshelf Helper"',
+                      '"${XDG_DATA_HOME:-$HOME/.local/share}/audiobookshelf-helper"',
+                      '"%LOCALAPPDATA%\\Audiobookshelf Helper"'):
+            self.assertIn(where, readme)
+
 
 if __name__ == "__main__":
     unittest.main()

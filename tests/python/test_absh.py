@@ -362,6 +362,88 @@ class TestClient(unittest.TestCase):
         self.assertFalse(hasattr(Client, "download_url"),
                          "a helper that builds a key-bearing URL is back")
 
+    def _redirecting_servers(self):
+        """Two servers on different ports - different origins. The first
+        redirects /away to the second and /here to itself; both record the
+        Authorization header each request arrived with."""
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        seen = []
+
+        def handler(target):
+            class H(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_GET(self):
+                    seen.append((self.server.server_address[1], self.path,
+                                 self.headers.get("Authorization")))
+                    if self.path.startswith("/away"):
+                        self.send_response(302)
+                        self.send_header("Location", f"http://127.0.0.1:{target[0]}/landed")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    if self.path.startswith("/here"):
+                        self.send_response(302)
+                        self.send_header("Location", "/landed")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Length", "2")
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+            return H
+
+        other_port = [0]
+        other = HTTPServer(("127.0.0.1", 0), handler(other_port))
+        first = HTTPServer(("127.0.0.1", 0), handler([other.server_address[1]]))
+        for srv in (first, other):
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02},
+                             daemon=True).start()
+
+        def stop():
+            for srv in (first, other):
+                srv.shutdown()
+                srv.server_close()
+        self.addCleanup(stop)
+        return first.server_address[1], other.server_address[1], seen
+
+    def test_the_key_does_not_follow_a_redirect_to_another_server(self):
+        """urllib copies every header to the request it makes for a redirect,
+        so a server - or anything that can answer for it - could send the key
+        anywhere with one Location header."""
+        first, other, seen = self._redirecting_servers()
+        Client(f"http://127.0.0.1:{first}", "s3cret")._json("/away")
+        self.assertEqual(seen[0], (first, "/away", "Bearer s3cret"))
+        self.assertEqual(seen[1], (other, "/landed", None), seen)
+
+    def test_the_key_follows_a_redirect_on_the_same_server(self):
+        first, _other, seen = self._redirecting_servers()
+        Client(f"http://127.0.0.1:{first}", "s3cret")._json("/here")
+        self.assertEqual(seen[1], (first, "/landed", "Bearer s3cret"), seen)
+
+    def test_which_redirects_keep_the_key(self):
+        from absh.abs_api import _keeps_key
+        keep = [("http://abs.lan/a", "http://abs.lan/b"),
+                ("https://abs.lan/a", "https://ABS.lan:443/b"),
+                ("http://abs.lan:13378/a", "http://abs.lan:13378/b"),
+                # Upgrade on the same host: the key has already crossed the
+                # wire to this host in the clear; https hides it from then on.
+                ("http://abs.lan/a", "https://abs.lan/b"),
+                ("http://abs.lan:13378/a", "https://abs.lan/b")]
+        drop = [("http://abs.lan/a", "http://evil.example/b"),
+                ("https://abs.lan/a", "http://abs.lan/b"),          # downgrade
+                ("http://abs.lan/a", "http://abs.lan:8080/b"),
+                ("https://abs.lan/a", "https://abs.lan:8443/b"),
+                ("http://abs.lan/a", "https://abs.lan.evil.example/b"),
+                ("http://abs.lan/a", "ftp://abs.lan/b")]
+        for old, new in keep:
+            self.assertTrue(_keeps_key(old, new), (old, new))
+        for old, new in drop:
+            self.assertFalse(_keeps_key(old, new), (old, new))
+
     def test_multipart_is_valid_and_binary_survives(self):
         body, ctype = _encode_multipart(
             {"library": "lib1", "title": "T", "series": None},
@@ -1011,6 +1093,75 @@ class TestConfig(unittest.TestCase):
         cfg["apiKey"] = "secret"
         config_mod.save(cfg, path=self.path)
         self.assertEqual(config_mod.load(path=self.path)["absUrl"], "http://x:1")
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_the_key_is_never_in_a_file_others_can_read(self):
+        """Owner-only from the moment the file exists, not chmodded after the
+        key is in it: until then, with a usual umask, anyone on the machine
+        could read it - and where chmod fails, for good."""
+        import stat
+        seen = []
+        real_replace = os.replace
+
+        def replace(src, dst, *a, **kw):
+            seen.append(stat.S_IMODE(os.stat(src).st_mode))
+            return real_replace(src, dst, *a, **kw)
+        old = os.umask(0o022)
+        try:
+            self.path.write_text("{}")
+            os.chmod(self.path, 0o644)           # an older file others could read
+            with mock.patch.object(config_mod.os, "chmod", side_effect=OSError("no")), \
+                    mock.patch.object(config_mod.os, "replace", replace):
+                config_mod.save({**config_mod.DEFAULTS, "apiKey": "secret"}, path=self.path)
+                config_mod.update({"absUrl": "http://x"}, path=self.path)
+        finally:
+            os.umask(old)
+        self.assertEqual(seen, [0o600, 0o600])
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        self.assertEqual(config_mod.load(path=self.path)["apiKey"], "secret")
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["config.json"])
+
+    def test_a_config_held_open_elsewhere_is_retried_briefly(self):
+        """On Windows os.replace fails with PermissionError while another
+        process - the other helper, an editor, a virus scanner - has the file
+        open. That lasts a moment; giving up at once lost the setting."""
+        real_replace = os.replace
+        calls = []
+
+        def replace(src, dst, *a, **kw):
+            calls.append(1)
+            if len(calls) < 3:
+                raise PermissionError(13, "The process cannot access the file")
+            return real_replace(src, dst, *a, **kw)
+        with mock.patch.object(config_mod.os, "replace", replace), \
+                mock.patch.object(config_mod.time, "sleep") as sleep:
+            config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(config_mod.load(path=self.path)["absUrl"], "http://x")
+
+    def test_a_config_that_stays_locked_is_an_error_and_leaves_nothing_behind(self):
+        self.path.write_text(json.dumps({"absUrl": "http://old"}))
+        with mock.patch.object(config_mod.os, "replace",
+                               side_effect=PermissionError(13, "locked")) as rep, \
+                mock.patch.object(config_mod.time, "sleep") as sleep:
+            with self.assertRaises(PermissionError):
+                config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
+        self.assertGreater(rep.call_count, 1)
+        total = sum(c.args[0] for c in sleep.call_args_list)
+        self.assertTrue(0.1 <= total <= 0.25, total)
+        self.assertEqual(config_mod.load(path=self.path)["absUrl"], "http://old")
+        self.assertEqual([p.name for p in self.tmp.iterdir()], ["config.json"])
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_a_config_kept_elsewhere_by_a_symlink_is_written_there(self):
+        real = self.tmp / "dotfiles" / "absh.json"
+        real.parent.mkdir()
+        real.write_text("{}")
+        self.path.symlink_to(real)
+        config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
+        self.assertTrue(self.path.is_symlink())
+        self.assertEqual(json.loads(real.read_text())["absUrl"], "http://x")
 
     def test_secret_is_never_printed(self):
         r = config_mod.redacted({"apiKey": "secret", "absUrl": "http://x"})

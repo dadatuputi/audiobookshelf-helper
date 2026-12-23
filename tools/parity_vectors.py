@@ -217,7 +217,7 @@ def read_tree(base):
 
 def read_index(base):
     entries = index_mod.load(str(base)).get("entries", {})
-    return {k: {f: v for f, v in rec.items() if f != "syncedAt"}
+    return {k: {f: v for f, v in rec.items() if f != "syncedAt"} if isinstance(rec, dict) else rec
             for k, rec in sorted(entries.items())}
 
 
@@ -1101,6 +1101,30 @@ def device_cases():
                   "Old Books/Elsewhere.m4a": B64(audio(5)),
                   **index_tree({"Elsewhere.m4a": {"itemId": "li_w", "title": "Old one",
                                                   "subdir": "Old Books"}})}},
+        # The index is the player's own file, so anything may be in it. A
+        # record that is not one is no record; files that are not a list say
+        # nothing about tags.
+        {"name": "records that are not records", "subdir": "AUDIOBOOKS", "template": None,
+         "readTags": False,
+         "tree": {"AUDIOBOOKS/A string.m4a": B64(audio(3)),
+                  "AUDIOBOOKS/A list.m4a": B64(audio(4)),
+                  "AUDIOBOOKS/A null.m4a": B64(audio(5)),
+                  "AUDIOBOOKS/Files a number.m4a": B64(audio(6)),
+                  "AUDIOBOOKS/Files an object.m4a": B64(audio(7)),
+                  "AUDIOBOOKS/Files a string.m4a": B64(audio(8)),
+                  "AUDIOBOOKS/Files a list.m4a": B64(audio(9)),
+                  **index_tree({
+                      "A string.m4a": "li_s",
+                      "A list.m4a": ["li_l"],
+                      "A null.m4a": None,
+                      "Files a number.m4a": {"itemId": "li_n", "title": "N", "files": 5},
+                      "Files an object.m4a": {"itemId": "li_o", "title": "O",
+                                              "files": {"name": "x", "tags": "t"}},
+                      "Files a string.m4a": {"itemId": "li_t", "title": "T", "files": "abc"},
+                      "Files a list.m4a": {"itemId": "li_f", "title": "F",
+                                           "files": [7, {"name": "x", "tags": "t"}]},
+                      "Gone string.m4a": "li_g",
+                  })}},
         {"name": "an index that is not an object", "subdir": "AUDIOBOOKS", "template": None,
          "readTags": True,
          "tree": {"AUDIOBOOKS/x.mp3": B64(audio(3)),

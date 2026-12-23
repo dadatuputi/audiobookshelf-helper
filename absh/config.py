@@ -9,6 +9,8 @@ key, so it is written with owner-only permissions.
 """
 import json
 import os
+import tempfile
+import time
 from pathlib import Path
 
 DEFAULTS = {
@@ -101,13 +103,51 @@ def save(cfg, path=None):
     return _write({k: cfg.get(k, v) for k, v in DEFAULTS.items()}, config_path(path))
 
 
+# On Windows a file another process has open - the other helper reading it,
+# an editor, a virus scanner looking at what just changed - cannot be replaced,
+# and os.replace raises PermissionError. That lasts a moment, so try again for
+# about 150 ms before giving up. Elsewhere PermissionError means the folder is
+# not writable, and the few retries cost no more than that.
+_REPLACE_DELAYS = (0.01, 0.02, 0.04, 0.08)
+
+
+def _replace(src, dst):
+    for delay in _REPLACE_DELAYS:
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            time.sleep(delay)
+    return os.replace(src, dst)
+
+
 def _write(data, p):
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    """Write the file owner-only from the start, then swap it in.
+
+    It holds an API key. Written in place and chmodded afterwards, a new file
+    sat readable by anyone on the machine (a usual umask) until the chmod, and
+    for good where chmod fails. mkstemp creates the file 0600 with O_EXCL on
+    POSIX, and the swap keeps that mode; on Windows the mode means nothing,
+    and the file is as private as the user's profile it lives in. The swap
+    also means a crash mid-write leaves the old settings, not half of them.
+    """
+    # Through a symlink to where it points - a config kept with dotfiles -
+    # rather than over the link itself.
+    target = Path(os.path.realpath(p))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix="." + target.name + ".",
+                               suffix=".tmp")
     try:
-        os.chmod(p, 0o600)   # it contains an API key
-    except OSError:
-        pass
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(data, indent=2, sort_keys=True) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        _replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return p
 
 

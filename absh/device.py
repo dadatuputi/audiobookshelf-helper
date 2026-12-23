@@ -67,13 +67,17 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
             continue
 
         # Under this name, but perhaps of a same-named book in another folder.
+        # The index is the player's own file, so anything may be in it: a
+        # record that is not an object is no record, and files that are not a
+        # list say nothing of tags. folder.js reads it the same way.
         rec = idx.get(p.name)
-        if rec and index_mod.in_folder(rec, subdir):
+        if isinstance(rec, dict) and rec and index_mod.in_folder(rec, subdir):
+            files = rec.get("files") if isinstance(rec.get("files"), list) else []
             entry.update({"itemId": rec.get("itemId"), "title": rec.get("title") or p.stem,
                           "author": rec.get("author") or "", "series": rec.get("series") or "",
                           "source": "index", "itemUpdatedAt": rec.get("itemUpdatedAt") or 0,
-                          "tagged": bool(rec.get("files")) and all(
-                              f.get("tags") for f in rec["files"] if isinstance(f, dict))})
+                          "tagged": bool(files) and all(
+                              f.get("tags") for f in files if isinstance(f, dict))})
         elif read_tags:
             t = tags_mod.read_book([Path(x) for x in entry["paths"]])
             # For a folder, the per-file title is usually a chapter name. The

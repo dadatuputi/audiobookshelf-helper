@@ -179,13 +179,27 @@ update itself — a git checkout, a folder you cannot write to, or a build that
 pins no signing key — the page says which, in the helper's own words, and shows
 no button.
 
-Or from the folder you unzipped a release into:
+Or on the command line, in the installed copy - the folder `install.py` copied
+the helper into, not the one you unzipped. An update replaces the files of the
+copy it runs from, and the browser starts the installed one, so run from the
+download it would update a folder nothing uses:
 
 ```bash
+cd ~/Library/"Application Support/Audiobookshelf Helper"            # Mac
+cd "${XDG_DATA_HOME:-$HOME/.local/share}/audiobookshelf-helper"     # Linux
+cd /d "%LOCALAPPDATA%\Audiobookshelf Helper"                        # Windows (Command Prompt)
+
 python3 -m absh.cli update --check   # what is available, and whether it is signed
 python3 -m absh.cli update           # install it, then restart the browser
 python3 -m absh.cli update --tag v1.0.0-alpha.4   # go back to a specific release
 ```
+
+On Windows, where there is no `python3`, use `py` (or `python`) in its place:
+`py -m absh.cli update`.
+
+Downloading the new release's helper app zip and running `python3 install.py`
+in it again also works: it replaces the installed copy. That skips the
+signature check below, so it is the same trust decision as your first install.
 
 Both choose the release the same way. A copy of a prerelease is offered the
 next prerelease; a copy of a stable release only stable ones. Neither will touch
@@ -194,8 +208,12 @@ a git checkout — update that with git.
 Either way, it installs only a release whose `SHA256SUMS` is signed by a key your
 installed copy already trusts (`absh/release_keys.py`), whose signed manifest
 names the release you asked for, and whose archive matches that manifest. The
-key is held by the maintainer, offline — not by GitHub — so being able to
-publish a release is not enough to get code onto your machine this way. It
+maintainer chose to have CI hold the signing key, as the `RELEASE_SIGNING_KEY`
+Actions secret, so that releasing needs no manual step. So a signature proves
+a release came out of this repository's release workflow: an archive swapped in
+afterwards, or a build from anywhere else, is refused. It does not hold against
+someone who can run workflows in this repository or controls the maintainer's
+GitHub account; they can sign too (see D1 in `docs/DEFICIENCIES.md`). It
 will not quietly downgrade you either: an older release is installed only when
 named with `--tag` on the command line, and only if it too is signed; the
 Update button only ever goes forward. After swapping the files it

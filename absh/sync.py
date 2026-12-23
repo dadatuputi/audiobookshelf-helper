@@ -237,8 +237,7 @@ def _zip_names(rec):
     name. Such a record (its files carry an inode) is kept only for a book
     of one file, where there is nothing to mix up; otherwise the parts get
     the names this tool gives, and the old ones go as leftovers."""
-    files = [f for f in rec.get("files") or [] if isinstance(f, dict)] \
-        if isinstance(rec.get("files"), list) else []
+    files = _rec_files(rec)
     names = [f.get("name") for f in files if f.get("name")]
     if len(names) > 1 and any("ino" in f for f in files):
         return []
@@ -519,6 +518,27 @@ class EmbedRefused(Exception):
     embed failed. The book is copied as it is, and the report says why."""
 
 
+_BUSY_MESSAGE = "already in queue or processing"
+
+
+def _already_embedding(client, item_id, err):
+    """Whether a 400 from embed-metadata means the book is being embedded.
+
+    Audiobookshelf (2.26 through 3.0.1) answers 400 for two things: a book
+    already queued or being embedded, with "Library item is already in queue
+    or processing"; and a book it cannot embed at all - missing on disk, no
+    audio tracks, not a book - with a bare "Bad Request". Waiting on the
+    second finds no task, calls the embed done, and records tags that were
+    never written. The message tells them apart; when a proxy has replaced
+    it, the task list does."""
+    if _BUSY_MESSAGE in (err.detail or "").lower():
+        return True
+    try:
+        return bool(client.embedding(item_id))
+    except AbsError:
+        return False
+
+
 def _embed_on_server(client, item_id, step):
     """Run Audiobookshelf's Embed Metadata on the book and wait for it.
 
@@ -529,7 +549,7 @@ def _embed_on_server(client, item_id, step):
     except AbsError as e:
         if e.status in (401, 403):
             raise EmbedRefused("embedding tags needs an API key that belongs to an admin in Audiobookshelf")
-        if e.status != 400:          # 400: already queued or running - wait for it
+        if e.status != 400 or not _already_embedding(client, item_id, e):
             raise EmbedRefused(f"Audiobookshelf would not embed: {e}")
     deadline = time.monotonic() + EMBED_TIMEOUT
     while True:
@@ -562,10 +582,18 @@ def _layout(entry_name, files, root, rename, kind, have_names=None):
     return out
 
 
+def _rec_files(rec):
+    """A record's files, as far as they can be read. The index is the
+    player's own file, so anything may be in it: a record that is not an
+    object, or files that are not a list, list none."""
+    files = rec.get("files") if isinstance(rec, dict) else None
+    return [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+
+
 def _recorded_names(rec):
     """The names of the files the record says this tool wrote. From the
     player's own index, so only plain names: none that leads out."""
-    return [n for n in (r.get("name") for r in rec.get("files") or [] if isinstance(r, dict))
+    return [n for n in (r.get("name") for r in _rec_files(rec))
             if isinstance(n, str) and n not in ("", ".", "..") and "/" not in n and "\\" not in n]
 
 
@@ -622,8 +650,7 @@ def _names_there(root, have, rec, files, expected):
     if rec.get("kind") == "file":
         return [have]
     folder = root / have
-    recs = [r for r in rec.get("files") or [] if isinstance(r, dict) and _valid_name(r.get("name"))] \
-        if isinstance(rec.get("files"), list) else []
+    recs = [r for r in _rec_files(rec) if _valid_name(r.get("name"))]
     if recs and all((folder / r["name"]).is_file() for r in recs):
         return _in_server_order(recs, files)
     want = {_fold(n): i for i, n in enumerate(expected)}
@@ -712,6 +739,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
 
     have = already_on_device(opts, item)
     rec = index_mod.load(device_path).get("entries", {}).get(have) if have else None
+    rec = rec if isinstance(rec, dict) else None
     kind_now = "file" if len(files) == 1 else "dir"
     if have and rec and rec.get("kind") == "dir" and kind_now == "file":
         # A one-file book in a folder of its own: how Audiobookshelf's
@@ -725,7 +753,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     # Tags: embedded on the server when its details differ from what was
     # embedded last time this book was copied. Its files then change on the
     # server, perhaps before Audiobookshelf notices, so each is fetched again.
-    old = {r.get("name"): r for r in (rec or {}).get("files") or [] if isinstance(r, dict)}
+    old = {r.get("name"): r for r in _rec_files(rec)}
     digest = embed.digest(full)
     had = {r.get("tags") for r in old.values()} if old else {None}
     refetch = False

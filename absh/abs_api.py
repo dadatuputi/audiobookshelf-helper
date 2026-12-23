@@ -27,10 +27,13 @@ DOWNLOAD_TIMEOUT = 900  # a whole audiobook over a slow LAN
 class AbsError(RuntimeError):
     """Anything the server refused, with enough context to act on."""
 
-    def __init__(self, message, status=None, path=None):
+    def __init__(self, message, status=None, path=None, detail=None):
         super().__init__(message)
         self.status = status
         self.path = path
+        # The body the server sent with a refusal, as it sent it: some
+        # statuses mean more than one thing, and only the body says which.
+        self.detail = detail
 
 
 def _disposition_value(value):
@@ -155,6 +158,57 @@ def _encode_multipart(fields, files):
     return _MultipartBody(segments), "multipart/form-data; boundary=" + boundary
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url):
+    u = urllib.parse.urlsplit(url)
+    scheme = u.scheme.lower()
+    try:
+        port = u.port or _DEFAULT_PORTS.get(scheme)
+    except ValueError:
+        return None
+    return scheme, (u.hostname or "").lower(), port
+
+
+def _keeps_key(old_url, new_url):
+    """Whether a redirect from old_url to new_url may carry the API key.
+
+    Only to the same origin - scheme, host and port - as a browser does with
+    its own credentials. One exception: http to https on the same host. The
+    key has already gone to that host in the clear, and from then on it is
+    encrypted; dropping it there would turn a server that upgrades to https
+    into a "check the API key" error. The port may change with it (80 to
+    443, or 13378 to whatever port serves https there): it is the same host
+    either way. Never the other way: https to http would put a key that was
+    private on the wire."""
+    old, new = _origin(old_url), _origin(new_url)
+    if not old or not new or new[0] not in _DEFAULT_PORTS:
+        return False
+    if old == new:
+        return True
+    return old[0] == "http" and new[0] == "https" and old[1] == new[1]
+
+
+class _KeySafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Follows redirects, carrying the key only where _keeps_key allows.
+
+    The key is sent as an unredirected header, which urllib leaves off the
+    request it builds for a redirect; this puts it back when the new place is
+    the same server. Left to urllib, every header goes to wherever Location
+    points, another server included."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        auth = req.unredirected_hdrs.get("Authorization")
+        if new is not None and auth and _keeps_key(req.full_url, new.full_url):
+            new.add_unredirected_header("Authorization", auth)
+        return new
+
+
+_open = urllib.request.build_opener(_KeySafeRedirect).open
+
+
 class Client:
     """A thin Audiobookshelf client.
 
@@ -170,7 +224,7 @@ class Client:
         self.api_key = api_key or ""
         self.timeout = timeout
         # Injectable so tests can drive this without a server.
-        self._opener = opener or urllib.request.urlopen
+        self._opener = opener or _open
         if not self.base:
             raise AbsError("Audiobookshelf URL is not set")
         scheme = urllib.parse.urlparse(self.base).scheme.lower()
@@ -182,7 +236,9 @@ class Client:
                  length=None):
         url = self.base + path
         req = urllib.request.Request(url, data=data, method=method or ("POST" if data else "GET"))
-        req.add_header("Authorization", "Bearer " + self.api_key)
+        # Unredirected, so a redirect elsewhere does not take it along; see
+        # _KeySafeRedirect for the redirects that do.
+        req.add_unredirected_header("Authorization", "Bearer " + self.api_key)
         req.add_header("Accept", "application/json")
         if content_type:
             req.add_header("Content-Type", content_type)
@@ -204,7 +260,7 @@ class Client:
             elif e.code == 404:
                 hint = " - check the server URL"
             raise AbsError(f"Audiobookshelf {path} responded {e.code}{hint}. {detail}".strip(),
-                           status=e.code, path=path)
+                           status=e.code, path=path, detail=detail)
         except urllib.error.URLError as e:
             raise AbsError(f"cannot reach Audiobookshelf at {self.base}: {e.reason}", path=path)
 
