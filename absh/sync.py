@@ -415,6 +415,23 @@ def _names_there(root, have, rec):
         return []
 
 
+def _record_differs(rec, item, out_files):
+    """Whether the index has to be written again although no file changed.
+
+    Its files' names or tags can differ from what is there now, and so can
+    the book itself: a new description moves the item's updatedAt without
+    touching a file. A record left with the old time would keep the book
+    marked as changed on the server for good, and every copy would pick it."""
+    if not rec:
+        return True
+    was = rec.get("files") or []
+    return ([x.get("name") for x in was] != [x["name"] for x in out_files]
+            or any("ino" not in x for x in was)
+            or [x.get("tags") for x in was] != [x["tags"] for x in out_files]
+            or (rec.get("itemUpdatedAt") or 0) != (item.get("updatedAt") or 0)
+            or any((rec.get(k) or "") != (item.get(k) or "") for k in ("title", "author", "series")))
+
+
 def _download_file(client, item_id, f, step_label, step, n, total):
     step(n - 1, total, step_label)
     with client.open_file(item_id, f["ino"]) as r, \
@@ -544,9 +561,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                 pass
 
     step(len(files), len(files), entry_name)
-    if changed or not rec or [x.get("name") for x in rec.get("files") or []] != \
-            [x["name"] for x in out_files] or any("ino" not in x for x in rec.get("files") or []) \
-            or [x.get("tags") for x in rec.get("files") or []] != [x["tags"] for x in out_files]:
+    if changed or _record_differs(rec, item, out_files):
         index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext)
     if changed or not have:
         report["books"] += 1

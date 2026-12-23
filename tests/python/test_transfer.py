@@ -477,6 +477,22 @@ class TestPullByBytes(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["Part 1.m4b", "Part 2.m4b"])
         self.assertEqual((folder / "Part 2.m4b").read_bytes(), book_file(AUDIO[::-1]))
 
+    def test_a_book_changed_only_in_its_details_is_up_to_date_after_a_copy(self):
+        """A new description moves the item's updatedAt but not its files.
+        With tags off nothing is fetched, and the record must still take the
+        new time, or the book is shown as changed on the server for good and
+        every copy picks it again."""
+        s = Server({"111": book_file()})
+        rep = sync.pull(s, [dict(ITEM, updatedAt=100)], dict(self.opts, writeTags=False))
+        self.assertEqual(rep["errors"], [])
+        newer = dict(ITEM, updatedAt=200, series="Redwall")
+        rep = sync.pull(s, [newer], dict(self.opts, writeTags=False))
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(s.fetched, ["111"], "fetched a file that had not changed")
+        self.assertEqual((self.rec()["itemUpdatedAt"], self.rec()["series"]), (200, "Redwall"))
+        st = device.status(str(self.dev), "AUDIOBOOKS", [newer], read_tags=False)
+        self.assertFalse(st["both"][0]["stale"])
+
     def test_a_player_pulled_out_mid_download_is_not_made_again(self):
         s = Server({"111": book_file(), "222": book_file()})
         dev = self.dev
