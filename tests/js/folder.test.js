@@ -391,6 +391,39 @@ describe("the commands, with a server and no browser", () => {
   });
 });
 
+describe("pulling by id, as the helper's cmd_pull does", () => {
+  const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
+                blob: new Blob([Buffer.from("audio")]) };
+  const client = (ids, seen = {}) => ({
+    async items(lib) {
+      seen.lib = lib;
+      return ids.map((id) => ({ id, title: id.toUpperCase(), author: "Au" }));
+    },
+    async download() { return one; },
+  });
+
+  it("fails an id the library does not have, by that id, and copies the rest", async () => {
+    const seen = {};
+    const rep = await F.pullIds(client(["a"], seen), new MemDir(), "lib2", ["a", "gone"],
+                                { subdir: "AUDIOBOOKS" });
+    expect(seen.lib).toBe("lib2");
+    expect(rep.books).toBe(1);
+    expect(rep.failed).toEqual({ gone: "not in this library" });
+    expect(rep.errors).toEqual(["gone: not in this library"]);
+  });
+
+  it("answers for each when none is there", async () => {
+    const rep = await F.pullIds(client([]), new MemDir(), "lib2", ["x", "y"], { subdir: "AUDIOBOOKS" });
+    expect(Object.keys(rep.failed)).toEqual(["x", "y"]);
+    expect(rep.books).toBe(0);
+  });
+
+  it("refuses to pull everything from an empty library", async () => {
+    await expect(F.pullIds(client([]), new MemDir(), "lib2", [], { subdir: "AUDIOBOOKS" }))
+      .rejects.toThrow("no matching books to pull");
+  });
+});
+
 describe("the player unplugged mid-run", () => {
   // absh/sync.py TestUnplugged: stop, say what is left, fail nothing.
   const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',

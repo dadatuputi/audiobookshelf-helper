@@ -186,6 +186,51 @@ class TestCopyAgain(unittest.TestCase):
         self.assertFalse(self.run_pull({"ids": ["a"]}).get("force"))
 
 
+class TestPullMissing(unittest.TestCase):
+    """An id the chosen library does not have is a failure of that book, by
+    its id - not left out, which the extension counted as copied."""
+
+    def run_pull(self, ids, have=("a",)):
+        from unittest import mock
+        asked = {}
+
+        class C:
+            def items(self, lib):
+                asked["lib"] = lib
+                return [{"id": i, "title": i.upper()} for i in have]
+
+        def pull(client, items, cfg, emit):
+            rep = H.sync_mod.Report()
+            rep["books"] = len(items)
+            asked["pulled"] = [i["id"] for i in items]
+            return rep
+        with tempfile.TemporaryDirectory() as dev, \
+                mock.patch.object(H, "client_for", lambda cfg: C()), \
+                mock.patch.object(H.sync_mod, "pull", pull):
+            out = H.handle({"cmd": "pull", "ids": ids, "devicePath": dev, "libraryId": "L2"})
+        return out, asked
+
+    def test_a_missing_id_fails_by_id(self):
+        out, asked = self.run_pull(["a", "gone"])
+        self.assertTrue(out["ok"])
+        self.assertEqual(asked, {"lib": "L2", "pulled": ["a"]})
+        self.assertEqual(list(out["failed"]), ["gone"])
+        self.assertIn("not in this library", out["failed"]["gone"])
+        self.assertEqual(len(out["errors"]), 1)
+        self.assertTrue(out["errors"][0].startswith("gone: "))
+
+    def test_none_found_still_answers_for_each(self):
+        out, asked = self.run_pull(["x", "y"])
+        self.assertTrue(out["ok"])
+        self.assertNotIn("pulled", asked)          # nothing to copy, nothing swept
+        self.assertEqual(sorted(out["failed"]), ["x", "y"])
+
+    def test_pull_everything_from_an_empty_library_is_an_error(self):
+        out, _ = self.run_pull([], have=())
+        self.assertFalse(out["ok"])
+        self.assertIn("no matching books", out["error"])
+
+
 class TestWirePayload(unittest.TestCase):
     def test_status_does_not_leak_filesystem_paths(self):
         st = {"both": [{"name": "a", "kind": "file", "bytes": 1, "files": 1,

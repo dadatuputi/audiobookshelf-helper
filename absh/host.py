@@ -222,15 +222,25 @@ def cmd_pull(msg, emit):
     require_device(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
-    wanted = set(msg.get("ids") or [])
+    ids = [str(i) for i in (msg.get("ids") or [])]
+    wanted = set(ids)
     items = [i for i in client.items(lib) if not wanted or i["id"] in wanted]
-    if not items:
+    if not items and not wanted:
         raise ValueError("no matching books to pull")
     # "Force copy": check every file of a book already on the player, even
     # ones the server has not touched. Still writes only what differs.
     if msg.get("force"):
         cfg["force"] = True
-    return {"ok": True, **sync_mod.pull(client, items, cfg, emit)}
+    report = sync_mod.pull(client, items, cfg, emit) if items else sync_mod.Report()
+    # A book asked for by id that this library does not have - deleted since
+    # the page was drawn, or in another library - fails by its id. Left out,
+    # the extension heard nothing about it and counted it as copied.
+    found = {i["id"] for i in items}
+    for i in (i for i in dict.fromkeys(ids) if i not in found):
+        report.book = i
+        report.fail(i, "not in this library")
+        report.book = None
+    return {"ok": True, **report}
 
 
 def cmd_push(msg, emit):
