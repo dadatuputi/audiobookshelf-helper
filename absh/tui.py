@@ -7,7 +7,7 @@ so the rest of `absh` keeps working there and the row model stays importable
 and testable without a terminal.
 
     up/down j/k  move          space  select        a  select all shown
-    /            filter        enter  act on the selection
+    /            filter        enter  pull or push the selection (never deletes)
     p pull   u push   d delete   r refresh   s settings   q quit
 """
 try:
@@ -185,19 +185,29 @@ class App:
         return a in ("y", "yes")
 
     def act(self, kinds=None):
+        # Enter acts without naming a kind, and it never deletes: removing
+        # from the device only happens through "d", which asks first.
+        want = kinds or {SERVER, DEVICE}
+        # A book the server changed since it was copied counts as a pull, but
+        # only when pulling was asked for - under "d" it is deleted like any
+        # other book on the device, not quietly copied again.
+        refresh_stale = SERVER in want
         chosen = [r for r in self.rows if _key(r) in self.selected]
-        if kinds:
-            chosen = [r for r in chosen if r["kind"] in kinds
-                      or (SERVER in kinds and r["kind"] == BOTH and r.get("stale"))]
+        chosen = [r for r in chosen if r["kind"] in want
+                  or (refresh_stale and r["kind"] == BOTH and r.get("stale"))]
         if not chosen:
-            self.message = "nothing selected for that action"
+            on_device = any(r["kind"] == BOTH for r in self.rows if _key(r) in self.selected)
+            self.message = ("press d to delete the selected books from the device"
+                            if kinds is None and on_device
+                            else "nothing selected for that action")
             return
-        # A book the server changed since it was copied is pulled again; only
-        # what differs is written.
+        # Only what differs is written when a stale book is pulled again.
         pulls = [r["item"] for r in chosen
-                 if r["kind"] == SERVER or (r["kind"] == BOTH and r.get("stale"))]
+                 if r["kind"] == SERVER
+                 or (refresh_stale and r["kind"] == BOTH and r.get("stale"))]
         pushes = [r["entry"] for r in chosen if r["kind"] == DEVICE]
-        removes = [r["name"] for r in chosen if r["kind"] == BOTH and r.get("name")]
+        removes = [r["name"] for r in chosen
+                   if BOTH in want and r["kind"] == BOTH and r.get("name")]
 
         if pulls:
             opts = dict(self.cfg, writeTags=self.write_tags())

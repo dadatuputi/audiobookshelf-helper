@@ -1036,5 +1036,58 @@ class TestTuiModel(unittest.TestCase):
         self.assertIn("2 selected", summarise(rows, {_key(rows[0]), _key(rows[1])}))
 
 
+class TestTuiActions(unittest.TestCase):
+    """What each key does to a selection, without a terminal: the sync calls
+    are stubbed and the screen refresh is skipped."""
+    STATUS = {
+        "both": [{"itemId": "li_1", "name": "A.m4a", "title": "Redwall",
+                  "author": "Brian Jacques", "bytes": 100, "stale": True,
+                  "item": {"id": "li_1"}},
+                 {"itemId": "li_3", "name": "B.m4a", "title": "Mossflower",
+                  "author": "Brian Jacques", "bytes": 100, "item": {"id": "li_3"}}],
+        "serverOnly": [], "deviceOnly": [], "free": {},
+    }
+
+    def setUp(self):
+        from absh import tui
+        self.tui = tui
+        self.app = tui.App({**config_mod.DEFAULTS, "absUrl": "http://x", "apiKey": "k",
+                            "writeTags": "never", "libraryId": "lib"})
+        self.app.rows = build_rows(self.STATUS)
+        self.app.refresh = lambda: None
+        for name in ("pull", "push", "remove"):
+            p = mock.patch.object(tui.sync_mod, name, return_value={})
+            setattr(self, name, p.start())
+            self.addCleanup(p.stop)
+
+    def select(self, *names):
+        self.app.selected = {_key(r) for r in self.app.rows if r["name"] in names}
+
+    def test_delete_removes_a_stale_book_instead_of_pulling_it(self):
+        self.select("A.m4a", "B.m4a")
+        self.app.act({self.tui.BOTH})
+        self.pull.assert_not_called()
+        self.assertEqual(sorted(self.remove.call_args[0][0]), ["A.m4a", "B.m4a"])
+
+    def test_pull_still_refreshes_a_stale_book(self):
+        self.select("A.m4a", "B.m4a")
+        self.app.act({self.tui.SERVER})
+        self.assertEqual(self.pull.call_args[0][1], [{"id": "li_1"}])
+        self.remove.assert_not_called()
+
+    def test_enter_never_removes(self):
+        self.select("B.m4a")
+        self.app.act()
+        self.remove.assert_not_called()
+        self.pull.assert_not_called()
+        self.assertIn("d", self.app.message)
+
+    def test_enter_pulls_a_stale_book_and_removes_nothing(self):
+        self.select("A.m4a", "B.m4a")
+        self.app.act()
+        self.assertEqual(self.pull.call_args[0][1], [{"id": "li_1"}])
+        self.remove.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
