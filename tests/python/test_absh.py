@@ -362,6 +362,88 @@ class TestClient(unittest.TestCase):
         self.assertFalse(hasattr(Client, "download_url"),
                          "a helper that builds a key-bearing URL is back")
 
+    def _redirecting_servers(self):
+        """Two servers on different ports - different origins. The first
+        redirects /away to the second and /here to itself; both record the
+        Authorization header each request arrived with."""
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        seen = []
+
+        def handler(target):
+            class H(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_GET(self):
+                    seen.append((self.server.server_address[1], self.path,
+                                 self.headers.get("Authorization")))
+                    if self.path.startswith("/away"):
+                        self.send_response(302)
+                        self.send_header("Location", f"http://127.0.0.1:{target[0]}/landed")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    if self.path.startswith("/here"):
+                        self.send_response(302)
+                        self.send_header("Location", "/landed")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Length", "2")
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+            return H
+
+        other_port = [0]
+        other = HTTPServer(("127.0.0.1", 0), handler(other_port))
+        first = HTTPServer(("127.0.0.1", 0), handler([other.server_address[1]]))
+        for srv in (first, other):
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.02},
+                             daemon=True).start()
+
+        def stop():
+            for srv in (first, other):
+                srv.shutdown()
+                srv.server_close()
+        self.addCleanup(stop)
+        return first.server_address[1], other.server_address[1], seen
+
+    def test_the_key_does_not_follow_a_redirect_to_another_server(self):
+        """urllib copies every header to the request it makes for a redirect,
+        so a server - or anything that can answer for it - could send the key
+        anywhere with one Location header."""
+        first, other, seen = self._redirecting_servers()
+        Client(f"http://127.0.0.1:{first}", "s3cret")._json("/away")
+        self.assertEqual(seen[0], (first, "/away", "Bearer s3cret"))
+        self.assertEqual(seen[1], (other, "/landed", None), seen)
+
+    def test_the_key_follows_a_redirect_on_the_same_server(self):
+        first, _other, seen = self._redirecting_servers()
+        Client(f"http://127.0.0.1:{first}", "s3cret")._json("/here")
+        self.assertEqual(seen[1], (first, "/landed", "Bearer s3cret"), seen)
+
+    def test_which_redirects_keep_the_key(self):
+        from absh.abs_api import _keeps_key
+        keep = [("http://abs.lan/a", "http://abs.lan/b"),
+                ("https://abs.lan/a", "https://ABS.lan:443/b"),
+                ("http://abs.lan:13378/a", "http://abs.lan:13378/b"),
+                # Upgrade on the same host: the key has already crossed the
+                # wire to this host in the clear; https hides it from then on.
+                ("http://abs.lan/a", "https://abs.lan/b"),
+                ("http://abs.lan:13378/a", "https://abs.lan/b")]
+        drop = [("http://abs.lan/a", "http://evil.example/b"),
+                ("https://abs.lan/a", "http://abs.lan/b"),          # downgrade
+                ("http://abs.lan/a", "http://abs.lan:8080/b"),
+                ("https://abs.lan/a", "https://abs.lan:8443/b"),
+                ("http://abs.lan/a", "https://abs.lan.evil.example/b"),
+                ("http://abs.lan/a", "ftp://abs.lan/b")]
+        for old, new in keep:
+            self.assertTrue(_keeps_key(old, new), (old, new))
+        for old, new in drop:
+            self.assertFalse(_keeps_key(old, new), (old, new))
+
     def test_multipart_is_valid_and_binary_survives(self):
         body, ctype = _encode_multipart(
             {"library": "lib1", "title": "T", "series": None},
