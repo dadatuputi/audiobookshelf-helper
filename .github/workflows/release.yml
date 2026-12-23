@@ -59,7 +59,8 @@ jobs:
           # release_version.py strips its input and matches Unicode digits, so
           # hold the raw text to plain ASCII first: "v1.0.0 " (or one with a
           # pasted non-breaking space) would pass it and then miss the tag.
-          case "$TAG" in ""|*[!A-Za-z0-9.-]*) echo "::error title=Release::the tag input may only hold letters, digits, dots and hyphens"; exit 1;; esac
+          # It must also start with v, so it cannot pass for an option ("-h").
+          case "$TAG" in [!v]*|""|*[!A-Za-z0-9.-]*) echo "::error title=Release::the tag input must start with v and hold only letters, digits, dots and hyphens"; exit 1;; esac
           python3 tools/release_version.py "$TAG" >/dev/null   # a real tag name first
           # 0 = the tag exists, 2 = it does not; anything else is a failed
           # lookup, which must stop the run rather than read as "new tag".
