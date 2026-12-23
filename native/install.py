@@ -77,8 +77,10 @@ def is_checkout() -> bool:
 def place(dry: bool, system: str = None) -> Path:
     """Put this release where it will stay, and return the host to register.
 
-    Copied whole into a fresh folder and swapped in, so a reinstall replaces
-    the old copy rather than layering over it. A checkout, and a copy already
+    The release's own files - not the folder they sit in, which after
+    unzipping is often Downloads itself - are copied into a fresh folder and
+    swapped in, so a reinstall replaces the old copy rather than layering
+    over it. A checkout, and a copy already
     running from its home, stay where they are.
     """
     dest = app_home(system)
@@ -92,7 +94,9 @@ def place(dry: bool, system: str = None) -> Path:
     for leftover in (fresh, old):
         shutil.rmtree(leftover, ignore_errors=True)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(HERE, fresh, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for rel in _release_files():
+        (fresh / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(HERE / rel, fresh / rel)
     try:
         if dest.exists():
             dest.rename(old)
@@ -109,6 +113,28 @@ def place(dry: bool, system: str = None) -> Path:
         host.chmod(host.stat().st_mode | 0o111)
     print(f"  copied to {dest}")
     return host
+
+
+def _release_files():
+    """The files of the release beside this script, by absh/layout.py's list.
+
+    Loaded by path: nothing is installed yet, and an absh package already
+    importable from somewhere else would be some other copy's list.
+    """
+    import importlib.util
+    # The list is one of the release's files: without it there is nothing to
+    # check the rest against, which is the same thing to the person installing.
+    listed = HERE / "absh" / "layout.py"
+    if not listed.is_file():
+        raise SystemExit("this release is incomplete, missing: absh/layout.py")
+    spec = importlib.util.spec_from_file_location("absh_release_layout", listed)
+    layout = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(layout)
+    files = layout.release_files(HERE)
+    missing = [rel for rel in files if not (HERE / rel).is_file()]
+    if missing:
+        raise SystemExit(f"this release is incomplete, missing: {', '.join(missing)}")
+    return files
 
 
 def _copy_over(src: Path, dest: Path):

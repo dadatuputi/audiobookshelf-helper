@@ -123,19 +123,23 @@ def already_on_device(opts, item):
         # The key is the player's own, and the name found here is written to
         # and deleted in: one that leads out of the books folder is no place
         # of this book's.
-        if not _valid_name(name) or not isinstance(rec, dict):
+        # A record of another books folder is of a book there, not here.
+        if (not _valid_name(name) or not isinstance(rec, dict)
+                or not index_mod.in_folder(rec, opts.get("subdir"))):
             continue
         if rec.get("itemId") and rec["itemId"] == item.get("id") and (root / name).exists():
             return name
     return None
 
 
-def taken_names(device_path, root):
+def taken_names(device_path, root, subdir=None):
     """Every name in use in the books folder, and which library item holds it.
 
     A name is a folder's name or a file's stem: the template does not know
     yet whether a book arrives as one file or a folder of them. An index
-    record whose book has since been deleted from the device holds nothing.
+    record whose book has since been deleted from the device holds nothing,
+    and neither does one of another books folder than `subdir`, the folder
+    `root` is.
     """
     taken = {}
     try:
@@ -144,7 +148,9 @@ def taken_names(device_path, root):
     except OSError:
         pass
     for name, rec in index_mod.load(device_path).get("entries", {}).items():
-        if _valid_name(name) and isinstance(rec, dict) and rec.get("itemId") and (root / name).exists():
+        if (_valid_name(name) and isinstance(rec, dict) and index_mod.in_folder(rec, subdir)
+                and rec.get("itemId")
+                and (root / name).exists()):
             taken[Path(name).stem if rec.get("kind") == "file" else name] = rec["itemId"]
     return taken
 
@@ -185,7 +191,7 @@ def pull_book(client, item, opts, report, emit=_noop):
         have_names = [have] if was.get("kind") == "file" else _zip_names(was)
     else:
         try:
-            name = free_name(name, item, taken_names(opts["devicePath"], root))
+            name = free_name(name, item, taken_names(opts["devicePath"], root, opts.get("subdir")))
         except ValueError as e:
             report.fail(title, str(e))
             return None
@@ -201,7 +207,7 @@ def pull_book(client, item, opts, report, emit=_noop):
 
     index_mod.record(opts["devicePath"], entry_name, item,
                      [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
-                     kind, source_ext=src_ext)
+                     kind, source_ext=src_ext, subdir=opts.get("subdir"))
     report["books"] += 1
     return entry_name
 
@@ -278,9 +284,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             disp = r.headers.get("Content-Disposition") or ""
             m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', disp)
             srcname = m.group(1) if m else (title + ".bin")
-            with tempfile.NamedTemporaryFile(delete=False) as fh:
-                shutil.copyfileobj(r, fh)
-                tmp = Path(fh.name)
+            tmp = _spool(r)
 
         if not device_present(device_path):
             raise DeviceGone()
@@ -606,9 +610,26 @@ def _record_differs(rec, item, out_files):
 
 def _download_file(client, item_id, f, step_label, step, n, total):
     step(n - 1, total, step_label)
-    with client.open_file(item_id, f["ino"]) as r, \
-            tempfile.NamedTemporaryFile(delete=False) as fh:
-        shutil.copyfileobj(r, fh)
+    with client.open_file(item_id, f["ino"]) as r:
+        return _spool(r)
+
+
+def _spool(r):
+    """Copy a download to a temp file of its own and return its path.
+
+    The caller removes it once it is on the player, but only learns its name
+    from here: a download that drops partway is removed here, or it stays in
+    the temp folder - up to a whole book each time."""
+    with tempfile.NamedTemporaryFile(delete=False) as fh:
+        try:
+            shutil.copyfileobj(r, fh)
+        except BaseException:
+            fh.close()
+            try:
+                os.unlink(fh.name)
+            except OSError:
+                pass
+            raise
         return Path(fh.name)
 
 
@@ -660,7 +681,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
         entry_name = have
     else:
         try:
-            entry_name = free_name(name, item, taken_names(device_path, root))
+            entry_name = free_name(name, item, taken_names(device_path, root, opts.get("subdir")))
         except ValueError as e:
             report.fail(title, str(e))
             return None
@@ -743,7 +764,8 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     if kind == "dir" and rec:
         _drop_leftovers(root / entry_name, rec, {d.name for d in dsts})
     if changed or _record_differs(rec, item, out_files):
-        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext)
+        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext,
+                         subdir=opts.get("subdir"))
     if changed or not have:
         report["books"] += 1
     else:
