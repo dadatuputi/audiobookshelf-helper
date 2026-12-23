@@ -17,12 +17,13 @@ jobs:
   # tested on every OS it ships to, across the Python versions those OSes
   # realistically carry.
   native:
-    name: native host (${{ matrix.os }}, py${{ matrix.python }})
+    name: native host (${{ matrix.os }}, py${{ matrix.label || matrix.python }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.9", "3.11", "3.13"]
         # ubuntu-latest moved to 26.04, which setup-python has no 3.9 build
         # for. 24.04 still does, and keeps 3.9 tested on Linux.
@@ -32,113 +33,55 @@ jobs:
         include:
           - os: ubuntu-24.04
             python: "3.9"
+          # macOS runners are what this CI waits on: in December 2026 GitHub's
+          # arm64 macOS pool (macos-latest, macos-15, macos-26) repeatedly left
+          # jobs queued 15 minutes and cancelled them unstarted, while the Intel
+          # pool started them within a minute. So macOS runs on Intel, and on
+          # one runner that tests all three Pythons in turn, rather than three.
+          # Each version still runs if another fails, and a failure names its
+          # version. The native host is pure Python, so the architecture is
+          # the least of what this covers; move back to macos-latest once the
+          # arm64 pool keeps up.
+          - os: macos-26-intel
+            python: "3.9\n3.11\n3.13"
+            label: "3.9, 3.11, 3.13"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Build extension bundles
-        run: python extension/build.py
-      - name: Run native host + build/install/packaging tests
-        run: python -m unittest discover -s tests/python -p "test_*.py" -v
-      - name: Installer dry-run (real paths for this OS)
-        run: python native/install.py --dry-run
-
-  # Round-trip the actual stdio protocol against a fake library and a fake
-  # "device" directory, on each OS. Catches path-separator and encoding bugs
-  # that unit tests on Linux alone would miss.
-  native-smoke:
-    name: host smoke (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Round-trip the real engine, then the host protocol
-        shell: python
+      - name: Build, tests, installer dry-run and host round-trip, per Python
+        shell: bash
+        env:
+          PYTHONS: ${{ matrix.python }}
         run: |
-          import json, struct, subprocess, sys, tempfile, pathlib
-          sys.path.insert(0, ".")
-          from absh import device, sync, index
-
-          # 1. The engine, downloading from a stand-in server onto a fake device.
-          tmp = pathlib.Path(tempfile.mkdtemp())
-          dev = tmp / "dev"
-          dev.mkdir(parents=True)
-
-          class Resp:
-              headers = {"Content-Type": "audio/mp4",
-                         "Content-Disposition": 'attachment; filename="Title.m4b"'}
-              def __init__(self): self.body = b"x" * 2048
-              def read(self, n=-1):
-                  out, self.body = (self.body, b"") if n is None or n < 0 else (self.body[:n], self.body[n:])
-                  return out
-              def __enter__(self): return self
-              def __exit__(self, *a): return False
-
-          class Client:
-              def __init__(self): self.fetched = []
-              def open_download(self, item_id, timeout=None):
-                  self.fetched.append(item_id); return Resp()
-
-          client = Client()
-          item = {"id": "i1", "title": "Title", "author": "Author",
-                  "series": "", "relPath": "Author/Title", "numTracks": 1, "size": 2048}
-          opts = {"devicePath": str(dev), "subdir": "AUDIOBOOKS", "renameM4b": True,
-                  "folderTemplate": "{author} - {title}"}
-
-          rep = sync.pull(client, [item], opts)
-          assert rep["copied"] == 1 and not rep["errors"], rep
-          expected = dev / "AUDIOBOOKS" / "Author - Title.m4a"
-          assert expected.exists(), sorted(p.name for p in (dev / "AUDIOBOOKS").iterdir())
-
-          st = device.status(str(dev), "AUDIOBOOKS", [item])
-          assert [b["matchedBy"] for b in st["both"]] == ["id"], st
-          assert st["serverOnly"] == [] and st["deviceOnly"] == [], st
-
-          rep = sync.pull(client, [item], opts)
-          assert rep["skipped"] == 1 and client.fetched == ["i1"], \
-              "a re-run must not download the book again"
-
-          rep = sync.remove(["Author - Title.m4a"], opts)
-          assert rep["removed"] == ["Author - Title.m4a"], rep
-          assert not expected.exists(), "remove did not delete the file"
-          assert index.load(str(dev))["entries"] == {}, "index not cleaned up"
-
-          bad = sync.remove(["../../escape"], opts)
-          assert bad["removed"] == [] and bad["errors"], bad
-          print("engine OK - download, status, skip-on-rerun, remove, refusal")
-
-          # 2. The host binary the browser actually launches, on this OS.
-          cfgfile = tmp / "config.json"
-          cfgfile.write_text(json.dumps({"devicePath": str(tmp / "absent")}))
-          import os
-          env = dict(os.environ, ABSH_CONFIG=str(cfgfile))
-          # By request id: ping is answered as soon as it is read, so replies
-          # do not come back in the order they were asked.
-          msgs = [{"cmd": "ping", "rid": 1}, {"cmd": "status", "rid": 2}, {"cmd": "nope", "rid": 7}]
-          payload = b"".join(struct.pack("<I", len(b)) + b
-                             for b in (json.dumps(m).encode() for m in msgs))
-          p = subprocess.run([sys.executable, "native/absh_host.py"], input=payload,
-                             capture_output=True, timeout=120, env=env)
-          assert p.returncode == 0, p.stderr.decode()[:800]
-          out, replies, i = p.stdout, [], 0
-          while i < len(out):
-              n = struct.unpack("<I", out[i:i + 4])[0]; i += 4
-              replies.append(json.loads(out[i:i + n])); i += n
-          for r in replies:
-              print("  host replied:", json.dumps(r)[:160])
-          assert len(replies) == 3, replies
-          by = {r["rid"]: r for r in replies}
-          assert by[1]["ok"] and by[1]["tags"] in ("mutagen", "builtin"), by
-          assert not by[2]["ok"] and "not mounted" in by[2]["error"], by
-          assert not by[7]["ok"], by
-          print("host OK - protocol, framing, request ids, errors as answers")
+          set -u
+          many=$(( $(echo "$PYTHONS" | wc -w) > 1 ))
+          failed=""
+          for v in $PYTHONS; do
+            # With one Python on the runner it is plain "python" (Windows has
+            # no python3.X); with several, each by its own name.
+            if [ "$many" = 1 ]; then py="python$v"; else py=python; fi
+            "$py" --version
+            ok=1
+            echo "::group::Python $v: build the extension bundles"
+            "$py" extension/build.py || ok=0
+            echo "::endgroup::"
+            echo "::group::Python $v: native host + build/install/packaging tests"
+            "$py" -m unittest discover -s tests/python -p "test_*.py" -v || ok=0
+            echo "::endgroup::"
+            echo "::group::Python $v: installer dry-run (real paths for this OS)"
+            "$py" native/install.py --dry-run || ok=0
+            echo "::endgroup::"
+            echo "::group::Python $v: round-trip the real engine, then the host protocol"
+            "$py" tests/host_smoke.py || ok=0
+            echo "::endgroup::"
+            if [ "$ok" = 0 ]; then
+              echo "::error title=native host on Python $v::failed on ${{ matrix.os }}, Python $v - see its groups in the log"
+              failed="$failed $v"
+            fi
+          done
+          if [ -n "$failed" ]; then echo "Failed on Python:$failed"; exit 1; fi
 
   extension-lint:
     name: extension lint + validate
@@ -218,6 +161,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Build bundles
         run: python extension/build.py
+      # The browser download is about ten of this step's twenty-odd seconds,
+      # and it only changes when package-lock.json moves Playwright. The
+      # install still runs: it skips what the cache brought and installs the
+      # system libraries, which live outside it.
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}+chromium-${{ hashFiles('package-lock.json') }}
       - name: Install browser
         run: npx playwright install --with-deps ${{ matrix.browser }} chromium
       - name: Run Playwright
@@ -262,7 +214,7 @@ jobs:
   package:
     name: package artefacts
     runs-on: ubuntu-latest
-    needs: [native, native-smoke, extension-lint, extension-unit, e2e, real-server]
+    needs: [native, extension-lint, extension-unit, e2e, real-server]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

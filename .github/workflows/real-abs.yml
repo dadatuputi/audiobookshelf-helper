@@ -74,6 +74,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Build bundles
         run: python extension/build.py
+      # The browser download is about ten of this step's twenty-odd seconds,
+      # and it only changes when package-lock.json moves Playwright. The
+      # install still runs: it skips what the cache brought and installs the
+      # system libraries, which live outside it.
+      - name: Cache Playwright's browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
