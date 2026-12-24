@@ -55,10 +55,19 @@
   /* Helper and copy errors can name a folder on this computer ("device not
    * mounted at /Volumes/..."), and the page's own scripts can read the page.
    * Text that looks like it holds a path stays in the popup, which they
-   * cannot read; the page says where to look instead. */
+   * cannot read; the page says where to look instead.
+   *
+   * A web address, or one of Audiobookshelf's own /api/ paths, is not a
+   * folder, and testing for any slash hid the errors worth reading: a wrong
+   * API key, a server that does not answer. Those are set aside before the
+   * test, so any slash left over - file://, a path, a ".." - still hides it. */
+  // Up to its query: a query, or a backslash, could carry a path of its own.
+  const WEB_ADDRESS = /\bhttps?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>\\?#]*)?/gi;
+  const API_PATH = /(^|[\s"'(])\/api(?:\/[\w-]+)+(?=$|[\s"'),.:;])/g;
   const onPage = (text) => {
     const t = String(text || "");
-    return /[\\/]/.test(t) ? "open the extension to see why" : t;
+    const rest = t.replace(WEB_ADDRESS, "").replace(API_PATH, "$1");
+    return /[\\/]/.test(rest) ? "open the extension to see why" : t;
   };
 
   function setJob(job) {
