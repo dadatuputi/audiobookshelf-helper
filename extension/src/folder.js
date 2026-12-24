@@ -1475,12 +1475,19 @@
     const folder = root ? await dirAt(root, [have]) : null;
     if (!folder) return [];
     const recs = recFiles(rec).filter((r) => validName(r.name));
+    // Each recorded name as the player lists it, matched by its composed
+    // form: the record may have it composed where the player lists it
+    // decomposed. Read from the listing, not opened by name: on a Mac
+    // getFileHandle opens either form by the other, so the record would
+    // keep one form there and the other on Linux.
+    const there = await listed(folder);
+    const names = recs.map((r) => there.get(nfc(r.name)));
     let all = recs.length > 0;
-    for (const r of recs) {
-      const h = all ? await child(folder, r.name) : null;
+    for (const n of names) {
+      const h = all && n ? await child(folder, n) : null;
       all = all && !!h && h.kind === "file";
     }
-    if (all) return inServerOrder(recs, files);
+    if (all) return inServerOrder(recs.map((r, i) => ({ ...r, name: names[i] })), files);
     const want = new Map(expected.map((n, i) => [foldName(n), i]));
     const found = new Map();
     for (const [n, h] of await sortedChildren(folder)) {

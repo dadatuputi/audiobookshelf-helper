@@ -459,8 +459,8 @@ def pull_cases():
     parts = [(rel.split("/", 1)[1], body) for rel, body in disc[:4]]
     cover = ("cover.jpg", b"jpeg")
     war_one = served([("war.m4b", audio(300))])
-    war_parts = [("Том 1.m4b", audio(120, 2)), ("Том 2.m4b", audio(130, 3))]
-    war_names = ["001 - Том 1.m4a", "002 - Том 2.m4a"]
+    war_parts = [("Война 1.m4b", audio(120, 2)), ("Война 2.m4b", audio(130, 3))]
+    war_names = ["001 - Война 1.m4a", "002 - Война 2.m4a"]
     return [
         # A books folder in another script was AUDIOBOOKS to earlier
         # versions: the books there are found, and new ones join them.

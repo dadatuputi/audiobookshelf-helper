@@ -1746,10 +1746,11 @@
     "index": {
      "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440": {
       "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "bytes": 250,
       "files": [
        {
         "ino": "101",
-        "name": "001 - \u0422\u043e\u043c 1.m4a",
+        "name": "001 - \u0412\u043e\u0438\u0306\u043d\u0430 1.m4a",
         "size": 120,
         "srcMtime": 1700000000000,
         "srcSize": 120,
@@ -1757,7 +1758,7 @@
        },
        {
         "ino": "102",
-        "name": "002 - \u0422\u043e\u043c 2.m4a",
+        "name": "002 - \u0412\u043e\u0438\u0306\u043d\u0430 2.m4a",
         "size": 130,
         "srcMtime": 1700000000001,
         "srcSize": 130,
@@ -1765,7 +1766,10 @@
        }
       ],
       "itemId": "bk_wp",
+      "itemUpdatedAt": 0,
       "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
       "subdir": "AUDIOBOOKS",
       "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
      }
@@ -1788,8 +1792,8 @@
       "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440"
      ],
      "files": {
-      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/001 - \u0422\u043e\u043c 1.m4a": 120,
-      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/002 - \u0422\u043e\u043c 2.m4a": 130
+      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/001 - \u0412\u043e\u0438\u0306\u043d\u0430 1.m4a": 120,
+      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/002 - \u0412\u043e\u0438\u0306\u043d\u0430 2.m4a": 130
      }
     }
    },
@@ -1815,10 +1819,10 @@
         "fileType": "audio",
         "ino": "101",
         "metadata": {
-         "filename": "\u0422\u043e\u043c 1.m4b",
+         "filename": "\u0412\u043e\u0439\u043d\u0430 1.m4b",
          "mtimeMs": 1700000000000,
-         "path": "/books/b/\u0422\u043e\u043c 1.m4b",
-         "relPath": "\u0422\u043e\u043c 1.m4b",
+         "path": "/books/b/\u0412\u043e\u0439\u043d\u0430 1.m4b",
+         "relPath": "\u0412\u043e\u0439\u043d\u0430 1.m4b",
          "size": 120
         }
        },
@@ -1826,10 +1830,10 @@
         "fileType": "audio",
         "ino": "102",
         "metadata": {
-         "filename": "\u0422\u043e\u043c 2.m4b",
+         "filename": "\u0412\u043e\u0439\u043d\u0430 2.m4b",
          "mtimeMs": 1700000000001,
-         "path": "/books/b/\u0422\u043e\u043c 2.m4b",
-         "relPath": "\u0422\u043e\u043c 2.m4b",
+         "path": "/books/b/\u0412\u043e\u0439\u043d\u0430 2.m4b",
+         "relPath": "\u0412\u043e\u0439\u043d\u0430 2.m4b",
          "size": 130
         }
        }
@@ -1840,10 +1844,10 @@
          "index": 1,
          "ino": "101",
          "metadata": {
-          "filename": "\u0422\u043e\u043c 1.m4b",
+          "filename": "\u0412\u043e\u0439\u043d\u0430 1.m4b",
           "mtimeMs": 1700000000000,
-          "path": "/books/b/\u0422\u043e\u043c 1.m4b",
-          "relPath": "\u0422\u043e\u043c 1.m4b",
+          "path": "/books/b/\u0412\u043e\u0439\u043d\u0430 1.m4b",
+          "relPath": "\u0412\u043e\u0439\u043d\u0430 1.m4b",
           "size": 120
          }
         },
@@ -1851,10 +1855,10 @@
          "index": 2,
          "ino": "102",
          "metadata": {
-          "filename": "\u0422\u043e\u043c 2.m4b",
+          "filename": "\u0412\u043e\u0439\u043d\u0430 2.m4b",
           "mtimeMs": 1700000000001,
-          "path": "/books/b/\u0422\u043e\u043c 2.m4b",
-          "relPath": "\u0422\u043e\u043c 2.m4b",
+          "path": "/books/b/\u0412\u043e\u0439\u043d\u0430 2.m4b",
+          "relPath": "\u0412\u043e\u0439\u043d\u0430 2.m4b",
           "size": 130
          }
         }
@@ -1864,9 +1868,9 @@
     }
    },
    "tree": {
-    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7Ilx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MCI6IHsiaXRlbUlkIjogImJrX3dwIiwgInRpdGxlIjogIlx1MDQxMlx1MDQzZVx1MDQzOVx1MDQzZFx1MDQzMCBcdTA0MzggXHUwNDNjXHUwNDM4XHUwNDQwIiwgImF1dGhvciI6ICJcdTA0MWJcdTA0MzVcdTA0MzIgXHUwNDIyXHUwNDNlXHUwNDNiXHUwNDQxXHUwNDQyXHUwNDNlXHUwNDM5IiwgImtpbmQiOiAiZGlyIiwgInN1YmRpciI6ICJBVURJT0JPT0tTIiwgImZpbGVzIjogW3sibmFtZSI6ICIwMDEgLSBcdTA0MjJcdTA0M2VcdTA0M2MgMS5tNGEiLCAiaW5vIjogIjEwMSIsICJzcmNTaXplIjogMTIwLCAic3JjTXRpbWUiOiAxNzAwMDAwMDAwMDAwLCAidGFncyI6IG51bGwsICJzaXplIjogMTIwfSwgeyJuYW1lIjogIjAwMiAtIFx1MDQyMlx1MDQzZVx1MDQzYyAyLm00YSIsICJpbm8iOiAiMTAyIiwgInNyY1NpemUiOiAxMzAsICJzcmNNdGltZSI6IDE3MDAwMDAwMDAwMDEsICJ0YWdzIjogbnVsbCwgInNpemUiOiAxMzB9XX19fQ==",
-    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/001 - \u0422\u043e\u043c 1.m4a": "PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2AgkQFx4lLDM6QUhPVl1ka3J5gIeO",
-    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/002 - \u0422\u043e\u043c 2.m4a": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7Ilx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MCI6IHsiaXRlbUlkIjogImJrX3dwIiwgInRpdGxlIjogIlx1MDQxMlx1MDQzZVx1MDQzOVx1MDQzZFx1MDQzMCBcdTA0MzggXHUwNDNjXHUwNDM4XHUwNDQwIiwgImF1dGhvciI6ICJcdTA0MWJcdTA0MzVcdTA0MzIgXHUwNDIyXHUwNDNlXHUwNDNiXHUwNDQxXHUwNDQyXHUwNDNlXHUwNDM5IiwgImtpbmQiOiAiZGlyIiwgInN1YmRpciI6ICJBVURJT0JPT0tTIiwgImZpbGVzIjogW3sibmFtZSI6ICIwMDEgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgMS5tNGEiLCAiaW5vIjogIjEwMSIsICJzcmNTaXplIjogMTIwLCAic3JjTXRpbWUiOiAxNzAwMDAwMDAwMDAwLCAidGFncyI6IG51bGwsICJzaXplIjogMTIwfSwgeyJuYW1lIjogIjAwMiAtIFx1MDQxMlx1MDQzZVx1MDQzOVx1MDQzZFx1MDQzMCAyLm00YSIsICJpbm8iOiAiMTAyIiwgInNyY1NpemUiOiAxMzAsICJzcmNNdGltZSI6IDE3MDAwMDAwMDAwMDEsICJ0YWdzIjogbnVsbCwgInNpemUiOiAxMzB9XX19fQ==",
+    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/001 - \u0412\u043e\u0438\u0306\u043d\u0430 1.m4a": "PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2AgkQFx4lLDM6QUhPVl1ka3J5gIeO",
+    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440/002 - \u0412\u043e\u0438\u0306\u043d\u0430 2.m4a": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
    }
   },
   {

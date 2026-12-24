@@ -678,8 +678,15 @@ def _names_there(root, have, rec, files, expected):
         return [have]
     folder = root / have
     recs = [r for r in _rec_files(rec) if _valid_name(r.get("name"))]
-    if recs and all((folder / r["name"]).is_file() for r in recs):
-        return _in_server_order(recs, files)
+    # Each recorded name as the player lists it, matched by its composed
+    # form: the record may have it composed where the player lists it
+    # decomposed. Read from the listing, not opened by name: APFS opens
+    # either form by the other and Linux does not, so the record would keep
+    # one form there and the other here.
+    listed = _listed(folder)
+    there = [listed.get(nfc(r["name"])) for r in recs]
+    if recs and all(n and (folder / n).is_file() for n in there):
+        return _in_server_order([{**r, "name": n} for r, n in zip(recs, there)], files)
     want = {_fold(n): i for i, n in enumerate(expected)}
     found = {}
     try:
