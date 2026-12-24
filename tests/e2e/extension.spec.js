@@ -973,6 +973,164 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* A job used to read the saved player when it ran, not when it was queued:
+   * choosing another player mid-run sent the rest there, and a removal queued
+   * behind deleted the same-named book from the new one. */
+  test("switching player mid-run leaves the run on the player it was queued for", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const other = mkdtempSync(join(tmpdir(), "absh-other-"));
+    mkdirSync(join(other, "AUDIOBOOKS"));
+    // The same name on both: only the queued-for player's copy may go.
+    for (const d of [env.dev, other]) writeFileSync(join(d, "AUDIOBOOKS", "Spare.m4a"), "x");
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[second.id] = 4000;
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate(async (books) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+          items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "remove", player: "test",
+          items: [{ key: "Spare.m4a", ref: "Spare.m4a", title: "Spare", bytes: 1 }] });
+      }, [first, second]);
+      await expect.poll(() => deviceFiles(env.dev).filter((f) => f !== "Spare.m4a").length,
+                        { timeout: 30_000 }).toBe(1);
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => !r.data.current && !r.data.queue.length)), { timeout: 30_000 }).toBe(true);
+      expect(deviceFiles(env.dev)).toEqual(BOOKS.map((b) => `${b.author} - ${b.title}.m4a`).sort());
+      expect(deviceFiles(other)).toEqual(["Spare.m4a"]);
+    } finally {
+      delete DOWNLOAD_DELAY[second.id];
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  test("a run paused for its player waits for that one, not the one chosen since", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const other = mkdtempSync(join(tmpdir(), "absh-other-"));
+    mkdirSync(join(other, "AUDIOBOOKS"));
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[second.id] = 4000;
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate(async (books) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+          items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+      }, [first, second]);
+      await expect.poll(() => deviceFiles(env.dev).length, { timeout: 30_000 }).toBe(1);
+      rmSync(env.dev, { recursive: true, force: true });
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => !!(r.data && r.data.paused))), { timeout: 30_000 }).toBe(true);
+      DOWNLOAD_DELAY[second.id] = 0;
+
+      // Another player, plugged in and chosen. The popup reads its shelf,
+      // which used to be all it took for the run to carry on - onto it.
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+      const pop = await env.ctx.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#playerName")).toHaveText(basename(other), { timeout: 20_000 });
+      await pop.waitForTimeout(2000);
+      await expect(pop.locator("#jobHead")).toHaveText("Paused · test disconnected");
+      await expect(pop.locator("#jobCancel")).toBeVisible();
+      expect(deviceFiles(other)).toEqual([]);
+      await pop.close();
+
+      // Its own player back, it carries on there.
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      const back = await env.ctx.newPage();
+      await back.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(back.locator("#jobBox")).toContainText("Copied 2 to", { timeout: 40_000 });
+      expect(deviceFiles(env.dev)).toEqual([`${second.author} - ${second.title}.m4a`]);
+      expect(deviceFiles(other)).toEqual([]);
+      await back.close();
+    } finally {
+      delete DOWNLOAD_DELAY[second.id];
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  /* The helper refusing is the helper answering. Its "device not mounted at
+   * <path>" was read as the helper having stopped when the path had
+   * "helper" in it, as CI's checkout of audiobookshelf-helper does. */
+  test("a player gone before the run starts waits for the player, whatever its path says", async () => {
+    const base = mkdtempSync(join(tmpdir(), "absh-"));
+    const gone = join(base, "audiobookshelf-helper", "device");
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), gone);
+      await page.evaluate(async (b) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "device",
+          items: [{ key: b.id, ref: b.id, title: b.title, bytes: 2048 }] });
+      }, BOOKS[0]);
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => r.data && r.data.paused && r.data.paused.why)), { timeout: 30_000 })
+        .toBe("player");
+      await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobCancel" }));
+    } finally {
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  /* The player it waits for can come back under another drive letter or
+   * mount; waiting only for the old path, the run could only be cancelled. */
+  test("a paused run goes to the player chosen now when asked", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const other = mkdtempSync(join(tmpdir(), "absh-moved-"));
+    mkdirSync(join(other, "AUDIOBOOKS"));
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[second.id] = 4000;
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate(async (books) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+          items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+      }, [first, second]);
+      await expect.poll(() => deviceFiles(env.dev).length, { timeout: 30_000 }).toBe(1);
+      rmSync(env.dev, { recursive: true, force: true });
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => !!(r.data && r.data.paused))), { timeout: 30_000 }).toBe(true);
+      DOWNLOAD_DELAY[second.id] = 0;
+
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+      const pop = await env.ctx.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#jobHead")).toHaveText("Paused · test disconnected", { timeout: 20_000 });
+      const here = pop.locator("#jobHere");
+      await expect(here).toBeVisible();
+      if (process.env.ABSH_SHOTS) {
+        await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-use-chosen.png") });
+        await pop.emulateMedia({ colorScheme: "dark" });
+        await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-use-chosen-dark.png") });
+        await pop.emulateMedia({ colorScheme: "light" });
+      }
+      await here.click();
+      // Named for where it went, not the player it had waited for.
+      await expect(pop.locator("#jobBox")).toContainText(`Copied 2 to ${basename(other)}`,
+                                                         { timeout: 40_000 });
+      expect(deviceFiles(other)).toEqual([`${second.author} - ${second.title}.m4a`]);
+      await expect(here).toBeHidden();
+      await pop.close();
+    } finally {
+      delete DOWNLOAD_DELAY[second.id];
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   test("books queued one at a time are counted as one run, not each as 1 of N", async () => {
     // Clicking cover after cover queues one job per book. The footer counted
     // only what was running and waiting, so a finished book left the count:
@@ -1313,7 +1471,9 @@ test.describe("before access is granted", () => {
  *
  * A release given a `dir` serves every file in it - the archive, SHA256SUMS
  * and its signature, as signedRelease() writes them. One without carries only
- * a placeholder archive, for a release that is looked at and never installed. */
+ * a placeholder archive, for a release that is looked at and never installed.
+ * A release's `hold` keeps its archive's download waiting that many
+ * milliseconds, as a slow line would. */
 const REPO = /^REPO = "([^"]+)"/m.exec(readFileSync(resolve(root, "absh/update.py"), "utf8"))[1];
 const ASSET = (tag) => `audiobookshelf-helper-app-${tag.replace(/^v/, "")}.zip`;
 
@@ -1345,9 +1505,13 @@ function startFeed(releases) {
       const r = releases.find((x) => x.tag === tag && x.dir);
       if (r && filesOf(r).includes(name)) {
         const body = readFileSync(join(r.dir, name));
-        rep.writeHead(200, { "Content-Type": "application/octet-stream",
-                             "Content-Length": String(body.length) });
-        return rep.end(body);
+        const serve = () => {
+          rep.writeHead(200, { "Content-Type": "application/octet-stream",
+                               "Content-Length": String(body.length) });
+          rep.end(body);
+        };
+        if (r.hold && name === ASSET(r.tag)) return void setTimeout(serve, r.hold);
+        return serve();
       }
       rep.writeHead(404); rep.end("no");
     });
@@ -1486,6 +1650,10 @@ test.describe("the helper's version, from a checkout", () => {
  * feed offering a newer one, the button, and then proof that the helper
  * answering afterwards is the new one - which only a fresh process can be,
  * since the old one holds the old code in memory. */
+/* Longer than the background's PING_SECONDS, which is what a ping held behind
+ * the update used to be given before the helper was dropped as stuck. */
+const UPDATE_HOLD = 18_000;
+
 test.describe("updating an installed helper from the options page", () => {
   test.skip(({ browserName }) => browserName !== "chromium",
             "chromium project only - needs --load-extension and a native host");
@@ -1523,7 +1691,9 @@ test.describe("updating an installed helper from the options page", () => {
     writeFileSync(launcher, `#!/bin/sh\nexec "${python}" "${join(install, "absh_host.py")}" "$@"\n`);
     chmodSync(launcher, 0o755);
 
-    feed = await startFeed([{ tag: "v1.0.0-alpha.2", prerelease: true, dir: releaseDir },
+    // Its download takes longer than the extension waits for a ping.
+    feed = await startFeed([{ tag: "v1.0.0-alpha.2", prerelease: true, dir: releaseDir,
+                              hold: UPDATE_HOLD },
                             { tag: "v1.0.0-alpha.1", prerelease: true }]);
     // No named device root: on Linux the helper is then told about mounts by
     // the kernel, so the polling note must stay away.
@@ -1568,6 +1738,7 @@ test.describe("updating an installed helper from the options page", () => {
   });
 
   test("the options page offers it, installs it, and the new helper answers", async () => {
+    test.setTimeout(120_000);
     const page = await ctx.newPage();
     // The update's port is one the background also tells about the copy
     // queue and the shelf, unasked, as it tells every open popup. Those
@@ -1607,8 +1778,32 @@ test.describe("updating an installed helper from the options page", () => {
 
     await expect(page.locator("#updateSteps li").first()).toContainText("signed by trusted key");
     await expect(page.locator("#updateSteps")).toContainText("downloading");
+
+    // Mid-update, the popup says so at once rather than sit at "Checking the
+    // helper…", and a page asking about the helper meanwhile - which the
+    // helper holds behind the update - gets its answer when the update is
+    // done, from the new helper, instead of having the old one killed as
+    // stuck halfway through replacing itself.
+    const during = await ctx.newPage();
+    await during.goto(`chrome-extension://${EXT_ID}/popup.html`);
+    await expect(during.locator("#setupTitle")).toHaveText("The helper is updating",
+                                                           { timeout: 10_000 });
+    await expect(during.locator("#setupRetry")).toBeVisible();
+    if (process.env.ABSH_SHOTS) {
+      await during.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-helper-updating.png") });
+      await during.emulateMedia({ colorScheme: "dark" });
+      await during.locator("body").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-helper-updating-dark.png") });
+      await during.emulateMedia({ colorScheme: "light" });
+    }
+    await during.evaluate(() => {
+      window.asked = chrome.runtime.sendMessage({ type: "updateStatus", peek: true });
+    });
     await expect(page.locator("#updateState"))
-      .toContainText("Updated to v1.0.0-alpha.2", { timeout: 60_000 });
+      .toContainText("Updated to v1.0.0-alpha.2", { timeout: 90_000 });
+    const asked = await during.evaluate(() => window.asked);
+    expect(asked.ok).toBe(true);
+    expect(asked.data.helper.release).toBe("1.0.0-alpha.2");
+    await during.close();
     // Reported by a helper started after the swap: the old process could only
     // ever have said alpha.1.
     await expect(page.locator("#helperVersion")).toHaveText("Helper version 1.0.0-alpha.2");

@@ -389,9 +389,16 @@ class Update(HostCase):
         self.assertEqual((r["from"], r["to"]), ("1.0.0-alpha.1", "v1.0.0-alpha.2"))
         steps = [e["message"] for e in replies if e.get("event") == "step"]
         self.assertTrue(any("downloading" in s for s in steps), steps)
+        # Its first word, before anything else it says: the extension holds
+        # off timing out pings only from here, not while it is still queued.
+        mine = [e for e in replies if e.get("rid") == 1]
+        self.assertEqual(mine[0].get("event"), "started", mine[:2])
         pinged = [i for i, x in enumerate(replies) if x.get("rid") == 2]
         if pinged:
-            first_step = next(i for i, x in enumerate(replies) if x.get("rid") == 1)
+            # "started" may come first: it says pings are held from now on,
+            # not that anything has changed yet.
+            first_step = next(i for i, x in enumerate(replies)
+                              if x.get("rid") == 1 and x.get("event") != "started")
             self.assertLess(pinged[0], first_step,
                             "the old process answered after replacing itself")
             self.assertEqual(replies[pinged[0]]["release"], "1.0.0-alpha.1")

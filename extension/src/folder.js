@@ -605,10 +605,17 @@
   }
 
   /** device._dir_stats: every file under a folder, at any depth. */
+  /* Anything hidden inside a book folder - a name, or a folder on its way,
+     starting with a dot - is not a track of it: macOS writes an AppleDouble
+     "._01.mp3" beside each file it copies to a FAT card, and a stopped copy
+     leaves its ".absh-part-" folder. Both end in an audio suffix, and sorting
+     first they were read for the book's tags and uploaded on push. The
+     helper's device._dir_stats skips the same. */
   async function dirStats(dir, prefix) {
     const all = [];
     const walk = async (d, parts) => {
       for (const [name, h] of await sortedChildren(d)) {
+        if (name.startsWith(".")) continue;
         if (h.kind === "directory") await walk(h, parts.concat(name));
         else all.push({ parts: parts.concat(name), handle: h, size: (await h.getFile()).size });
       }
@@ -1525,9 +1532,56 @@
     }
   }
 
+  const STAMP = "stamp";
   const loadHandle = () => tx("readonly", (s) => s.get(KEY)).then((h) => h || null);
-  const saveHandle = (h) => tx("readwrite", (s) => s.put(h, KEY));
-  const forgetHandle = () => tx("readwrite", (s) => s.delete(KEY));
+  // Remembered before it goes, so choosing it again gives back its stamp.
+  const forgetHandle = async () => {
+    await seenNow().catch(() => {});
+    return tx("readwrite", (s) => { s.delete(STAMP); return s.delete(KEY); });
+  };
+
+  /** Which folder is chosen, as a string a queued copy can keep: a handle
+   *  does not survive being saved with the queue, and only one is stored, so
+   *  a copy queued for one player could not otherwise tell that another was
+   *  chosen since. A folder chosen again - after another, too - gets back the
+   *  stamp it had, so a run waiting for it carries on; the last few folders
+   *  are remembered for that. "" for a folder chosen before stamps were kept. */
+  const SEEN = "seen";
+  const SEEN_KEEP = 8;
+  const loadStamp = () => tx("readonly", (s) => s.get(STAMP)).then((v) => v || "");
+
+  /** The folders remembered, the one chosen before stamps were kept among
+   *  them with its "" - stored, so forgetting it does not lose that. */
+  async function seenNow() {
+    const seen = await tx("readonly", (s) => s.get(SEEN)).then((v) => (Array.isArray(v) ? v : []))
+      .catch(() => []);
+    if (!seen.length) {
+      const old = await loadHandle().catch(() => null);
+      if (old) {
+        seen.push({ handle: old, stamp: await loadStamp().catch(() => "") });
+        await tx("readwrite", (s) => s.put(seen, SEEN));
+      }
+    }
+    return seen;
+  }
+
+  async function saveHandle(h) {
+    const seen = await seenNow().catch(() => []);
+    let hit = null;
+    for (const e of seen) {
+      try {
+        if (await e.handle.isSameEntry(h)) { hit = e; break; }
+      } catch { /* gone: not this one */ }
+    }
+    const stamp = hit ? hit.stamp
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const keep = [{ handle: h, stamp }, ...seen.filter((e) => e !== hit)].slice(0, SEEN_KEEP);
+    return tx("readwrite", (s) => {
+      s.put(keep, SEEN);
+      s.put(stamp, STAMP);
+      return s.put(h, KEY);
+    });
+  }
 
   /** Where the folder stands, without asking for anything:
    *  none | granted | prompt | missing. "prompt" is the state Chrome leaves
@@ -1725,7 +1779,7 @@
     scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex,
     client, settings, run, AbsError,
     // the stored handle
-    loadHandle, saveHandle, forgetHandle, handleState,
+    loadHandle, saveHandle, forgetHandle, loadStamp, handleState,
   };
   root.ABSH_FOLDER = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
