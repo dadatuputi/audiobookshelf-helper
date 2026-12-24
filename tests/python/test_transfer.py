@@ -6,6 +6,7 @@ and, like the real one, may not update the size and time it reports for the
 file until it next scans.
 """
 import argparse
+import errno
 import json
 import os
 import shutil
@@ -1296,3 +1297,65 @@ class TestDownloadsGoStraightToThePlayer(unittest.TestCase):
         del s.open_file
         self.pull(s)
         self.assertEqual(self.book().read_bytes(), new)
+
+
+class TestABookTooBigForThePlayerFailsBeforeAnyIsWritten(unittest.TestCase):
+    """A book that cannot fit used to be written until the player was full,
+    then deleted: minutes of copying, a full player meanwhile, and the same
+    error at the end. The server says how big the file is before any of it
+    arrives, so it fails at once, with the error a full player gives."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.dev = self.tmp / "dev"
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        self.opts = {"devicePath": str(self.dev), "subdir": "AUDIOBOOKS", "renameM4b": False,
+                     "folderTemplate": "{author} - {title}", "writeTags": False}
+        self.read = 0
+        test = self
+
+        class Counted(Resp):
+            def read(self, n=-1):
+                test.read += 1
+                return super().read(n)
+
+        class Old:
+            def open_download(self, item_id, timeout=None):
+                r = Counted(book_file())
+                r.headers = {"Content-Type": "audio/mp4", "Content-Length": str(len(book_file())),
+                             "Content-Disposition": 'attachment; filename="Mossflower.m4b"'}
+                return r
+        self.server = Old()
+
+    def pull(self, free, **kw):
+        usage = shutil.disk_usage(str(self.dev))._replace(free=free)
+        with mock.patch.object(sync.shutil, "disk_usage", return_value=usage):
+            return sync.pull(self.server, [ITEM], dict(self.opts, **kw))
+
+    def test_too_big(self):
+        rep = self.pull(len(book_file()) - 1)
+        full = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        self.assertEqual(rep["errors"], [f"Mossflower: download failed - {full}"])
+        self.assertEqual(self.read, 0, "the download was read")
+        self.assertEqual(list((self.dev / "AUDIOBOOKS").iterdir()), [])
+
+    def test_room_enough(self):
+        rep = self.pull(len(book_file()))
+        self.assertEqual((rep["errors"], rep["copied"]), ([], 1))
+
+    def test_a_book_there_unrecorded_and_the_same_size_is_skipped_on_a_full_player(self):
+        # The index lost, or a player adopted with books already on it: the
+        # file under this name is the size the server gives, so it is taken
+        # for the book and nothing is written - no room is needed for that.
+        self.pull(len(book_file()))
+        (self.dev / ".absh" / "index.json").unlink()
+        self.read = 0
+        rep = self.pull(0)
+        self.assertEqual((rep["errors"], rep["skipped"], rep["copied"]), ([], 1, 0))
+        self.assertEqual(self.read, 0, "the download was read")
+
+    def test_a_forced_copy_writes_over_what_is_there_and_needs_no_room(self):
+        self.pull(len(book_file()))
+        rep = self.pull(0, force=True)
+        self.assertEqual(rep["errors"], [])

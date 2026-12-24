@@ -13,6 +13,7 @@ push   device -> server   (upload, undoing the .m4a rename on the way)
 remove device            (delete, with hard containment checks)
 """
 import contextlib
+import errno
 import os
 import shutil
 import stat
@@ -24,6 +25,7 @@ from email.message import Message
 from email.utils import collapse_rfc2231_value
 from pathlib import Path
 
+from . import actionlog
 from . import config as config_mod
 from . import embed
 from . import index as index_mod
@@ -316,6 +318,24 @@ def _download_name(disposition):
     return names[0] if names and names[0] else None
 
 
+def _length(r):
+    """The size the response says it is, or None when it does not say."""
+    try:
+        return int(r.headers.get("Content-Length") or "")
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _room_for(r, folder):
+    """Fail as a full player does when the response says it is bigger than
+    the room left, before any of it is written: filled up and then thrown
+    away, a book too big took minutes to fail and left the player full
+    meanwhile. With no length given, the copy finds out as it goes."""
+    need = _length(r)
+    if need is not None and need > shutil.disk_usage(str(folder)).free:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
 def _download_one(r, srcname, root, name, rename, report, step, device_path, mount, force, have,
                   have_kind, have_names, title):
     """Put a book that downloads as one file on the player, straight from the
@@ -343,6 +363,10 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
                         else f"001 - {part}{ext}")
         step(1, 1, dst.name)
+        if not dst.exists():
+            # Only a file written whole needs room: one there is left be,
+            # or, forced, written over in place.
+            _room_for(r, target)
         _put(dst, lambda: contextlib.nullcontext(r), force, report)
         return [dst], name, "dir", src_ext
     dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
@@ -351,8 +375,14 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
     if dst.exists() and not force:
         # A file this tool did not record, under the name this book gets:
         # the same size is taken for the book and left be, as before; any
-        # other is replaced once the download is whole.
+        # other is replaced once the download is whole. When the server
+        # gives that size up front, nothing is read or written for it, and
+        # a full player holding the book still skips it rather than fail.
         size = dst.stat().st_size
+        if _length(r) == size:
+            report["skipped"] += 1
+            return [dst], dst.name, "file", src_ext
+        _room_for(r, dst.parent)
         if _write_whole(dst, lambda out: shutil.copyfileobj(r, out),
                         wanted=lambda part: part.stat().st_size != size):
             report["written"] += dst.stat().st_size
@@ -361,7 +391,10 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
             report["skipped"] += 1
     else:
         # Forced, it is compared with what is there, and only what differs
-        # is written - a same-size file with the wrong bytes is put right.
+        # is written in place - a same-size file with the wrong bytes is put
+        # right, and that needs no room. Not there, it is written whole.
+        if not dst.exists():
+            _room_for(r, dst.parent)
         _put(dst, lambda: contextlib.nullcontext(r), force, report)
     return [dst], dst.name, "file", src_ext
 
@@ -984,8 +1017,13 @@ def push_entry(client, entry, opts, report, emit=_noop):
                       series=entry.get("series") or None)
     except AbsError as e:
         report.fail(title, f"upload failed - {e}")
+        # The status alone: the error's words can carry the server's address,
+        # which the log never holds.
+        actionlog.record("push failed", title=title, library=library_id, status=e.status)
         return None
 
+    actionlog.record("push", title=title, files=[n for n, _ in files], library=library_id,
+                     folder=folder_id)
     report["uploaded"] += 1
     report["books"] += 1
     return title
@@ -1017,6 +1055,7 @@ def remove(names, opts, emit=_noop):
         raise ValueError(f"device not mounted at {opts['devicePath']}")
     root_r = root.resolve()
     report = Report()
+    logged = {}
 
     for name in names:
         name = str(name)
@@ -1054,7 +1093,17 @@ def remove(names, opts, emit=_noop):
             report["removed"].append(name)
         except OSError as e:
             report.fail(name, str(e))
+            # An OSError's words carry the whole path; the log says why alone.
+            logged[name] = e.strerror or type(e).__name__
     report.book = None
+    # Named as the player shows them, under the player's folder name: the
+    # rest of the path says nothing about what was removed.
+    player = Path(opts["devicePath"]).name
+    where = (opts.get("subdir") or "").strip("/\\")
+    for name in report["removed"]:
+        actionlog.record("remove", player=player, name=f"{where}/{name}" if where else name)
+    for name, why in report["failed"].items():
+        actionlog.record("remove refused", player=player, name=name, why=logged.get(name, why))
 
     if report["removed"] and device_present(opts["devicePath"], mount):
         index_mod.forget(opts["devicePath"], report["removed"])
