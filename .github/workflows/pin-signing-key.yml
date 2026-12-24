@@ -6,8 +6,9 @@ name: Pin release-signing key
 # pull request adding it to absh/release_keys.py, which is what every
 # installed helper checks a release's signature against. That file is the
 # trust anchor, so it changes only through a reviewed, merged PR - never by
-# this workflow pushing to main. Running it again is harmless: if the key is
-# already pinned there is nothing to propose.
+# this workflow pushing to main. Once the PR is merged, running it again
+# is harmless: the key is already pinned, so there is nothing to propose.
+# Before that, each run opens another PR; close the extras.
 #
 # The release workflow will not tag a release until that PR is merged,
 # because a helper that pins no key - or the wrong one - can never update
@@ -19,6 +20,7 @@ on:
 permissions:
   contents: write        # push the proposal branch
   pull-requests: write   # open the PR
+  actions: write         # start CI on it
 
 concurrency:
   group: pin-signing-key
@@ -32,8 +34,10 @@ jobs:
     # there, behind its protection rules, instead of as a repository secret.
     environment: release
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 # zizmor: ignore[artipacked] this job pushes
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: true # zizmor: ignore[artipacked] this job pushes
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
@@ -58,6 +62,9 @@ jobs:
           git commit -m "Pin the release-signing key held by GitHub Actions" \
             -m "Its public half, worked out from the RELEASE_SIGNING_KEY secret by the Pin release-signing key workflow. Helpers installed from releases after this check signatures against it."
           git push origin "$BRANCH"
+          # A push or PR made with this run's token starts no workflow of its
+          # own, so start CI on the branch explicitly; the PR shows its result.
+          gh workflow run ci.yml --ref "$BRANCH"
           BODY="Adds the public half of the RELEASE_SIGNING_KEY secret to absh/release_keys.py, the keys installed helpers trust. Worked out by run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Merge only if you added or rotated that secret."
           # Opening the PR needs "Allow GitHub Actions to create and approve
           # pull requests" (Settings > Actions > General). Without it the
