@@ -261,6 +261,8 @@ jobs:
     # signing takes minutes and creating a release takes seconds.
     needs: [package, github-release]
     runs-on: ubuntu-latest
+    # Store credentials, like the signing key, can live in this environment.
+    environment: release
     permissions:
       contents: write
     # What signing did, for verify-release: whether an xpi belongs on the
@@ -405,6 +407,8 @@ jobs:
     # Stable tags only. An alpha must never land in a public store queue.
     if: ${{ needs.package.outputs.prerelease == 'false' }}
     runs-on: ubuntu-latest
+    # Store credentials, like the signing key, can live in this environment.
+    environment: release
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

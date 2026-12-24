@@ -679,11 +679,12 @@ Once, before the first signed release:
    pull requests in this repository, the run pushes the branch and links to
    where to open it.)
 
-The jobs that read the key run in the `release` environment, so the key can
-be kept there (Settings → Environments → release) rather than as a
-repository secret, with a deployment rule allowing only `v*` tags and
-`main` (the pin workflow and dry runs run from `main`) and, if wanted, a
-required reviewer.
+The jobs that read the key, and the store-publishing jobs, run in the
+`release` environment, so the key and the AMO/CWS credentials can be kept
+there (Settings → Environments → release) rather than as repository
+secrets, with a deployment rule allowing only `v*` tags and `main` (the pin
+workflow and dry runs run from `main`). A required reviewer is optional; it
+asks for an approval for each of those jobs in a release run.
 
 A tag build stops before building anything if the secret is missing or its key
 is not pinned, because a helper released without a trusted key can never

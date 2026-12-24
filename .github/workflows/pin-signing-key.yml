@@ -17,10 +17,7 @@ name: Pin release-signing key
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write        # push the proposal branch
-  pull-requests: write   # open the PR
-  actions: write         # start CI on it
+permissions: {}
 
 concurrency:
   group: pin-signing-key
@@ -33,6 +30,10 @@ jobs:
     # Same environment as the release job that signs: the key can be held
     # there, behind its protection rules, instead of as a repository secret.
     environment: release
+    permissions:
+      contents: write        # push the proposal branch
+      pull-requests: write   # open the PR
+      actions: write         # start CI on it
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
