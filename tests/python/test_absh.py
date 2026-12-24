@@ -938,6 +938,54 @@ class TestUnplugged(DeviceBase):
         self.assertFalse(dev.exists(), "the player's folders were made again on this disk")
         self.assertNotIn("li_3", client.downloads, "downloaded with nowhere to put it")
 
+    def test_a_fixed_mount_point_left_behind_counts_as_gone(self):
+        """With a mount point in fstab, unplugging leaves its empty folder:
+        still a folder, but on the computer's own disk. The rest of the run
+        and the index must not land there."""
+        dev = self.dev
+        real = sync.mount_of
+        state = {"unplugged": False}
+
+        def mount_of(p):
+            # The folder left behind is on another filesystem than the player.
+            return real(p) + 1 if state["unplugged"] else real(p)
+
+        class Unplugs(FakeClient):
+            def open_download(self, item_id, timeout=None):
+                if item_id == "li_2":
+                    state["unplugged"] = True
+                return super().open_download(item_id, timeout)
+        client = Unplugs(self.client.bodies)
+        with mock.patch.object(sync, "mount_of", side_effect=mount_of):
+            rep = sync.pull(client, [ITEMS[0], ITEMS[1]], self.opts)
+        self.assertEqual(rep["books"], 1)
+        self.assertEqual(rep["interrupted"], ["li_2"])
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(sorted(p.name for p in (dev / "AUDIOBOOKS").iterdir()),
+                         ["Brian Jacques - Redwall.m4a"], "written after the unplug")
+        self.assertEqual(list(index_mod.load(str(dev))["entries"]),
+                         ["Brian Jacques - Redwall.m4a"])
+
+    def test_the_real_mount_of_is_the_folders_filesystem(self):
+        self.assertEqual(sync.mount_of(str(self.dev)), os.stat(str(self.dev)).st_dev)
+        self.assertIsNone(sync.mount_of(str(self.dev / "nope")))
+
+    def test_remove_stops_when_the_mount_changes(self):
+        for n in ("a.m4a", "b.m4a"):
+            (self.dev / "AUDIOBOOKS" / n).write_bytes(b"x")
+        real = sync.mount_of
+        books = self.dev / "AUDIOBOOKS"
+
+        def mount_of(p):
+            gone = not (books / "a.m4a").exists()           # after the first removal
+            return real(p) + 1 if gone else real(p)
+        with mock.patch.object(sync, "mount_of", side_effect=mount_of):
+            rep = sync.remove(["a.m4a", "b.m4a"], self.opts)
+        self.assertEqual(rep["removed"], ["a.m4a"])
+        self.assertTrue((books / "b.m4a").exists())
+        self.assertEqual(len(rep["errors"]), 1)
+        self.assertIn("went away", rep["errors"][0])
+
     def test_a_cut_off_multi_file_book_carries_on_where_it_stopped(self):
         out = self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall"
         out.mkdir()

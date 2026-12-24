@@ -15,6 +15,7 @@ remove device            (delete, with hard containment checks)
 import os
 import re
 import shutil
+import stat
 import tempfile
 import time
 import unicodedata
@@ -45,8 +46,24 @@ class DeviceGone(Exception):
     and what was left is reported so it can carry on when the player is back."""
 
 
-def device_present(device_path):
-    return Path(device_path).is_dir()
+def mount_of(device_path):
+    """The filesystem the device folder is on, or None when it is not a
+    folder at all."""
+    try:
+        st = os.stat(device_path)
+    except (OSError, ValueError):
+        return None
+    return st.st_dev if stat.S_ISDIR(st.st_mode) else None
+
+
+def device_present(device_path, mount=None):
+    """Whether the player is still there: its folder, and, given the
+    filesystem it was on when the run started, still that one. A mount
+    point named in fstab stays behind as an empty folder when the player is
+    unplugged; checking for the folder alone, the rest of a run went onto
+    the computer's own disk."""
+    now = mount_of(device_path)
+    return now is not None and (mount is None or now == mount)
 
 
 def _write_whole(dst, fill):
@@ -70,9 +87,9 @@ def _write_whole(dst, fill):
         raise
 
 
-def _sweep_parts(device_path, root):
+def _sweep_parts(device_path, root, mount=None):
     """Remove what an interrupted copy left half-written."""
-    if not device_present(device_path):
+    if not device_present(device_path, mount):
         return
     try:
         for p in list(root.glob(PART + "*")) + list(root.glob("*/" + PART + "*")):
@@ -197,7 +214,7 @@ def pull_book(client, item, opts, report, emit=_noop):
             return None
         have_names = []
     got = _download(client, item, root, name, rename, report, step, opts["devicePath"],
-                    force=force or changed, have=have,
+                    mount=opts.get("deviceMount"), force=force or changed, have=have,
                     have_kind=was.get("kind") if have else None, have_names=have_names)
     if got is None:
         return None
@@ -205,6 +222,8 @@ def pull_book(client, item, opts, report, emit=_noop):
     if kind == "dir" and was.get("kind") == "dir":
         _drop_leftovers(root / entry_name, was, {p.name for p in written})
 
+    if not device_present(opts["devicePath"], opts.get("deviceMount")):
+        raise DeviceGone()
     index_mod.record(opts["devicePath"], entry_name, item,
                      [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
                      kind, source_ext=src_ext, subdir=opts.get("subdir"))
@@ -262,7 +281,7 @@ def _put(dst, src_open, force, report):
         report["copied"] += 1
 
 
-def _download(client, item, root, name, rename, report, step, device_path, force=False,
+def _download(client, item, root, name, rename, report, step, device_path, mount=None, force=False,
               have=None, have_kind=None, have_names=()):
     """Fetch over the API. One file, or a zip for a multi-file book.
 
@@ -285,7 +304,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             srcname = m.group(1) if m else (title + ".bin")
             tmp = _spool(r)
 
-        if not device_present(device_path):
+        if not device_present(device_path, mount):
             raise DeviceGone()
         if "zip" in ctype or srcname.lower().endswith(".zip"):
             target = root / name
@@ -363,7 +382,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
     except DeviceGone:
         raise
     except OSError as e:
-        if not device_present(device_path):
+        if not device_present(device_path, mount):
             raise DeviceGone() from e
         report.fail(title, f"download failed - {e}")
         return None
@@ -663,6 +682,7 @@ def _spool(r):
 def _pull_files(client, item, full, opts, report, step, root, name, rename):
     title = item.get("title") or name
     device_path = opts["devicePath"]
+    mount = opts.get("deviceMount")
     force = bool(opts.get("force"))
     files = embed.audio_files(full)
 
@@ -752,7 +772,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
             tmp = _download_file(client, item["id"], f, dst.name, step, n, len(files))
             # Gone while it downloaded: stop, rather than make the player's
             # folders again on this disk below.
-            if not device_present(device_path):
+            if not device_present(device_path, mount):
                 raise DeviceGone()
             dst.parent.mkdir(parents=True, exist_ok=True)
             with open(tmp, "rb") as src:
@@ -771,7 +791,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     except DeviceGone:
         raise
     except OSError as e:
-        if not device_present(device_path):
+        if not device_present(device_path, mount):
             raise DeviceGone() from e
         report.fail(title, f"copy failed - {e}")
         return None
@@ -821,6 +841,8 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     if kind == "dir" and rec:
         _drop_leftovers(root / entry_name, rec, {d.name for d in dsts})
     if changed or _record_differs(rec, item, out_files):
+        if not device_present(device_path, mount):
+            raise DeviceGone()
         index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext,
                          subdir=opts.get("subdir"))
     if changed or not have:
@@ -835,9 +857,12 @@ def pull(client, items, opts, emit=_noop):
     what was not copied in report["interrupted"], rather than failing each
     remaining book in turn - the caller carries on when it is back."""
     report = Report()
-    _sweep_parts(opts["devicePath"], device_root(opts["devicePath"], opts.get("subdir")))
+    # The filesystem the player is on now; any other later means it went.
+    opts = dict(opts, deviceMount=mount_of(opts["devicePath"]))
+    _sweep_parts(opts["devicePath"], device_root(opts["devicePath"], opts.get("subdir")),
+                 opts["deviceMount"])
     for n, item in enumerate(items, 1):
-        if not device_present(opts["devicePath"]):
+        if not device_present(opts["devicePath"], opts["deviceMount"]):
             report["interrupted"] = [i.get("id") for i in items[n - 1:]]
             break
         emit({"event": "item", "id": item.get("id"), "title": item.get("title"),
@@ -921,7 +946,8 @@ def remove(names, opts, emit=_noop):
     no symlink following, nothing outside the subdir.
     """
     root = device_root(opts["devicePath"], opts.get("subdir"))
-    if not Path(opts["devicePath"]).is_dir():
+    mount = mount_of(opts["devicePath"])
+    if mount is None:
         raise ValueError(f"device not mounted at {opts['devicePath']}")
     root_r = root.resolve()
     report = Report()
@@ -932,6 +958,11 @@ def remove(names, opts, emit=_noop):
         # knows a removal by the entry's name, and without this it found no
         # failure under it and called the book removed.
         report.book = name
+        if not device_present(opts["devicePath"], mount):
+            # Another filesystem under the same folder now: whatever has
+            # that name there is not the player's book.
+            report.fail(name, "the player went away")
+            continue
         if not name or name in (".", "..") or Path(name).name != name:
             report.fail(name, "refusing a name that is not a single entry")
             continue
@@ -959,6 +990,6 @@ def remove(names, opts, emit=_noop):
             report.fail(name, str(e))
     report.book = None
 
-    if report["removed"]:
+    if report["removed"] and device_present(opts["devicePath"], mount):
         index_mod.forget(opts["devicePath"], report["removed"])
     return report
