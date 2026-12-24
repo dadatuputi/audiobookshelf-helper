@@ -219,6 +219,24 @@ test.describe("content script behaviour", () => {
       .toMatchObject({ op: "pull", force: true, items: [{ ref: "li_1", title: "B" }] });
   });
 
+  test("a helper error that names a folder stays off the page", async ({ page }) => {
+    await page.route("**/item/**", (r) => r.fulfill({ status: 200, contentType: "text/html",
+      body: `<!doctype html><html><body><div class="row"><button class="abs-btn bg-success">Play</button></div></body></html>` }));
+    await page.addInitScript(() => {
+      window.browser = { runtime: {
+        sendMessage: (m) => m.type === "status"
+          ? Promise.resolve({ ok: false, error: "device not mounted at /Volumes/MUSICSD" })
+          : Promise.resolve({ ok: true, data: null }),
+        onMessage: { addListener() {} },
+      } };
+    });
+    await page.goto("https://abs.test/item/li_1");
+    await page.addScriptTag({ content: readFileSync(contentJs, "utf8") });
+    await expect(page.locator("#absh-item")).toContainText("open the extension to see why");
+    // Not in the text, and not in any attribute the page's scripts could read.
+    expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain("MUSICSD");
+  });
+
   /* A shelf with one cover, and a helper that has two books neither on the
    * player. The page reuses that cover for another book as it scrolls. */
   const shelfPage = async (page, deviceOnly = []) => {

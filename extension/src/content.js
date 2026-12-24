@@ -51,6 +51,14 @@
    * the page's own scripts can read the DOM, and these hold error text that
    * can name a folder on this computer. */
   const SIGS = new WeakMap();
+  /* Helper and copy errors can name a folder on this computer ("device not
+   * mounted at /Volumes/..."), and the page's own scripts can read the page.
+   * Text that looks like it holds a path stays in the popup, which they
+   * cannot read; the page says where to look instead. */
+  const onPage = (text) => {
+    const t = String(text || "");
+    return /[\\/]/.test(t) ? "open the extension to see why" : t;
+  };
 
   function setJob(job) {
     const was = running(JOB);
@@ -320,7 +328,7 @@
       setJob(await send(withLibrary({ type: "jobAdd", op: "pull", player: PLAYER, items, writeTags,
                                       ...(force ? { force: true } : {}) })));
     } catch (e) {
-      note(String(e.message || e), true);
+      note(onPage(e.message || e), true);
     }
   }
 
@@ -431,7 +439,7 @@
       strip.type = "button";
       strip.textContent = kind === "failed" ? "Copy failed · Try again"
         : kind === "update" ? "Update on player" : "Copy to player";
-      strip.title = kind === "failed" && st.it.error ? st.it.error
+      strip.title = kind === "failed" && st.it.error ? onPage(st.it.error)
         : kind === "update" ? `Changed in Audiobookshelf since it was copied. Update it on ${PLAYER}`
         : `Copy to ${PLAYER}`;
       // Assigned, not added: the app hands this cover to another book as the
@@ -454,7 +462,7 @@
     btn.title = verb + "…";
     try {
       const r = await send(msg);
-      if (r.errors && r.errors.length) note(r.errors[0], true);
+      if (r.errors && r.errors.length) note(onPage(r.errors[0]), true);
       await loadStatus();
       // Still here when nothing changed, as after an error: the panel and the
       // book's box are rebuilt only when what they say changes.
@@ -463,7 +471,7 @@
         btn.disabled = false;
       }
     } catch (e) {
-      note(String(e.message || e), true);
+      note(onPage(e.message || e), true);
       btn.textContent = was;
       btn.disabled = false;
     } finally {
@@ -507,14 +515,14 @@
     // says has changed, or a click lands on a button that is being replaced.
     // !!down too: with no shelf yet and with a shelf that lacks the book,
     // every other field can read the same, and the box stayed blank.
-    const sig = JSON.stringify([id, PLAYER, !!down, down && STATUS && STATUS.error, here && here.name,
+    const sig = JSON.stringify([id, PLAYER, !!down, down && STATUS && onPage(STATUS.error), here && here.name,
       here && here.stale,
-      st && st.it.state, st && st.it.error, asking, STATUS && STATUS.free && STATUS.free.free]);
+      st && st.it.state, st && onPage(st.it.error), asking, STATUS && STATUS.free && STATUS.free.free]);
     if (SIGS.get(el) === sig) return;
     SIGS.set(el, sig);
     el.textContent = "";
     if (down) {
-      el.append(line(STATUS && STATUS.error ? `Audiobookshelf Helper: ${STATUS.error}` : "", true));
+      el.append(line(STATUS && STATUS.error ? `Audiobookshelf Helper: ${onPage(STATUS.error)}` : "", true));
       return;
     }
     const actions = document.createElement("div");
@@ -547,7 +555,7 @@
     } else {
       actions.append(bigButton(`Copy to ${PLAYER}`, "", () => copy(id)));
       const free = STATUS.free && STATUS.free.free;
-      el.append(actions, line(st ? `Copy failed: ${st.it.error || "try again"}`
+      el.append(actions, line(st ? `Copy failed: ${onPage(st.it.error) || "try again"}`
         : `Not on ${PLAYER} yet${free ? ` · ${sizeOf(free)} free` : ""}`, !!st));
     }
   }
@@ -699,7 +707,7 @@
     const need = left.reduce((n, id) => n + (Number(serverItem(id).size) || 0), 0);
     const free = !down && STATUS.free && STATUS.free.free;
     const asking = !!(GCONFIRM && GCONFIRM.key === g.key);
-    const sig = JSON.stringify([GROUP.key, PLAYER, ids && ids.length, GROUP.error, !!down,
+    const sig = JSON.stringify([GROUP.key, PLAYER, ids && ids.length, onPage(GROUP.error), !!down,
       on.length, active.length, left.length, need, free, asking, JOB.paused]);
     if (SIGS.get(box) === sig) return;
     SIGS.set(box, sig);
@@ -707,7 +715,7 @@
 
     // Nothing to offer yet, or nothing on the page to copy.
     if (!ids || !ids.length) {
-      if (GROUP.error) box.append(line(`Audiobookshelf Helper: ${GROUP.error}`, true));
+      if (GROUP.error) box.append(line(`Audiobookshelf Helper: ${onPage(GROUP.error)}`, true));
       return;
     }
     const books = (n) => `${n} book${n === 1 ? "" : "s"}`;
@@ -936,7 +944,7 @@
       : `${PLAYER} · ${on} of ${all} on it`;
     const label = b.querySelector(".absh-label");
     if (label && label.textContent !== text) label.textContent = text;
-    b.title = down ? `Audiobookshelf Helper: ${STATUS.error}`
+    b.title = down ? `Audiobookshelf Helper: ${onPage(STATUS.error)}`
       : "Audiobookshelf Helper - choose books to copy";
     b.classList.toggle("absh-down", !!down);
   }
