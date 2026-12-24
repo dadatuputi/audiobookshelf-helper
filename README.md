@@ -49,11 +49,15 @@ git clone https://github.com/dadatuputi/audiobookshelf-helper.git
 cd audiobookshelf-helper
 
 python3 -m absh.cli devices     # what is plugged in, and where
-python3 -m absh.cli config --url http://media.local:13378 --key <api key> \
-                           --device PLAYER
+python3 -m absh.cli config --url http://media.local:13378 --key \
+                           --device PLAYER    # asks for the API key
 python3 -m absh.cli doctor      # checks every moving part
 python3 -m absh.cli status
 ```
+
+A bare `--key` asks for the key without showing it, and `--key -` reads it
+from stdin (`absh config --key - < keyfile`). `--key <api key>` still works,
+but leaves the key in your shell history and in the process list.
 
 `--device` takes a full path *or* just the volume name, so `--device PLAYER`
 works without anyone remembering whether this OS mounts it under `/Volumes`,

@@ -1,6 +1,6 @@
 """The command line. This is the product; the extension is a front-end for it.
 
-    absh config --url http://media.local:13378 --key abc --device /Volumes/PLAYER
+    absh config --url http://media.local:13378 --key --device /Volumes/PLAYER
     absh status                 what is where
     absh ls                     what is on the device
     absh pull redwall           server -> device
@@ -9,6 +9,7 @@
     absh tui                    the full-screen picker
 """
 import argparse
+import getpass
 import sys
 from pathlib import Path
 
@@ -147,9 +148,32 @@ def show_report(rep, verb):
     return 1 if rep.get("errors") or rep.get("interrupted") else 0
 
 
+# A bare --key, with nothing after it: ask for the key instead.
+ASK_KEY = object()
+
+
+def _read_key(value):
+    """The API key the way it was given: typed after --key, read from stdin
+    for `--key -`, or asked for, unechoed, for a bare --key. A key on the
+    command line stays in the shell's history and shows in the process list,
+    so the other two are what the help suggests."""
+    if value is ASK_KEY:
+        key = getpass.getpass("API key: ")
+    elif value == "-":
+        key = sys.stdin.readline()
+    else:
+        return value
+    key = key.strip()
+    if not key:
+        die("no API key given - nothing changed")
+    return key
+
+
 # ------------------------------------------------------------- commands
 def cmd_config(args, cfg):
     changed = {}
+    if getattr(args, "key", None) is not None:
+        args.key = _read_key(args.key)
     if getattr(args, "device", None):
         # A volume name is easier to remember than its full path, and on Linux
         # nobody remembers whether it is /media/you or /run/media/you.
@@ -503,7 +527,9 @@ def build_parser():
         p.add_argument("-q", "--quiet", action="store_true")
 
     c = sub.add_parser("config", help="show or change settings")
-    for flag, helptext in (("--url", "Audiobookshelf URL"), ("--key", "API key"),
+    c.add_argument("--key", nargs="?", const=ASK_KEY,
+                   help="API key; '-' reads it from stdin, and with no value it is asked for")
+    for flag, helptext in (("--url", "Audiobookshelf URL"),
                            ("--device", "player mount path"), ("--subdir", "folder on the device"),
                            ("--template", "folder template"),
                            ("--library", "library id to pin"),

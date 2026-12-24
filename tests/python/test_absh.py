@@ -1559,6 +1559,51 @@ class TestTuiActions(unittest.TestCase):
         self.assertIn("uploaded 1", self.app.message)
 
 
+class TestKeyOffTheCommandLine(unittest.TestCase):
+    """`absh config --key KEY` leaves the key in the shell's history and in
+    the process list. `--key -` reads it from stdin, and a bare `--key`
+    asks for it without echoing it."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cfg = self.tmp / "config.json"
+        p = mock.patch.dict("os.environ", {"ABSH_CONFIG": str(self.cfg)})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_cli(self, *argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["config", *argv]), 0)
+        self.assertNotIn("secret", out.getvalue(), "the key was printed")
+        return json.loads(self.cfg.read_text()).get("apiKey")
+
+    def test_a_dash_reads_it_from_stdin(self):
+        with mock.patch("sys.stdin", io.StringIO("secret\r\n")):
+            self.assertEqual(self.run_cli("--key", "-"), "secret")
+
+    def test_no_value_asks_for_it_unechoed(self):
+        with mock.patch("getpass.getpass", return_value=" secret ") as ask:
+            self.assertEqual(self.run_cli("--key"), "secret")
+        ask.assert_called_once()
+
+    def test_no_value_before_another_flag_still_asks(self):
+        with mock.patch("getpass.getpass", return_value="secret"):
+            self.assertEqual(self.run_cli("--key", "--url", "http://x"), "secret")
+        self.assertEqual(json.loads(self.cfg.read_text())["absUrl"], "http://x")
+
+    def test_a_value_is_still_taken_as_it_is(self):
+        self.assertEqual(self.run_cli("--key", "secret"), "secret")
+
+    def test_an_empty_answer_changes_nothing(self):
+        self.cfg.write_text(json.dumps({"apiKey": "kept"}))
+        with mock.patch("sys.stdin", io.StringIO("")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                cli.main(["config", "--key", "-"])
+        self.assertEqual(json.loads(self.cfg.read_text())["apiKey"], "kept")
+
+
 class TestConfigPathIsKept(unittest.TestCase):
     """`absh --config other.json ...` writes other.json, and writes only what
     the file held plus what changed - never the environment's values."""
