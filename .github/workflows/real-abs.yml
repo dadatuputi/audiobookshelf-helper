@@ -73,6 +73,8 @@ jobs:
       # releases keep the Node they have always been tested on.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
+          # The dev tooling's engines want 22+; on 20, npm ci only warns,
+          # and this job uses Playwright alone, which still supports 20.
           node-version: ${{ startsWith(matrix.ref, 'v2.') && '20' || '24' }}
           cache: npm
       - run: npm ci --no-audit --no-fund
