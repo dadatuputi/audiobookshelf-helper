@@ -1091,10 +1091,42 @@ async function onHostEvent(msg) {
 const failure = (e) => ({ ok: false, error: String((e && e.message) || e),
                           ...(e && e.code ? { code: e.code } : {}) });
 
+/* Who may ask for what.
+ *
+ * The popup and the settings pages are the extension's own, and may ask for
+ * anything. A library page's content script is the extension's too, but it
+ * runs inside a page the extension does not control, beside that page's own
+ * scripts, so it is held to the few requests it really makes: nothing that
+ * installs an update, copies or deletes outside the queue, or names a
+ * player or folder of its own - the saved one is the only one it can reach.
+ * Anything else, from another extension say, is not answered at all. */
+const EXTENSION_PAGES = browser.runtime.getURL("");
+const PAGE_ASKS = new Set(["jobState", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
+                           "openFolderOptions", "openPicker"]);
+const fromOwnPage = (sender) => !!sender && sender.id === browser.runtime.id &&
+  typeof sender.url === "string" && sender.url.startsWith(EXTENSION_PAGES);
+
+/** The message as it may be acted on, or a refusal saying why. */
+function admit(msg, sender) {
+  if (!msg || typeof msg !== "object") return { refused: "not a request" };
+  if (fromOwnPage(sender)) return { msg };
+  if (!sender || sender.id !== browser.runtime.id || !sender.tab) {
+    return { refused: "not from this extension" };
+  }
+  if (!PAGE_ASKS.has(msg.type)) return { refused: `${msg.type} is not allowed from a web page` };
+  const { devicePath, subdir, folder, ...rest } = msg;
+  return { msg: rest };
+}
+
 /* Chrome does NOT support returning a promise from an onMessage listener - the
  * sender just receives undefined. Firefox does. Answering through
  * sendResponse and returning true works in both. */
-browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+  const { msg, refused } = admit(raw, sender);
+  if (refused) {
+    sendResponse({ ok: false, error: refused });
+    return false;
+  }
   route(msg).then(
     (r) => sendResponse(r),
     (e) => sendResponse(failure(e))
@@ -1104,7 +1136,11 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 /* The popup uses a port so that sync progress can stream back to it. */
 browser.runtime.onConnect.addListener((p) => {
-  if (p.name !== "absh") return;
+  // The port streams copies and updates: the extension's own pages only.
+  if (p.name !== "absh" || !fromOwnPage(p.sender)) {
+    try { p.disconnect(); } catch { /* already gone */ }
+    return;
+  }
   POPUPS.add(p);
   p.onDisconnect.addListener(() => POPUPS.delete(p));
   p.onMessage.addListener(async (msg) => {

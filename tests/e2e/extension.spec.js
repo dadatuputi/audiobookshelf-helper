@@ -677,6 +677,68 @@ test.describe("full loop in a real browser", () => {
     await lib.close();
   });
 
+  /* A library page runs beside code the extension does not control, so what
+   * its content script can ask for is held to what that script needs. Sent
+   * here from the content script's own world on a real library tab, which is
+   * what Chrome reports to the background as a content-script sender. */
+  test("a library page's script is held to what the page needs", async () => {
+    const lib = await env.ctx.newPage();
+    await lib.goto(`${env.absUrl}/library/main`);
+    await expect(lib.locator("#absh-sync-btn")).toBeVisible({ timeout: 20_000 });
+    const opts = await env.ctx.newPage();
+    await opts.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const away = mkdtempSync(join(tmpdir(), "absh-away-"));
+    writeFileSync(join(away, "Keep.m4a"), "x");
+    try {
+      // Run in the content script's world on the library tab.
+      const tabOf = `${env.absUrl}/library/main`;
+      const ask = (msg) => opts.evaluate(async ({ url, msg }) => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || "").startsWith(url));
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: "ISOLATED", args: [msg],
+          func: (m) => chrome.runtime.sendMessage(m) });
+        return r.result;
+      }, { url: tabOf, msg });
+      const connect = () => opts.evaluate(async (url) => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || "").startsWith(url));
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: "ISOLATED",
+          func: () => new Promise((done) => {
+            const p = chrome.runtime.connect({ name: "absh" });
+            const t = setTimeout(() => done("open"), 2000);
+            p.onDisconnect.addListener(() => { clearTimeout(t); done("closed"); });
+            p.onMessage.addListener(() => { clearTimeout(t); done("answered"); });
+            p.postMessage({ type: "jobState", rid: 1 });
+          }) });
+        return r.result;
+      }, tabOf);
+
+      // What the page sends works from there.
+      expect((await ask({ type: "jobState" })).ok).toBe(true);
+      // What only the popup and Settings send does not.
+      for (const type of ["update", "permissionChanged", "pull", "push", "remove", "jobCancel", "devices"]) {
+        const r = await ask({ type, tag: "v0.0.1", names: ["Keep.m4a"], ids: ["bk1"], devicePath: away });
+        expect(r, type).toMatchObject({ ok: false });
+        expect(r.error, type).toMatch(/not allowed from a web page/);
+      }
+      expect(existsSync(join(away, "Keep.m4a"))).toBe(true);
+      // A player named by the page is not the one read: the saved one is,
+      // which is there, where the one named would be "not mounted".
+      const st = await ask({ type: "status", devicePath: join(away, "nowhere"), subdir: "..",
+                             readTags: false });
+      expect(st.ok, st.error).toBe(true);
+      // Nor can it open the popup's port, which streams a copy or an update.
+      const port = await connect();
+      expect(port).toBe("closed");
+      // The popup's own page still has all of it.
+      expect((await opts.evaluate(() => chrome.runtime.sendMessage({ type: "devices" }))).ok).toBe(true);
+    } finally {
+      rmSync(away, { recursive: true, force: true });
+      await opts.close();
+      await lib.close();
+    }
+  });
+
   test("every cover says whether its book is on the player, and copies it if not", async () => {
     // Never asserted before this: the stubs carried #book-card- divs, but the
     // only thing checked was the toolbar button, so the badges could be - and
