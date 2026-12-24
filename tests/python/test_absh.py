@@ -1137,6 +1137,30 @@ def _link(link, target):
         raise unittest.SkipTest(f"this account may not make symlinks here ({e})")
 
 
+class TestIsLink(unittest.TestCase):
+    """is_link is read from the reparse tag, not the reparse-point attribute:
+    OneDrive placeholders and deduplicated files carry the attribute too, and
+    are plain files that must be listed and counted."""
+
+    def stat_of(self, tag, mode=0o100644):
+        st = mock.Mock(st_mode=mode, st_file_attributes=0x400, st_reparse_tag=tag)
+        with mock.patch.object(device_mod.os, "lstat", return_value=st):
+            return device_mod.is_link("x")
+
+    def test_a_symlink_or_junction_is_a_link(self):
+        self.assertTrue(self.stat_of(0xA000000C))   # IO_REPARSE_TAG_SYMLINK
+        self.assertTrue(self.stat_of(0xA0000003, mode=0o040755))   # MOUNT_POINT
+
+    def test_a_cloud_placeholder_or_deduplicated_file_is_not(self):
+        self.assertFalse(self.stat_of(0x9000001A))  # IO_REPARSE_TAG_CLOUD_6
+        self.assertFalse(self.stat_of(0x80000013))  # IO_REPARSE_TAG_DEDUP
+
+    def test_a_posix_stat_has_no_tag(self):
+        st = os.stat_result((0o120777,) + (0,) * 9)
+        with mock.patch.object(device_mod.os, "lstat", return_value=st):
+            self.assertTrue(device_mod.is_link("x"))
+
+
 class FileByFileClient(FakeClient):
     """Serves a book's files one at a time, as pull does with the full item."""
 

@@ -53,10 +53,13 @@ class LinkOnPlayer(ValueError):
     and pull wrote the server's bytes over a file a book's name led to."""
 
 
-# Windows marks both its symlinks and its junctions (links to folders that
-# need no privilege to make) as reparse points; lstat does not call a
-# junction a link before Python 3.12, so the attribute is read as well.
-_REPARSE_POINT = 0x400
+# lstat does not call a Windows junction (a link to a folder that needs no
+# privilege to make) a link before Python 3.12, so the reparse tag is read as
+# well. The tag, not the reparse-point attribute: OneDrive placeholders and
+# deduplicated files carry that attribute too, and are plain files. The stat
+# module names these tags only on Windows; the values are Windows' own.
+_LINK_TAGS = (getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C),
+              getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003))
 
 
 def is_link(p):
@@ -65,7 +68,7 @@ def is_link(p):
         st = os.lstat(p)
     except (OSError, ValueError):
         return False
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & _REPARSE_POINT)
+    return stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) in _LINK_TAGS
 
 
 def link_under(base, path):
