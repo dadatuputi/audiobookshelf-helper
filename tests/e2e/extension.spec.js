@@ -1795,6 +1795,46 @@ async function optionsPage(ctx) {
   return page;
 }
 
+/* Access is for the server in use. When the URL moves to another origin, the
+ * grant for the old one is given back and its page scripts go with it. */
+test.describe("when the server URL changes", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension");
+
+  let ctx, srv, absUrl;
+
+  test.beforeAll(async () => {
+    ({ srv } = await startAbs());
+    absUrl = `http://127.0.0.1:${srv.address().port}${BASE}`;
+    const { dev } = makeLibrary();
+    ctx = await launch(makeProfile(`${new URL(absUrl).origin}/*`));
+    await (await configure(ctx, { absUrl, dev })).close();
+  });
+
+  test.afterAll(async () => { await ctx?.close(); srv?.close(); });
+
+  test("a path on the same server keeps the grant; another server gives it back", async () => {
+    const origin = `${new URL(absUrl).origin}/*`;
+    const page = await optionsPage(ctx);
+    const state = () => page.evaluate(async () => ({
+      origins: (await chrome.permissions.getAll()).origins,
+      scripts: (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.matches[0]),
+    }));
+    await expect.poll(state).toEqual({ origins: [origin], scripts: [`${absUrl}/*`, `${absUrl}/*`] });
+
+    // Same origin, another path: still this server's access.
+    const other = absUrl.replace(BASE, "/abs");
+    await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), other);
+    await expect.poll(state).toEqual({ origins: [origin], scripts: [`${other}/*`, `${other}/*`] });
+
+    // Another origin: the old grant is removed, and nothing stays registered.
+    await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }),
+                        `http://localhost:${srv.address().port}${BASE}`);
+    await expect.poll(state).toEqual({ origins: [], scripts: [] });
+    await page.close();
+  });
+});
+
 /* Plain http to a server on another machine is allowed - home networks are
  * full of them - but the API key then crosses the network readable. Both
  * places that name the server say so. */

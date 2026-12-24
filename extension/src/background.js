@@ -1281,8 +1281,22 @@ browser.runtime.onInstalled.addListener(() => { syncContentScript(); });
 if (browser.runtime.onStartup) {
   browser.runtime.onStartup.addListener(() => { syncContentScript(); });
 }
+/* Access is for the server in use, not every server ever typed in. When the
+ * URL moves to another origin, the grant for the old one is given back, so
+ * the extension stops holding access to a server it no longer talks to.
+ * syncContentScript then unregisters the page scripts it no longer wants.
+ * The same origin under another path keeps its grant: it is one permission. */
+async function serverMoved({ oldValue, newValue }) {
+  const origin = (u) => { try { return u ? ABSH.originPattern(u) : null; } catch { return null; } };
+  const was = origin(oldValue);
+  if (was && was !== origin(newValue)) {
+    await browser.permissions.remove({ origins: [was] }).catch(() => {});
+  }
+  await syncContentScript();
+}
+
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.absUrl) syncContentScript();
+  if (area === "local" && changes.absUrl) serverMoved(changes.absUrl);
   // The shelf kept for the popup is the saved library's. Saved anew, or
   // unsaved, it is another library's now, and popupShelf would otherwise go
   // on measuring every read against it.
