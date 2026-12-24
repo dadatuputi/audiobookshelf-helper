@@ -8,7 +8,7 @@ download that fails, with nothing pointing at the cause. Upstream has no reason
 to consider us, so the only defence is noticing when they ship.
 
     python3 tools/check_upstream.py                    # anything newer than the newest supported?
-    python3 tools/check_upstream.py --set-newest v2.38.0   # it passed; support it
+    python3 tools/check_upstream.py --set-newest v2.38.0 --sha <commit>   # it passed; support it
 
 The supported range is in extension/abs-versions.json, and its "newest" is
 the only record of what has been seen: a release newer than it is news. (This
@@ -16,6 +16,10 @@ used to keep its own record, which the workflow only saved when there was news
 - so it never saved one, and never reported a release.)
 .github/workflows/upstream.yml runs the full suite against what this finds,
 and moves "newest" when it passes. "oldest" is never moved from here.
+
+Beside each end the file records the commit its tag named when it was tested
+("commits"). A tag is a name upstream can move; tests/real/setup.mjs clones by
+tag and then checks it got that commit, so the suite runs what was vetted.
 
 Writes a markdown report to --output when there is something newer, and exits
 0 either way. GITHUB_TOKEN is used if present, purely for rate limits.
@@ -27,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "tests" / "fixtures" / "abs" / "contract.json"
 VERSIONS = ROOT / "extension" / "abs-versions.json"
 API = "https://api.github.com/repos/{repo}/releases?per_page=10"
+GIT = "https://api.github.com/repos/{repo}/git"
+SHA = re.compile(r"[0-9a-f]{40}")
 
 # Words in a changelog that plausibly touch what we depend on. Deliberately
 # wide: a false positive costs a glance, a false negative costs a silent break.
@@ -54,6 +60,23 @@ def version_key(tag):
     """(2, 37, 1) for "v2.37.1"; None for anything that is not a plain release."""
     m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(tag or "").strip())
     return tuple(int(x) for x in m.groups()) if m else None
+
+
+def commit_of(repo, tag):
+    """The commit a tag names, through any annotated tag objects on the way.
+
+    Built from the repo and the object ids, never from the URLs in GitHub's
+    answer, so the answer chooses nothing but the ids themselves."""
+    obj = fetch(f"{GIT.format(repo=repo)}/ref/tags/{tag}")["object"]
+    for _ in range(5):                      # a tag of a tag of ... is legal, rarely deep
+        if not SHA.fullmatch(str(obj.get("sha", ""))):
+            raise ValueError(f"{tag}: GitHub answered with no object id")
+        if obj.get("type") == "commit":
+            return obj["sha"]
+        if obj.get("type") != "tag":
+            raise ValueError(f"{tag} names a {obj.get('type')}, not a commit")
+        obj = fetch(f"{GIT.format(repo=repo)}/tags/{obj['sha']}")["object"]
+    raise ValueError(f"{tag}: too many tag objects before a commit")
 
 
 def newer_than(releases, pinned):
@@ -132,21 +155,37 @@ def main():
     ap.add_argument("--output", default="upstream-report.md")
     ap.add_argument("--set-newest", metavar="TAG",
                     help="record TAG as the newest supported release, and stop")
+    ap.add_argument("--sha", metavar="COMMIT",
+                    help="with --set-newest: the commit that was tested; "
+                         "without it, the commit TAG names now")
     a = ap.parse_args()
 
     path = Path(a.versions)
     versions = json.loads(path.read_text())
+    contract = json.loads(CONTRACT.read_text())
+    repo = contract["upstream"]
     if a.set_newest:
         if not version_key(a.set_newest):
             print(f"not a release tag: {a.set_newest}", file=sys.stderr)
             return 2
+        sha = a.sha
+        if sha is None:
+            try:
+                sha = commit_of(repo, a.set_newest)
+            except (urllib.error.URLError, urllib.error.HTTPError, ValueError, KeyError) as e:
+                print(f"could not find the commit {a.set_newest} names: {e}", file=sys.stderr)
+                return 1
+        if not SHA.fullmatch(sha):
+            print(f"not a full commit id: {sha}", file=sys.stderr)
+            return 2
+        commits = versions.get("commits", {})
         versions["newest"] = a.set_newest
+        # Only the two ends are tested, so only theirs are kept.
+        versions["commits"] = {k: commits[k] for k in [versions["oldest"]] if k in commits}
+        versions["commits"][a.set_newest] = sha
         path.write_text(json.dumps(versions, indent=2) + "\n")
-        print(f"newest supported: {a.set_newest} (oldest: {versions['oldest']})")
+        print(f"newest supported: {a.set_newest} at {sha} (oldest: {versions['oldest']})")
         return 0
-
-    contract = json.loads(CONTRACT.read_text())
-    repo = contract["upstream"]
     pinned = versions["newest"]
 
     try:
@@ -159,6 +198,13 @@ def main():
 
     new = newer_than(releases, pinned)
     latest = new[0]["tag_name"] if new else pinned
+    latest_sha = ""
+    if new:
+        try:
+            latest_sha = commit_of(repo, latest)
+        except (urllib.error.URLError, urllib.error.HTTPError, ValueError, KeyError) as e:
+            print(f"::warning title=upstream watch::could not find the commit {latest} names: {e}")
+            return 0
     print(f"tested against: {pinned}; upstream latest: {latest}; newer: {len(new)}")
 
     if new:
@@ -169,6 +215,7 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
             fh.write(f"newer={'true' if new else 'false'}\n")
             fh.write(f"latest={latest}\n")
+            fh.write(f"latest_sha={latest_sha}\n")
             fh.write(f"pinned={pinned}\n")
     return 0
 

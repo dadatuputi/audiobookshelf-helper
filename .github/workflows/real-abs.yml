@@ -12,10 +12,18 @@ on:
         description: "Audiobookshelf tag to test against; empty means both ends of the supported range"
         type: string
         default: ""
+      abs_sha:
+        description: "The commit abs_ref must be; needed for a tag extension/abs-versions.json does not record"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       abs_ref:
         description: "Audiobookshelf tag to test against; empty means both ends of the supported range"
+        type: string
+        default: ""
+      abs_sha:
+        description: "The commit abs_ref must be; needed for a tag extension/abs-versions.json does not record"
         type: string
         default: ""
 
@@ -92,21 +100,43 @@ jobs:
       - name: Install browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
+      # The commit as well as the tag: setup.mjs holds the clone to it, and
+      # keying the cache on it means a moved tag cannot reuse an old build.
       - name: Which Audiobookshelf
         id: abs
         env:
           REF: ${{ matrix.ref }}
-        run: echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          SHA: ${{ inputs.abs_sha }}
+        run: |
+          if [ -z "$SHA" ]; then
+            SHA=$(python3 -c 'import json, sys; print(json.load(open("extension/abs-versions.json")).get("commits", {}).get(sys.argv[1], ""))' "$REF")
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Audiobookshelf $REF at ${SHA:-no recorded commit}"
 
       - name: Cache the Audiobookshelf build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .abs-real/abs
-          key: abs-${{ runner.os }}-${{ steps.abs.outputs.ref }}-${{ hashFiles('tests/real/setup.mjs') }}
+          key: abs-${{ runner.os }}-${{ steps.abs.outputs.ref }}-${{ steps.abs.outputs.sha }}-${{ hashFiles('tests/real/setup.mjs') }}
+
+      # Ubuntu's ffmpeg, from the signed archive, rather than an unpinned
+      # binary from npm. setup.mjs passes these on to Audiobookshelf.
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          {
+            echo "FFMPEG_PATH=$(command -v ffmpeg)"
+            echo "FFPROBE_PATH=$(command -v ffprobe)"
+          } >> "$GITHUB_ENV"
+          ffmpeg -hide_banner -version | head -1
 
       - name: Build and seed Audiobookshelf ${{ steps.abs.outputs.ref }}
         env:
           ABS_REF: ${{ steps.abs.outputs.ref }}
+          ABS_SHA: ${{ steps.abs.outputs.sha }}
         run: node tests/real/setup.mjs
 
       - name: Run the real-server suite

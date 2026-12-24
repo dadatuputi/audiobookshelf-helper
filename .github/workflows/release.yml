@@ -403,9 +403,17 @@ jobs:
 
   chrome-web-store:
     name: chrome web store
-    needs: package
     # Stable tags only. An alpha must never land in a public store queue.
-    if: ${{ needs.package.outputs.prerelease == 'false' }}
+    # And last: a store submission cannot be taken back, so it waits for the
+    # GitHub release to be published and verified against the tag. A dry run
+    # publishes nothing, so verify-release skips; the store step still runs
+    # then, to prove the credentials.
+    needs: [package, github-release, verify-release]
+    if: >-
+      ${{ !cancelled() && needs.package.outputs.prerelease == 'false'
+          && needs.github-release.result == 'success'
+          && (needs.verify-release.result == 'success'
+              || (github.event.inputs.dry_run == 'true' && needs.verify-release.result == 'skipped')) }}
     runs-on: ubuntu-latest
     # Store credentials, like the signing key, can live in this environment.
     environment: release
