@@ -214,7 +214,8 @@ button.more:hover { color: var(--ink); background: var(--bg); }
 .prog.bad { background: var(--err-soft); }
 .prog.bad b, .prog.bad .a { color: var(--err); }
 .prog.paused b { color: var(--muted); }
-#jobHere, #jobCancel { justify-self: start; min-height: 44px; margin-top: 4px; }
+#jobAdopt, #jobHere, #jobCancel { justify-self: start; min-height: 44px; margin-top: 4px; }
+#jobAdopt { max-width: 100%; overflow-wrap: anywhere; text-align: start; border-radius: 6px; padding: 8px 14px; }
 
 /* --------------------------------------------------------------- footer */
 footer { display: flex; gap: 8px; }
