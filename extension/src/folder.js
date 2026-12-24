@@ -49,48 +49,106 @@
     return s.slice(a, b);
   }
 
-  /** unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode() */
-  function asciiFold(s) {
-    return String(s).normalize("NFKD").replace(/[^\x00-\x7f]/g, "");
+  /** naming.size: how long a name is where the limit is set, in UTF-8
+   *  bytes. A lone surrogate counts 3, as Python's surrogatepass does. */
+  function size(s) {
+    let n = 0;
+    for (const c of String(s)) {
+      const u = c.codePointAt(0);
+      n += u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
+    }
+    return n;
   }
+
+  const MARK = /^\p{M}$/u;
+  const LETTER = /^[\p{L}\p{N}]$/u;
+
+  /** naming.letters: accented Latin folded to ASCII, other scripts kept with
+   *  their marks, punctuation and symbols outside ASCII dropped. \p{L} is the
+   *  browser's Unicode version, newer than the helper's Python may know (13.0
+   *  in 3.9): a letter added since is kept here and dropped there. See
+   *  naming.letters for why that is left so. */
+  function letters(s) {
+    let out = "";
+    let marks = false;
+    for (const c of String(s).normalize("NFKD")) {
+      if (c < "\x80") {
+        out += c;
+        marks = false;
+      } else if (MARK.test(c)) {
+        if (marks) out += c;
+      } else if (LETTER.test(c)) {
+        out += c;
+        marks = true;
+      } else {
+        marks = false;
+      }
+    }
+    return out.normalize("NFC");
+  }
+
+  /** naming._head: the longest start within `n` bytes, not ending between a
+   *  letter and a mark of it. Works in code points, as Python's str does. */
+  function head(s, n) {
+    const cs = Array.from(s);
+    let end = 0;
+    let used = 0;
+    for (const c of cs) {
+      used += size(c);
+      if (used > n) break;
+      end++;
+    }
+    while (end > 0 && end < cs.length && MARK.test(cs[end])) end--;
+    return cs.slice(0, end).join("");
+  }
+
+  /* naming._DEVICE: names Windows keeps for devices, with any extension. */
+  const DEVICE = /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?=\.|$)/i;
 
   function clean(s) {
-    s = asciiFold(s || "").replace(RESERVED, "");
-    return pyStrip(s.replace(PY_WS_RUN, " ")) || "Untitled";
+    s = letters(s || "").replace(RESERVED, "");
+    s = pyStrip(s.replace(PY_WS_RUN, " "));
+    // Windows drops dots and spaces from the end of a name.
+    let end = s.length;
+    while (end > 0 && ". ".includes(s[end - 1])) end--;
+    s = s.slice(0, end);
+    const m = s.match(DEVICE);
+    if (m) s = s.slice(0, m[1].length) + "_" + s.slice(m[1].length);
+    return s || "Untitled";
   }
 
-  /* naming.MAX_NAME: Rockbox and Windows Explorer open nothing whose full path
-   * passes 260 characters. */
+  /* naming.MAX_NAME: Rockbox opens nothing whose full path passes 260 bytes of
+   * UTF-8, Windows Explorer nothing past 260 characters. Counted in bytes. */
   const MAX_NAME = 80;
 
   /* naming._TAG: "(Full Cast)" at the end of a name is often all that tells
    * two editions apart. */
   const TAG = / \([^()]{1,18}\)$/;
 
-  /** naming.fit: cut to at most `n` characters, at a " - " or a space near
-   *  the end, never leaving a "(" open, and keeping a short closing tag. */
+  /** naming.fit: cut to at most `n` bytes, at a " - " or a space near the
+   *  end, never leaving a "(" open, and keeping a short closing tag. */
   function fit(s, n = MAX_NAME) {
-    if (s.length <= n) return s;
+    if (size(s) <= n) return s;
     const half = Math.floor(n / 2);
     const tag = s.match(TAG);
-    if (tag && tag[0].length <= Math.floor(n / 4)) {
-      return fit(s.slice(0, tag.index), n - tag[0].length) + tag[0];
+    if (tag && size(tag[0]) <= Math.floor(n / 4)) {
+      return fit(s.slice(0, tag.index), n - size(tag[0])) + tag[0];
     }
-    let cut = s.slice(0, n);
+    let cut = head(s, n);
     for (const sep of [" - ", " "]) {
       const at = cut.lastIndexOf(sep);
-      if (at >= half) {
+      if (at >= 0 && size(cut.slice(0, at)) >= half) {
         cut = cut.slice(0, at);
         break;
       }
     }
     const count = (c) => cut.split(c).length - 1;
-    if (count("(") > count(")") && cut.lastIndexOf("(") >= half) {
+    if (count("(") > count(")") && size(cut.slice(0, cut.lastIndexOf("("))) >= half) {
       cut = cut.slice(0, cut.lastIndexOf("("));
     }
     let end = cut.length;
     while (end > 0 && " -,.".includes(cut[end - 1])) end--;
-    return cut.slice(0, end) || s.slice(0, n);
+    return cut.slice(0, end) || head(s, n);
   }
 
   /* pathlib, POSIX flavour: the name is the last part once empty and "."
@@ -131,6 +189,19 @@
     return parts.length ? parts : ["AUDIOBOOKS"];
   }
 
+  /** naming.legacy_subdir: the books folder as names were made before they
+   *  kept letters outside ASCII. Only for finding a folder made then. */
+  function legacySubdir(s) {
+    const parts = [];
+    for (const raw of String(s == null ? "" : s).split(/[\\/]+/)) {
+      if (!raw || raw === "." || raw === "..") continue;
+      const p = pyStrip(String(raw).normalize("NFKD").replace(/[^\x00-\x7f]/g, "")
+        .replace(RESERVED, "").replace(PY_WS_RUN, " "));
+      if (p && p !== "Untitled") parts.push(p);
+    }
+    return parts.length ? parts : ["AUDIOBOOKS"];
+  }
+
   function targetName(book, template) {
     const render = (author) => {
       let name = template || "{author} - {title}";
@@ -140,12 +211,14 @@
         const v = key === "author" ? author : book[key];
         name = name.split(`{${key}}`).join(v ? String(v) : "");
       }
-      return pyStrip(clean(name), " -") || "Untitled";
+      // Cleaned again: stripping the separator can leave a trailing dot or
+      // a device name.
+      return clean(pyStrip(clean(name), " -"));
     };
     const author = book.author ? String(book.author) : "";
     let name = render(author);
     // naming.target_name: a name too long keeps the first author.
-    if (name.length > MAX_NAME && author.includes(",")) name = render(author.split(",")[0]);
+    if (size(name) > MAX_NAME && author.includes(",")) name = render(author.split(",")[0]);
     return fit(name);
   }
 
@@ -160,7 +233,7 @@
     let narrator = item.narrator ? clean(item.narrator) : "";
     if (narrator === "Untitled") narrator = "";        // nothing survived clean()
     // The name is cut to leave room for what tells it apart, so that stays.
-    const withTail = (tail) => fit(name, MAX_NAME - tail.length) + tail;
+    const withTail = (tail) => fit(name, MAX_NAME - size(tail)) + tail;
     const tries = [];
     if (narrator && !name.toLowerCase().includes(narrator.toLowerCase())) {
       tries.push(withTail(` (${fit(narrator, 30)})`));
@@ -174,17 +247,20 @@
   }
 
   function fold(s) {
-    s = asciiFold(s || "").toLowerCase();
+    s = letters(s || "").toLowerCase();
     s = pyStrip(s);
     s = s.replace(new RegExp(`,[${PY_WS}]*(the|a|an)[${PY_WS}]*$`), "");
-    s = s.replace(/[^a-z0-9 ]+/g, " ");
+    // Anything letters() kept beyond ASCII is a letter, a digit or a mark.
+    s = s.replace(/[^a-z0-9 \u0080-\u{10ffff}]+/gu, " ");
     s = pyStrip(s.replace(PY_WS_RUN, " "));
     s = s.replace(/^(the|a|an) /, "");
     return s.replace(new RegExp(`[${PY_WS}]+(the|a|an)$`), "");
   }
 
+  /** naming.norm_key: null when nothing of the title is left to match on. */
   function normKey(title, author) {
-    return [fold(title), fold(author).replace(/ /g, "")];
+    const t = fold(title);
+    return t ? [t, fold(author).replace(/ /g, "")] : null;
   }
 
   /** absh/abs_api.py normalize_item. */
@@ -784,6 +860,9 @@
 
   async function recordIndexNow(dev, name, item, files, kind, srcExt, subdir) {
     const data = await loadIndex(dev);
+    // Keyed composed, as names are written: the name may be the player's
+    // own, listed decomposed, and the book's record composed.
+    name = nfc(name);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
       title: item.title || "", author: item.author || "", series: item.series || "",
@@ -804,17 +883,22 @@
   async function forgetIndexNow(dev, names) {
     const data = await loadIndex(dev);
     const dropped = [];
-    for (const n of names) {
-      if (Object.prototype.hasOwnProperty.call(data.entries, n) && data.entries[n] !== null) {
-        delete data.entries[n];
-        dropped.push(n);
-      } else if (Object.prototype.hasOwnProperty.call(data.entries, n)) {
-        delete data.entries[n];
-      }
+    // The names come as the player lists them, the keys as written.
+    const gone = new Set([...names].map(nfc));
+    for (const n of Object.keys(data.entries)) {
+      if (!gone.has(nfc(n))) continue;
+      if (data.entries[n] !== null) dropped.push(n);
+      delete data.entries[n];
     }
     if (dropped.length) await saveIndex(dev, data);
     return dropped;
   }
+
+  /** naming.nfc: a name as this tool writes and indexes it, composed. macOS
+   *  lists names decomposed on a FAT or exFAT card, and Chrome's folder
+   *  access may hand them on so; each name read from the player is put in
+   *  this form before it is compared with a record's or a new one. */
+  const nfc = (name) => String(name).normalize("NFC");
 
   /** index.py prune: `present` is what the books folder `subdir` holds, so
    *  only that folder's records are judged by it - the index is the whole
@@ -824,15 +908,16 @@
    *  made by a copy the scan could not see. No `subdir` is the default
    *  folder, as everywhere else, not every folder. */
   function pruneIndex(dev, present, seen = null, subdir = null) {
+    present = new Set([...present].map(nfc));
     return indexChange(async () => {
       const data = await loadIndex(dev);
       const entries = data.entries;
       const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
         && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(entries[n])));
       const mine = Object.keys(entries).filter((n) => inFolder(entries[n], subdir));
-      const stale = mine.filter((n) => !present.has(n) && same(n));
+      const stale = mine.filter((n) => !present.has(nfc(n)) && same(n));
       for (const n of stale) delete entries[n];
-      const claimed = mine.filter((n) => present.has(n) && same(n)
+      const claimed = mine.filter((n) => present.has(nfc(n)) && same(n)
         && isPlainObject(entries[n]) && Object.keys(entries[n]).length
         && typeof entries[n].subdir !== "string");
       for (const n of claimed) entries[n].subdir = booksFolder(subdir);
@@ -845,9 +930,17 @@
    * absh/device.py. Paths are "/"-joined and relative to the device root,
    * which is what the parity fixtures record. */
 
+  /* The index keyed by each name composed: the first of two that compose
+     alike wins, as device.scan has it. */
+  const byNfc = (idx) => {
+    const m = new Map();
+    for (const [k, v] of Object.entries(idx)) if (!m.has(nfc(k))) m.set(nfc(k), v);
+    return m;
+  };
+
   const recOf = (idx, name, subdir) => {
-    if (!Object.prototype.hasOwnProperty.call(idx, name)) return null;
-    const r = idx[name];
+    if (!idx.has(nfc(name))) return null;
+    const r = idx.get(nfc(name));
     // Python's `if rec:` - an empty record is no record. Nor is one of a
     // same-named book in another books folder.
     return isPlainObject(r) && Object.keys(r).length && inFolder(r, subdir) ? r : null;
@@ -859,11 +952,25 @@
   const recItemTime = (rec) => (typeof rec.itemUpdatedAt === "number"
                                 && Number.isFinite(rec.itemUpdatedAt) ? rec.itemUpdatedAt : 0);
 
+  /** device.books_subdir: `subdir`, or the folder an earlier version made of
+   *  it while that one is there and the one named now is not, so the player
+   *  does not look empty and every book get copied again. */
+  async function booksSubdir(dev, subdir) {
+    const now = safeSubdir(subdir);
+    const old = legacySubdir(subdir);
+    const same = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
+    if (same(old, now) || !same(safeSubdir(old.join("/")), old)) return subdir;
+    if ((await dirAt(dev, old)) && !(await dirAt(dev, now))) return old.join("/");
+    return subdir;
+  }
+
   async function scan(dev, subdir, template, readTagsToo = true) {
+    subdir = await booksSubdir(dev, subdir);
     const sub = safeSubdir(subdir);
     const rootDir = await dirAt(dev, sub);
     if (!rootDir) return [];
     const idx = (await loadIndex(dev)).entries;
+    const idxNfc = byNfc(idx);
     const out = [];
     for (const [name, h] of await sortedChildren(rootDir)) {
       if (name.startsWith(".") || name === INDEX_DIR) continue;
@@ -884,7 +991,7 @@
       }
       Object.defineProperty(entry, "handles", { value: files.map((f) => f.handle) });
 
-      const rec = recOf(idx, name, subdir);
+      const rec = recOf(idxNfc, name, subdir);
       if (rec) {
         Object.assign(entry, {
           itemId: recItemId(rec),
@@ -916,7 +1023,7 @@
     // longer has was deleted outside this tool. Only this folder's records:
     // the index is the whole player's. Only records as they were when this
     // looked: a copy running beside it may have added one since.
-    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx, subdir);
+    await pruneIndex(dev, new Set(out.map((e) => nfc(e.name))), idx, subdir);
     return out;
   }
 
@@ -934,10 +1041,11 @@
     const byKey = new Map();
     for (const i of serverItems) if (i.id) byId.set(i.id, i);
     for (const i of serverItems) {
-      const n = targetName(i, template);
+      const n = nfc(targetName(i, template));
       if (!byName.has(n)) byName.set(n, i);
-      const k = JSON.stringify(normKey(i.title, i.author));
-      if (!byKey.has(k)) byKey.set(k, i);
+      const key = normKey(i.title, i.author);
+      const k = JSON.stringify(key);
+      if (key && !byKey.has(k)) byKey.set(k, i);
     }
     const both = [];
     const deviceOnly = [];
@@ -947,12 +1055,13 @@
       let how = null;
       if (e.itemId && byId.has(e.itemId)) { item = byId.get(e.itemId); how = "id"; }
       if (!item) {
-        const s = e.kind === "file" ? stem(e.name) : e.name;
+        const s = nfc(e.kind === "file" ? stem(e.name) : e.name);
         if (byName.has(s)) { item = byName.get(s); how = "name"; }
       }
       if (!item && (e.title || e.author)) {
-        const k = JSON.stringify(normKey(e.title, e.author));
-        if (byKey.has(k)) { item = byKey.get(k); how = "tags"; }
+        const key = normKey(e.title, e.author);
+        const k = JSON.stringify(key);
+        if (key && byKey.has(k)) { item = byKey.get(k); how = "tags"; }
       }
       if (item) {
         matched.add(item.id);
@@ -1147,15 +1256,42 @@
     return String((e && e.message) || e);
   }
 
+  /** sync._listed: each name in the books folder by its composed form.
+   *  Where two names compose alike, the one already composed is kept. */
+  async function listed(root) {
+    const m = new Map();
+    if (root) {
+      for (const [name] of await sortedChildren(root)) {
+        if (!m.has(nfc(name)) || name === nfc(name)) m.set(nfc(name), name);
+      }
+    }
+    return m;
+  }
+
+  /** index.find: a record by the name as given or composed. */
+  function findRec(entries, name) {
+    if (Object.prototype.hasOwnProperty.call(entries, name)) return entries[name];
+    const k = Object.keys(entries).find((n) => nfc(n) === nfc(name));
+    return k === undefined ? null : entries[k];
+  }
+
   async function alreadyOnDevice(dev, root, item, subdir) {
     const idx = (await loadIndex(dev)).entries;
+    const there = await listed(root);
     for (const [name, rec] of Object.entries(idx)) {
       // The key is the player's own, and the name found here is written to
       // and deleted in: one that leads out of the books folder is no place
       // of this book's.
       // A record of another books folder is of a book there, not here.
       if (!validName(name) || !inFolder(rec, subdir)) continue;
-      if (rec && rec.itemId && rec.itemId === item.id && (await child(root, name))) return name;
+      // The player's own name is the one the book is reached by: it may
+      // list the name decomposed where the record has it composed. Read
+      // from the listing, not asked for: on a Mac getFileHandle opens either
+      // form by the other, so it named the book one way there and the
+      // other on Linux.
+      if (rec && rec.itemId && rec.itemId === item.id && there.has(nfc(name))) {
+        return there.get(nfc(name));
+      }
     }
     return null;
   }
@@ -1164,13 +1300,15 @@
   async function takenNames(dev, root, subdir) {
     const taken = new Map();
     if (!root) return taken;
+    const there = new Set();
     for (const [name, h] of await sortedChildren(root)) {
-      taken.set(h.kind === "file" ? stem(name) : name, null);
+      there.add(nfc(name));
+      taken.set(nfc(h.kind === "file" ? stem(name) : name), null);
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
       if (validName(name) && rec && inFolder(rec, subdir) && rec.itemId
-          && (await child(root, name))) {
-        taken.set(rec.kind === "file" ? stem(name) : name, rec.itemId);
+          && there.has(nfc(name))) {
+        taken.set(nfc(rec.kind === "file" ? stem(name) : name), rec.itemId);
       }
     }
     return taken;
@@ -1318,7 +1456,7 @@
     if (haveNames.length && haveNames.length === files.length) return [...haveNames];
     return files.map((f, i) => {
       const ext = outExt(f.filename, rename);
-      return `${String(i + 1).padStart(3, "0")} - ${fit(clean(stem(f.relPath)), MAX_NAME - 6 - ext.length)}${ext}`;
+      return `${String(i + 1).padStart(3, "0")} - ${fit(clean(stem(f.relPath)), MAX_NAME - 6 - size(ext))}${ext}`;
     });
   }
 
@@ -1337,12 +1475,22 @@
     const folder = root ? await dirAt(root, [have]) : null;
     if (!folder) return [];
     const recs = recFiles(rec).filter((r) => validName(r.name));
-    let all = recs.length > 0;
-    for (const r of recs) {
-      const h = all ? await child(folder, r.name) : null;
+    // Each recorded name as the player lists it, matched by its composed
+    // form: the record may have it composed where the player lists it
+    // decomposed. Read from the listing, not opened by name: on a Mac
+    // getFileHandle opens either form by the other, so the record would
+    // keep one form there and the other on Linux.
+    // One listed in another case only is the recorded one on a case-blind
+    // disk (oneFolded). Two recorded names that land on one file are not
+    // the book's parts.
+    const there = await listed(folder);
+    const names = recs.map((r) => there.get(nfc(r.name)) || oneFolded([...there.values()], r.name));
+    let all = recs.length > 0 && new Set(names.map((n) => n && foldName(n))).size === names.length;
+    for (const n of names) {
+      const h = all && n ? await child(folder, n) : null;
       all = all && !!h && h.kind === "file";
     }
-    if (all) return inServerOrder(recs, files);
+    if (all) return inServerOrder(recs.map((r, i) => ({ ...r, name: names[i] })), files);
     const want = new Map(expected.map((n, i) => [foldName(n), i]));
     const found = new Map();
     for (const [n, h] of await sortedChildren(folder)) {
@@ -1406,7 +1554,7 @@
     const root = await dirAt(dev, sub);
 
     const have = await alreadyOnDevice(dev, root, item, opts.subdir);
-    const got = have ? (await loadIndex(dev)).entries[have] : null;
+    const got = have ? findRec((await loadIndex(dev)).entries, have) : null;
     const rec = isPlainObject(got) ? got : null;
     let kind = files.length === 1 ? "file" : "dir";
     // A one-file book in a folder of its own: how Audiobookshelf's download
@@ -1437,7 +1585,22 @@
     if (kind === "file") entry = names[0];
     const where = kind === "file" ? sub : sub.concat(entry);
 
-    const old = new Map(recFiles(rec).map((r) => [r.name, r]));
+    // By the name composed: the player may list a file decomposed that its
+    // record has composed.
+    const old = new Map(recFiles(rec).map((r) => [typeof r.name === "string" ? nfc(r.name) : r.name, r]));
+    // A recorded name the player lists only in another case is the file it
+    // opens on a case-blind disk (oneFolded), and is taken for it here too.
+    // Not while a file of the recorded name is listed beside it, as a disk
+    // that tells case apart can hold: that one is the recorded file.
+    const listedHere = await listed(await dirAt(dev, where).catch(() => null));
+    const oldRecord = (name) => {
+      let r = old.get(nfc(name));
+      if (r === undefined) {
+        const k = oneFolded([...old.keys()], name);
+        r = k !== null && !listedHere.has(k) ? old.get(k) : undefined;
+      }
+      return r;
+    };
     const outFiles = [];
     let srcExt = "";
     let changed = false;
@@ -1447,7 +1610,7 @@
         const f = files[n - 1];
         const dst = names[n - 1];
         srcExt = srcExt || suffix(f.filename).toLowerCase();
-        const r = old.get(dst);
+        const r = oldRecord(dst);
         const sameSrc = !!r && r.ino === f.ino && r.srcSize === f.size && r.srcMtime === f.mtimeMs;
         const folder = await dirAt(dev, where);
         const there = folder ? await child(folder, dst) : null;
@@ -1524,7 +1687,7 @@
     const sub = safeSubdir(opts.subdir);
     const title = item.title || name;
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item, opts.subdir);
-    const was = have ? ((await loadIndex(dev)).entries[have] || {}) : null;
+    const was = have ? (findRec((await loadIndex(dev)).entries, have) || {}) : null;
     // Changed on the server since it was copied: fetched again and compared,
     // and only what differs is written, as a forced copy does. Skipping it
     // would leave "Update on player" doing nothing, for good.
@@ -1605,7 +1768,7 @@
       // as pullFiles keeps it, rather than land beside it.
       const target = await dirAt(dev, sub.concat(name), true);
       const dst = haveNames.length === 1 && validName(haveNames[0]) ? haveNames[0]
-        : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - ext.length)}${ext}`;
+        : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - size(ext))}${ext}`;
       step(1, 1, dst);
       await putStream(target, dst, r.body, force, rep);
       return { written: [[target, dst]], entry: name, kind: "dir", srcExt };
@@ -1669,6 +1832,14 @@
     return n.normalize("NFC").toLowerCase();
   }
 
+  /** sync._one_folded: the one of `names` that a case-blind disk takes for
+   *  `name`, or null. Never one of two that fold alike: a disk that tells
+   *  case apart can hold both, and either may be someone else's. */
+  function oneFolded(names, name) {
+    const hits = names.filter((n) => typeof n === "string" && foldName(n) === foldName(name));
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   /** A plain file name, as the index should hold: nothing that leads out of
    *  the book's folder. */
   function validName(n) {
@@ -1691,6 +1862,7 @@
   }
 
   async function pull(c, dev, items, opts, emit = () => {}) {
+    opts = { ...opts, subdir: await booksSubdir(dev, opts.subdir) };
     const rep = report();
     for (let n = 0; n < items.length; n++) {
       const item = items[n];
@@ -1782,6 +1954,7 @@
    * it is refused before it is looked up - which is also why a backslash is
    * refused here on every OS, where the helper refuses it only on Windows. */
   async function remove(dev, names, opts, emit = () => {}) {
+    opts = { ...opts, subdir: await booksSubdir(dev, opts.subdir) };
     const root = await dirAt(dev, safeSubdir(opts.subdir));
     const rep = report();
     for (let name of names) {
@@ -2085,7 +2258,7 @@
 
   const api = {
     // naming
-    AUDIO_EXT, MAX_NAME, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, targetName, freeName,
+    AUDIO_EXT, MAX_NAME, size, letters, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, legacySubdir, booksSubdir, targetName, freeName,
     normKey, normalizeItem, pyStrip, cmpCodePoints, cmpParts,
     // tags and downloads
     readTags, readBook, downloadName, audioFiles,

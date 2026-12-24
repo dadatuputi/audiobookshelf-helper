@@ -136,3 +136,37 @@ export async function buildTree(dir, tree) {
     }
   }
 }
+
+/* A folder that opens a name by another spelling of it, keeping the one it
+   was made with: `fold` says which spellings are the same. NFC is APFS, and
+   Chrome's folder access on a Mac, where "й" composed opens a file listed
+   decomposed; a case fold is FAT and exFAT. */
+class FoldMap extends Map {
+  constructor(fold) { super(); this.fold = fold; }
+  key(k) {
+    if (super.has(k)) return k;
+    for (const x of super.keys()) if (this.fold(x) === this.fold(k)) return x;
+    return k;
+  }
+  get(k) { return super.get(this.key(k)); }
+  has(k) { return super.has(this.key(k)); }
+  delete(k) { return super.delete(this.key(k)); }
+  set(k, v) { return super.set(this.key(k), v); }
+}
+
+/** A FoldDir's `fold` for FAT, exFAT and a Mac's own disks: the Unicode
+ *  form and letter case both, as folder.js's foldName. */
+export const caseBlind = (s) => s.normalize("NFC").toLowerCase();
+
+export class FoldDir extends MemDir {
+  constructor(name = "device", fold = (s) => s.normalize("NFC")) {
+    super(name);
+    this.fold = fold;
+    this.kids = new FoldMap(fold);
+  }
+
+  async getDirectoryHandle(name, o = {}) {
+    if (o.create && !this.kids.has(name)) this.kids.set(name, new FoldDir(name, this.fold));
+    return super.getDirectoryHandle(name, o);
+  }
+}

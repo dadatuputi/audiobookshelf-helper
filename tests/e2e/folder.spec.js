@@ -667,7 +667,7 @@ test.describe("without the helper, the folder backend does what the helper does"
       for (const c of naming.pull) out[`pull: ${c.name}`] = await P.pull(F, await fresh(), c);
       for (const c of naming.push) out[`push: ${c.name}`] = await P.push(F, await fresh(), c);
       for (const c of naming.remove) out[`remove: ${c.name}`] = await P.remove(F, await fresh(), c);
-      for (const c of device.cases) out[`device: ${c.name}`] = await P.device(F, await fresh(), c, device.server);
+      for (const c of device.cases) out[`device: ${c.name}`] = await P.device(F, await fresh(), c, c.server || device.server);
       return out;
     }, { naming, device });
     const want = {};

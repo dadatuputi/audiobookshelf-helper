@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MemDir, MemFile, unplug } from "./memfs.js";
+import { FoldDir, MemDir, MemFile, caseBlind, unplug } from "./memfs.js";
 import "./parity-runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,6 +47,9 @@ describe("naming matches absh/naming.py", () => {
   });
   it.each(NAMING.safeSubdir.map((c) => [label(c.in), c]))("safe subdir %s", (_, c) => {
     expect(F.safeSubdir(c.in)).toEqual(c.out);
+  });
+  it.each(NAMING.legacySubdir.map((c) => [label(c.in), c]))("legacy subdir %s", (_, c) => {
+    expect(F.legacySubdir(c.in)).toEqual(c.out);
   });
   it.each(NAMING.path.map((c) => [label(c.in), c]))("pathlib name/stem/suffix %s", (_, c) => {
     expect([F.pathName(c.in), F.stem(c.in), F.suffix(c.in)]).toEqual([c.name, c.stem, c.suffix]);
@@ -85,6 +88,40 @@ describe("pull writes what sync.pull writes", () => {
   });
 });
 
+// The fixtures are made on Linux, which tells "й" composed from decomposed.
+// A Mac opens either by the other, and a pull that asked for a name instead
+// of reading the listing came out differently there.
+describe("pull writes the same where a name opens in either form", () => {
+  it.each(NAMING.pull.map((c) => [c.name, c]))("%s", async (_, c) => {
+    expect(await P.pull(F, new FoldDir(), c)).toEqual(c.expect);
+  });
+});
+
+// FAT and exFAT player cards, and a Mac's own disks, also open "Old A" on a
+// file listed "old a": each pull again on a folder that folds case as well.
+describe("pull writes the same where a name opens in any case", () => {
+  it.each(NAMING.pull.map((c) => [c.name, c]))("%s", async (_, c) => {
+    expect(await P.pull(F, new FoldDir("device", caseBlind), c)).toEqual(c.expect);
+  });
+});
+
+// A disk that tells case apart (Linux, the origin private file system) can
+// list "old a" and "OLD A" both: neither is taken for a part recorded as
+// "Old A", so neither is written over or recorded as this tool's.
+it("two names that fold alike are not picked between", async () => {
+  const v = NAMING.pull.find((x) => x.name === "file by file, parts listed in another case are the ones there");
+  const dir = "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit";
+  const theirs = btoa("someone else's");
+  const c = { ...v, tree: { ...v.tree, [`${dir}/OLD A.m4a`]: theirs } };
+  const got = await P.pull(F, new MemDir(), c);
+  const rec = Object.values(got.index)[0];
+  expect(rec.files.map((f) => f.name)).toEqual(["001 - 01 - Chapter One.m4a",
+                                                "002 - 02 - Chapter Two.m4a"]);
+  // The tree gives each file's size: both are as they were.
+  expect(got.tree.files[`${dir}/OLD A.m4a`]).toBe(14);
+  expect(got.tree.files[`${dir}/old a.m4a`]).toBe(atob(v.tree[`${dir}/old a.m4a`]).length);
+});
+
 describe("push uploads what sync.push uploads", () => {
   it.each(NAMING.push.map((c) => [c.name, c]))("%s", async (_, c) => {
     expect(await P.push(F, new MemDir(), c)).toEqual(c.expect);
@@ -99,7 +136,7 @@ describe("remove deletes what sync.remove deletes, and refuses what it refuses",
 
 describe("scan and classification match device.scan and device.diff", () => {
   it.each(DEVICE.cases.map((c) => [c.name, c]))("%s", async (_, c) => {
-    expect(await P.device(F, new MemDir(), c, DEVICE.server)).toEqual(c.expect);
+    expect(await P.device(F, new MemDir(), c, c.server || DEVICE.server)).toEqual(c.expect);
   });
 });
 

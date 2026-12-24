@@ -31,8 +31,9 @@ from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
-from .device import device_root, regular, stale
-from .naming import AUDIO_EXT, MAX_NAME, clean, fit, free_name, out_ext, source_ext, target_name
+from .device import books_subdir, device_root, regular, stale
+from .naming import (AUDIO_EXT, MAX_NAME, clean, fit, free_name, nfc, out_ext, size,
+                     source_ext, target_name)
 
 
 def _noop(_ev):
@@ -147,6 +148,7 @@ def already_on_device(opts, item):
     first would make `pull --all` cost a full re-download every time.
     """
     root = device_root(opts["devicePath"], opts.get("subdir"))
+    listed = _listed(root)
     for name, rec in index_mod.load(opts["devicePath"]).get("entries", {}).items():
         # The key is the player's own, and the name found here is written to
         # and deleted in: one that leads out of the books folder is no place
@@ -155,9 +157,28 @@ def already_on_device(opts, item):
         if (not _valid_name(name) or not isinstance(rec, dict)
                 or not index_mod.in_folder(rec, opts.get("subdir"))):
             continue
-        if rec.get("itemId") and rec["itemId"] == item.get("id") and (root / name).exists():
-            return name
+        # The player's own name is the one the book is reached by: it may
+        # list the name decomposed where the record has it composed. Read
+        # from the listing, not asked of the disk: APFS, and Chrome's folder
+        # access on a Mac, open either form by the other and Linux does not,
+        # so exists() named the book one way there and the other here.
+        if rec.get("itemId") and rec["itemId"] == item.get("id") and nfc(name) in listed:
+            return listed[nfc(name)]
     return None
+
+
+def _listed(root):
+    """Each name in the books folder `root`, by its composed form
+    (naming.nfc). Where two names compose alike, as Linux can hold, the
+    one already composed is kept: it is the one this tool wrote."""
+    out = {}
+    try:
+        for n in sorted(p.name for p in root.iterdir()):
+            if nfc(n) not in out or n == nfc(n):
+                out[nfc(n)] = n
+    except OSError:
+        pass
+    return out
 
 
 def taken_names(device_path, root, subdir=None):
@@ -167,19 +188,18 @@ def taken_names(device_path, root, subdir=None):
     yet whether a book arrives as one file or a folder of them. An index
     record whose book has since been deleted from the device holds nothing,
     and neither does one of another books folder than `subdir`, the folder
-    `root` is.
+    `root` is. Names are composed (naming.nfc), as new ones are: the player
+    may list them decomposed, and a new name that only looked free would
+    land on a book already there.
     """
     taken = {}
-    try:
-        for p in root.iterdir():
-            taken[p.stem if p.is_file() else p.name] = None
-    except OSError:
-        pass
+    listed = _listed(root)
+    for n in listed:
+        taken[Path(n).stem if (root / listed[n]).is_file() else n] = None
     for name, rec in index_mod.load(device_path).get("entries", {}).items():
         if (_valid_name(name) and isinstance(rec, dict) and index_mod.in_folder(rec, subdir)
-                and rec.get("itemId")
-                and (root / name).exists()):
-            taken[Path(name).stem if rec.get("kind") == "file" else name] = rec["itemId"]
+                and rec.get("itemId") and nfc(name) in listed):
+            taken[nfc(Path(name).stem if rec.get("kind") == "file" else name)] = rec["itemId"]
     return taken
 
 
@@ -200,7 +220,8 @@ def pull_book(client, item, opts, report, emit=_noop):
 
     force = bool(opts.get("force"))
     have = already_on_device(opts, item)
-    was = index_mod.load(opts["devicePath"]).get("entries", {}).get(have) if have else None
+    was = (index_mod.find(index_mod.load(opts["devicePath"]).get("entries", {}), have)
+           if have else None)
     was = was if isinstance(was, dict) else {}
     # Changed on the server since it was copied: fetched again and compared,
     # and only what differs is written, as a forced copy does. Skipping it
@@ -359,7 +380,7 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         # there, as _pull_files keeps it, rather than land beside it.
         target = root / name
         target.mkdir(parents=True, exist_ok=True)
-        part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - len(ext))
+        part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - size(ext))
         dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
                         else f"001 - {part}{ext}")
         step(1, 1, dst.name)
@@ -378,13 +399,13 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         # other is replaced once the download is whole. When the server
         # gives that size up front, nothing is read or written for it, and
         # a full player holding the book still skips it rather than fail.
-        size = dst.stat().st_size
-        if _length(r) == size:
+        had = dst.stat().st_size
+        if _length(r) == had:
             report["skipped"] += 1
             return [dst], dst.name, "file", src_ext
         _room_for(r, dst.parent)
         if _write_whole(dst, lambda out: shutil.copyfileobj(r, out),
-                        wanted=lambda part: part.stat().st_size != size):
+                        wanted=lambda part: part.stat().st_size != had):
             report["written"] += dst.stat().st_size
             report["copied"] += 1
         else:
@@ -455,7 +476,7 @@ def _download(client, item, root, name, rename, report, step, device_path, mount
                 ext = out_ext(member, rename)
                 # Names are rebuilt from the index, never taken from the
                 # archive, so a crafted zip cannot escape the target dir.
-                part = fit(clean(Path(member).stem), MAX_NAME - 6 - len(ext))
+                part = fit(clean(Path(member).stem), MAX_NAME - 6 - size(ext))
                 dst = target / (have_names[i - 1] if keep and _valid_name(have_names[i - 1])
                                 else f"{i:03d} - {part}{ext}")
                 step(i, len(members), dst.name)
@@ -639,7 +660,7 @@ def _layout(entry_name, files, root, rename, kind, have_names=None):
     out = []
     for i, f in enumerate(files, 1):
         ext = out_ext(f["filename"], rename)
-        part = fit(clean(Path(f["relPath"]).stem), MAX_NAME - 6 - len(ext))
+        part = fit(clean(Path(f["relPath"]).stem), MAX_NAME - 6 - size(ext))
         out.append(target / f"{i:03d} - {part}{ext}")
     return out
 
@@ -665,6 +686,18 @@ def _fold(name):
     file. NFC, then a plain lower(): folder.js does the same with
     normalize("NFC").toLowerCase(), and casefold() has no match there."""
     return unicodedata.normalize("NFC", name).lower()
+
+
+def _one_folded(names, name):
+    """The one of `names` that a case-blind disk takes for `name`, or None.
+
+    For a recorded name the player does not list as such: FAT, exFAT and a
+    Mac open "Old A" on a file listed "old a", so that file is the recorded
+    one there, and is taken for it here too or the two would differ. Never
+    one of two that fold alike: a disk that tells case apart can hold both,
+    and either may be someone else's."""
+    hits = [n for n in names if isinstance(n, str) and _fold(n) == _fold(name)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _drop_leftovers(folder, rec, kept):
@@ -709,8 +742,20 @@ def _names_there(root, have, rec, files, expected):
         return [have]
     folder = root / have
     recs = [r for r in _rec_files(rec) if _valid_name(r.get("name"))]
-    if recs and all((folder / r["name"]).is_file() for r in recs):
-        return _in_server_order(recs, files)
+    # Each recorded name as the player lists it, matched by its composed
+    # form: the record may have it composed where the player lists it
+    # decomposed. Read from the listing, not opened by name: APFS opens
+    # either form by the other and Linux does not, so the record would keep
+    # one form there and the other here.
+    # One listed in another case only is the recorded one on a case-blind
+    # disk (_one_folded). Two recorded names that land on one file are not
+    # the book's parts.
+    listed = _listed(folder)
+    there = [listed.get(nfc(r["name"])) or _one_folded(listed.values(), r["name"])
+             for r in recs]
+    if (recs and all(n and (folder / n).is_file() for n in there)
+            and len({_fold(n) for n in there}) == len(there)):
+        return _in_server_order([{**r, "name": n} for r, n in zip(recs, there)], files)
     want = {_fold(n): i for i, n in enumerate(expected)}
     found = {}
     try:
@@ -792,7 +837,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     files = embed.audio_files(full)
 
     have = already_on_device(opts, item)
-    rec = index_mod.load(device_path).get("entries", {}).get(have) if have else None
+    rec = index_mod.find(index_mod.load(device_path).get("entries", {}), have) if have else None
     rec = rec if isinstance(rec, dict) else None
     kind_now = "file" if len(files) == 1 else "dir"
     if have and rec and rec.get("kind") == "dir" and kind_now == "file":
@@ -807,7 +852,10 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     # Tags: embedded on the server when its details differ from what was
     # embedded last time this book was copied. Its files then change on the
     # server, perhaps before Audiobookshelf notices, so each is fetched again.
-    old = {r.get("name"): r for r in _rec_files(rec)}
+    # By the name composed: the player may list a file decomposed (naming.nfc)
+    # that its record has composed.
+    old = {nfc(r["name"]) if isinstance(r.get("name"), str) else r.get("name"): r
+           for r in _rec_files(rec)}
     digest = embed.digest(full)
     had = {r.get("tags") for r in old.values()} if old else {None}
     refetch = False
@@ -849,6 +897,19 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     if kind == "file":
         entry_name = dsts[0].name
 
+    # A recorded name the player lists only in another case is the file it
+    # opens on a case-blind disk (_one_folded), and is taken for it here too.
+    # Not while a file of the recorded name is listed beside it, as a disk
+    # that tells case apart can hold: that one is the recorded file.
+    listed_here = _listed(dsts[0].parent) if dsts else {}
+
+    def old_record(name):
+        r = old.get(nfc(name))
+        if r is None:
+            k = _one_folded(old, name)
+            r = old[k] if k is not None and k not in listed_here else None
+        return r
+
     out_files = []
     src_ext = ""
     changed = False
@@ -856,7 +917,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     try:
         for n, (f, dst) in enumerate(zip(files, dsts), 1):
             src_ext = src_ext or Path(f["filename"]).suffix.lower()
-            r = old.get(dst.name)
+            r = old_record(dst.name)
             same_src = bool(r) and r.get("ino") == f["ino"] and r.get("srcSize") == f["size"] \
                 and r.get("srcMtime") == f["mtimeMs"]
             here = dst.is_file()
@@ -955,7 +1016,8 @@ def pull(client, items, opts, emit=_noop):
     remaining book in turn - the caller carries on when it is back."""
     report = Report()
     # The filesystem the player is on now; any other later means it went.
-    opts = dict(opts, deviceMount=mount_of(opts["devicePath"]))
+    opts = {**opts, "subdir": books_subdir(opts["devicePath"], opts.get("subdir")),
+            "deviceMount": mount_of(opts["devicePath"])}
     _sweep_parts(opts["devicePath"], device_root(opts["devicePath"], opts.get("subdir")),
                  opts["deviceMount"])
     for n, item in enumerate(items, 1):
@@ -1049,6 +1111,7 @@ def remove(names, opts, emit=_noop):
     component resolving to a real child of the device folder - no traversal,
     no symlink following, nothing outside the subdir.
     """
+    opts = {**opts, "subdir": books_subdir(opts["devicePath"], opts.get("subdir"))}
     root = device_root(opts["devicePath"], opts.get("subdir"))
     mount = mount_of(opts["devicePath"])
     if mount is None:

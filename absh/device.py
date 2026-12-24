@@ -19,9 +19,30 @@ from pathlib import Path
 
 from . import index as index_mod
 from . import tags as tags_mod
-from .naming import AUDIO_EXT, norm_key, safe_subdir, target_name
+from .naming import AUDIO_EXT, legacy_subdir, nfc, norm_key, safe_subdir, target_name
 
 INDEX_DIRNAME = ".absh"
+
+
+def books_subdir(device_path, subdir):
+    """The books folder setting to use on this player: `subdir`, or the
+    folder an earlier version made of it, while that one is there and the
+    one named now is not.
+
+    Names once dropped every letter outside ASCII, so "Lydbøker" was made as
+    "Lydbker" and "Аудиокниги" as AUDIOBOOKS. Named now, the player would
+    look empty and the next copy would put every book again in a new folder.
+    The folder is returned as a setting that names it, so the index records
+    made then, which hold it by that name, stay this folder's. A folder that
+    no setting names now ("..." was one) is left behind, as one FAT or exFAT
+    cannot hold anyway."""
+    new, old = safe_subdir(subdir), legacy_subdir(subdir)
+    if old == new or safe_subdir(old.as_posix()) != old:
+        return subdir
+    base = Path(device_path)
+    if (base / old).is_dir() and not (base / new).is_dir():
+        return old.as_posix()
+    return subdir
 
 
 def device_root(device_path, subdir):
@@ -93,11 +114,17 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
     the player's own database files, a stray cover - is ignored rather than
     reported, because the shelf is for books.
     """
+    subdir = books_subdir(device_path, subdir)
     root = device_root(device_path, subdir)
     if not root.is_dir():
         return []
 
     idx = index_mod.load(device_path).get("entries", {})
+    # By the name composed: the player may list it decomposed (naming.nfc).
+    # The first of two keys that compose alike wins, as folder.js has it.
+    by_nfc = {}
+    for k, v in idx.items():
+        by_nfc.setdefault(nfc(k), v)
     out = []
     for p in sorted(root.iterdir()):
         if p.name.startswith(".") or p.name == INDEX_DIRNAME or p.is_symlink():
@@ -118,7 +145,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         # The index is the player's own file, so anything may be in it: a
         # record that is not an object is no record, and files that are not a
         # list say nothing of tags. folder.js reads it the same way.
-        rec = idx.get(p.name)
+        rec = by_nfc.get(nfc(p.name))
         if isinstance(rec, dict) and rec and index_mod.in_folder(rec, subdir):
             files = rec.get("files") if isinstance(rec.get("files"), list) else []
             entry.update({"itemId": _item_id(rec), "title": rec.get("title") or p.stem,
@@ -144,7 +171,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
     # longer has was deleted outside this tool; stop reporting it. Only this
     # folder's records: the index is the whole player's. Only records as they
     # were when this looked: a copy running beside it may have added one since.
-    index_mod.prune(device_path, {e["name"] for e in out}, seen=idx, subdir=subdir)
+    index_mod.prune(device_path, {nfc(e["name"]) for e in out}, seen=idx, subdir=subdir)
     return out
 
 
@@ -175,8 +202,10 @@ def diff(server_items, device_entries, folder_template="{author} - {title}"):
     by_name = {}
     by_key = {}
     for i in server_items:
-        by_name.setdefault(target_name(i, folder_template), i)
-        by_key.setdefault(norm_key(i.get("title"), i.get("author")), i)
+        by_name.setdefault(nfc(target_name(i, folder_template)), i)
+        k = norm_key(i.get("title"), i.get("author"))
+        if k is not None:
+            by_key.setdefault(k, i)
 
     both, device_only = [], []
     matched_ids = set()
@@ -187,12 +216,12 @@ def diff(server_items, device_entries, folder_template="{author} - {title}"):
         if e.get("itemId") and e["itemId"] in by_id:
             item, how = by_id[e["itemId"]], "id"
         if item is None:
-            stem = Path(e["name"]).stem if e["kind"] == "file" else e["name"]
+            stem = nfc(Path(e["name"]).stem if e["kind"] == "file" else e["name"])
             if stem in by_name:
                 item, how = by_name[stem], "name"
         if item is None and (e.get("title") or e.get("author")):
             k = norm_key(e.get("title"), e.get("author"))
-            if k in by_key:
+            if k is not None and k in by_key:
                 item, how = by_key[k], "tags"
         if item is not None:
             matched_ids.add(item["id"])

@@ -14,6 +14,7 @@ import struct
 import sys
 import shutil
 import tempfile
+import unicodedata
 import unittest
 import zipfile
 from email import message_from_bytes
@@ -106,6 +107,59 @@ class TestNaming(unittest.TestCase):
     def test_never_empty(self):
         for junk in ("", "///", None):
             self.assertEqual(naming.clean(junk), "Untitled")
+
+    def test_windows_device_names_and_trailing_dots_are_not_names(self):
+        """Windows will not make a file called CON or NUL.txt, and drops the
+        dots and spaces that end a name, so a book named so is lost on a
+        FAT card that Windows wrote."""
+        for name, want in (("CON", "CON_"), ("nul.txt", "nul_.txt"), ("Com1", "Com1_"),
+                           ("LPT9 .m4a", "LPT9_ .m4a"), ("aux", "aux_"),
+                           ("Console", "Console"), ("COM10", "COM10"),
+                           ("Prn - Title", "Prn - Title"),
+                           ("trailing dot.", "trailing dot"), ("a . .", "a"), ("...", "Untitled")):
+            self.assertEqual(naming.clean(name), want, name)
+        self.assertEqual(naming.target_name({"author": "", "title": "Nul"}), "Nul_")
+        self.assertEqual(naming.target_name({"author": "Aux", "title": ""}), "Aux_")
+        self.assertEqual(naming.target_name({"author": "A", "title": "Tale."}), "A - Tale")
+        self.assertEqual(naming.safe_subdir("Books./CON"), Path("Books", "CON_"))
+
+    def test_other_scripts_are_kept(self):
+        """Folding to ASCII used to leave nothing of a Russian or Japanese
+        title, and every such book was called Untitled."""
+        self.assertEqual(naming.clean("Анна Каренина"), "Анна Каренина")
+        self.assertEqual(naming.clean("ノルウェイの森"), "ノルウェイの森")
+        self.assertEqual(naming.clean("Ἰλιάς"), "Ἰλιάς")
+        self.assertEqual(naming.clean("हिन्दी"), "हिन्दी")
+        self.assertEqual(naming.clean("Crème - Война и мир"), "Creme - Война и мир")
+        self.assertEqual(naming.target_name({"author": "Лев Толстой", "title": "Анна Каренина"}),
+                         "Лев Толстой - Анна Каренина")
+
+    def test_a_cap_counts_utf8_bytes_as_rockbox_does(self):
+        """Rockbox holds a path in a 260-byte UTF-8 buffer: 80 Japanese
+        characters would be 240 bytes, and two of them no path at all."""
+        name = naming.target_name({"author": "村上春樹", "title": "ノルウェイの森 " * 20})
+        self.assertLessEqual(len(name.encode("utf-8")), naming.MAX_NAME)
+        self.assertTrue(name.startswith("村上春樹 - ノルウェイの森"))
+        # A cut never splits a letter from the mark that belongs to it.
+        self.assertEqual(naming.fit("aकि", 4), "a")
+        self.assertEqual(naming.fit("aकिb", 7), "aकि")
+
+    def test_books_in_other_scripts_do_not_match_each_other_by_tags(self):
+        self.assertIsNone(naming.norm_key("", ""))
+        self.assertIsNone(naming.norm_key("!!!", "Somebody"))
+        self.assertNotEqual(naming.norm_key("Анна Каренина", "Лев Толстой"),
+                            naming.norm_key("Война и мир", "Лев Толстой"))
+        self.assertEqual(naming.norm_key("Анна Каренина", "Лев Толстой"),
+                         naming.norm_key("анна  каренина", "Лев  Толстой"))
+        server = [{"id": "li_1", "title": "Анна Каренина", "author": "Лев Толстой"}]
+        side_loaded = [{"name": "rip", "kind": "dir", "title": "ノルウェイの森",
+                        "author": "村上春樹"},
+                       {"name": "rip2", "kind": "dir", "title": "Война и мир",
+                        "author": "Лев Толстой"},
+                       {"name": "rip3", "kind": "dir", "title": "...", "author": "?"}]
+        d = device_mod.diff(server, side_loaded)
+        self.assertEqual(d["both"], [])
+        self.assertEqual([e["name"] for e in d["deviceOnly"]], ["rip", "rip2", "rip3"])
 
     def test_rename_round_trip(self):
         """The whole premise: .m4b out, .m4a on the device, .m4b back."""
@@ -1326,6 +1380,120 @@ class TestRemove(DeviceBase):
         self.assertEqual(rep["failed"], {"ghost": "not on the device",
                                          "../x": "refusing a name that is not a single entry"})
         self.assertIsNone(rep.book)
+
+
+
+class TestBooksFolderOfAnEarlierVersion(DeviceBase):
+    """Names once dropped every letter outside ASCII, the books folder's
+    too: "Lydbøker" was made as "Lydbker". Named now, the player would look
+    empty and every book would be copied again into a new folder."""
+
+    def setUp(self):
+        super().setUp()
+        (self.dev / "Lydbker").mkdir()
+        self.opts = dict(self.opts, subdir="Lydbøker")
+
+    def test_the_old_folder_is_used_while_the_new_one_is_not_there(self):
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Lydbøker"), "Lydbker")
+        # Nothing at all left was AUDIOBOOKS.
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Аудиокниги"), "AUDIOBOOKS")
+        (self.dev / "Lydbøker").mkdir()
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Lydbøker"), "Lydbøker")
+
+    def test_a_setting_named_alike_both_ways_is_left_be(self):
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Books"), "Books")
+        self.assertEqual(device_mod.books_subdir(str(self.dev), None), None)
+
+    def test_pull_and_remove_use_it(self):
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertTrue((self.dev / "Lydbker" / "Brian Jacques - Redwall.m4a").exists())
+        self.assertFalse((self.dev / "Lydbøker").exists())
+        rep = sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertEqual(rep["skipped"], 1)
+        rep = sync.remove(["Brian Jacques - Redwall.m4a"], self.opts)
+        self.assertEqual(rep["removed"], ["Brian Jacques - Redwall.m4a"])
+        self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
+
+    def test_the_player_list_counts_its_books(self):
+        (self.dev / "Lydbker" / "a.m4a").write_bytes(b"x")
+        info = devices_mod.describe(self.dev, "Lydbøker")
+        self.assertTrue(info["hasSubdir"])
+        self.assertEqual(info["books"], 1)
+
+
+class TestNamesListedDecomposed(DeviceBase):
+    """macOS lists names decomposed (NFD) on a FAT or exFAT card; this tool
+    writes and indexes them composed."""
+
+    NAME = "Лев Толстой - Война и мир"
+
+    def test_taken_names_are_composed(self):
+        nfd = unicodedata.normalize("NFD", self.NAME)
+        (self.dev / "AUDIOBOOKS" / f"{nfd}.m4a").write_bytes(b"x")
+        taken = sync.taken_names(str(self.dev), self.dev / "AUDIOBOOKS", "AUDIOBOOKS")
+        self.assertEqual(list(taken), [self.NAME])
+
+    def test_a_record_is_kept_composed(self):
+        nfd = unicodedata.normalize("NFD", f"{self.NAME}.m4a")
+        index_mod.record(str(self.dev), nfd, {"id": "x"}, [], "file", subdir="AUDIOBOOKS")
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), [f"{self.NAME}.m4a"])
+        self.assertEqual(index_mod.forget(str(self.dev), [nfd]), [f"{self.NAME}.m4a"])
+
+    def test_a_disk_that_opens_either_form_gives_the_same_answers(self):
+        """APFS, and Chrome's folder access on a Mac, open a composed name on
+        a file listed decomposed; Linux does not. The book is reached by the
+        name the player lists either way, or a Mac names it one way and
+        Linux the other (the macOS runner caught exactly that)."""
+        from foldfs import normalization_blind
+        nfd = unicodedata.normalize("NFD", f"{self.NAME}.m4a")
+        (self.dev / "AUDIOBOOKS" / nfd).write_bytes(b"x")
+        index_mod.record(str(self.dev), f"{self.NAME}.m4a", {"id": "x"}, [], "file",
+                         subdir="AUDIOBOOKS")
+        item = {"id": "x"}
+        root = self.dev / "AUDIOBOOKS"
+        plain = (sync.already_on_device(self.opts, item),
+                 sync.taken_names(str(self.dev), root, "AUDIOBOOKS"))
+        with normalization_blind():
+            self.assertTrue((root / f"{self.NAME}.m4a").exists())   # the fake works
+            blind = (sync.already_on_device(self.opts, item),
+                     sync.taken_names(str(self.dev), root, "AUDIOBOOKS"))
+        self.assertEqual(plain, (nfd, {self.NAME: "x"}))
+        self.assertEqual(blind, plain)
+
+class TestNamesListedInAnotherCase(DeviceBase):
+    """A recorded name the player lists only in another case is the file a
+    case-blind card opens by it. Where a disk tells case apart and holds two
+    names that fold alike, neither is picked by case alone."""
+
+    FILES = [{"ino": "1", "relPath": "a.m4b"}]
+
+    def folder(self, *names):
+        f = self.dev / "AUDIOBOOKS" / "Book"
+        f.mkdir()
+        for n in names:
+            (f / n).write_bytes(n.encode())
+        listed = sorted(p.name for p in f.iterdir())
+        if len(listed) != len(names):
+            self.skipTest("this disk does not tell case apart")
+        return f
+
+    def names(self, recorded, expected=("x.m4a",)):
+        rec = {"kind": "dir", "files": [{"name": recorded, "ino": "1"}]}
+        return sync._names_there(self.dev / "AUDIOBOOKS", "Book", rec, self.FILES, list(expected))
+
+    def test_the_one_listed_in_another_case_is_the_recorded_file(self):
+        self.folder("old a.m4a")
+        self.assertEqual(self.names("Old A.m4a"), ["old a.m4a"])
+
+    def test_the_recorded_spelling_wins_over_another_case_beside_it(self):
+        self.folder("Old A.m4a", "old a.m4a")
+        self.assertEqual(self.names("Old A.m4a"), ["Old A.m4a"])
+        self.assertEqual(self.names("old a.m4a"), ["old a.m4a"])
+
+    def test_two_that_fold_alike_are_not_picked_between(self):
+        self.folder("Old A.m4a", "old a.m4a")
+        self.assertEqual(self.names("OLD A.m4a"), [])
+        self.assertIsNone(sync._one_folded(["Old A.m4a", "old a.m4a"], "OLD A.m4a"))
 
 
 # -------------------------------------------------------------- config

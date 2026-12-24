@@ -33,6 +33,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,6 +149,11 @@ def read_index(base):
             for k, rec in sorted(entries.items())}
 
 
+def NFD(s):
+    """`s` decomposed, as macOS lists names on a FAT or exFAT card."""
+    return unicodedata.normalize("NFD", s)
+
+
 def index_tree(entries):
     """A sidecar index as base64, for trees that start with one."""
     raw = json.dumps({"version": 1, "entries": entries}).encode()
@@ -224,6 +230,13 @@ CLEAN = [
     "Ｆｕｌｌｗｉｄｔｈ", "日本語", "Crème brûlée – a novel", "x\x7fy",
     "über alles", "A B", "😀 emoji", "İstanbul", "naïve café", "Æsop",
     "L'Engle", "1/2 · 3", "\x1cfile\x1fsep", "trailing dot.", "..", "ﬀ́",
+    # Other scripts are kept, accents on Latin letters still fold away.
+    "Анна Каренина", "ノルウェイの森", "Ἰλιάς", "हिन्दी", "한국어", "Jo Nesbø", "Straße",
+    "Crème - Война и мир", "Ünïcode 日本 – ελληνικά", "ｶﾀｶﾅ", "😀日本😀",
+    # Names Windows keeps for devices, with or without an extension, and the
+    # dots and spaces it drops from the end of a name.
+    "CON", "prn", "Aux", "NUL.txt", "com1", "COM9.m4a", "LPT1 .mp3", "lpt0", "COM¹",
+    "Console", "COM10", "LPTX", "Nul - Title", "Ends in dots...", "a . .", "...",
 ]
 
 BOOKS = [
@@ -269,11 +282,21 @@ BOOKS = [
     ({"author": "Ann, Bob", "title": "Short"}, None),
     ({"author": "Ann, Bob", "title": "x" * 100}, None),
     ({"author": "Ann, Bob", "title": "T" * 76}, "{title} {author}"),
+    # Other scripts: kept, and cut by UTF-8 bytes, as Rockbox counts.
+    ({"author": "Лев Толстой", "title": "Анна Каренина"}, None),
+    ({"author": "村上春樹", "title": "ノルウェイの森 " * 20}, None),
+    ({"author": "Pema Chödrön", "title": "Война и мир (Full Cast)", "series": "Серия"},
+     "{author} - {title} - {series}"),
+    # Reserved once the separator is stripped from the ends.
+    ({"author": "", "title": "Nul"}, None),
+    ({"author": "Aux", "title": ""}, None),
+    ({"author": "A", "title": "Tale."}, "{author} - {title} -"),
 ]
 
 SUBDIRS = ["AUDIOBOOKS", "", None, "../../etc", "../..", "/etc/passwd", "Music\\Books",
            "a//b/./c", "  Audio Books  ", "Untitled", "Untitled/x", "...", "日本",
-           "Bücher/Hörbücher", "a:b/c*d", "\\\\server\\share"]
+           "Bücher/Hörbücher", "a:b/c*d", "\\\\server\\share", "Books./CON", "Книги",
+           "Lydbøker", "Аудиокниги"]
 
 PATHS = ["Book.m4b", "Book.M4B", ".hidden", "noext", "a.b.c", "dir/x.mp3",
          "Disc 1/01 - One.m4b", "./a.mp3", "a//b.mp3", ".m4b", "x.tar.gz", "..",
@@ -289,7 +312,11 @@ KEYS = [("The Hobbit", "J.R.R. Tolkien"), ("Hobbit, The", "JRR Tolkien"),
         ("A", "An"), ("", ""), ("The A Team", "B. A."), ("An Ant", "Anne, The"),
         ("Tolkien, J.R.R.", "x"), ("Crème Brûlée", "Ærø"), ("  The  End  ", None),
         ("War and Peace, the", "Tolstoy, Leo"), ("the  ", "the"), (None, None),
-        ("Title — Subtitle", "Ün Ïcode"), ("A, an", "a")]
+        ("Title — Subtitle", "Ün Ïcode"), ("A, an", "a"),
+        # One author, two books: two keys. A title with nothing left has none.
+        ("Анна Каренина", "Лев Толстой"), ("Война и мир", "Лев Толстой"),
+        ("анна  каренина", "Лев Толстой"), ("ノルウェイの森", "村上春樹"),
+        ("!!!", "Somebody"), ("Ἰλιάς, The", "Ὅμηρος")]
 
 ITEMS = [
     {"id": "li_1", "relPath": "Brian Jacques/Redwall", "size": 100,
@@ -347,7 +374,10 @@ FIT = [("short", 80), ("x" * 80, 80), ("x" * 81, 80), ("ab cd ef", 5), ("abcdef 
        ("abc def ghi (Full Cast)", 12),
        ("one two three four (tag)", 20),
        ("one two three (tag)\n", 12),
-       ("x" * 90 + " (Full Cast)", 80)]
+       ("x" * 90 + " (Full Cast)", 80),
+       # Bytes, not characters; never inside a character or before its mark.
+       ("ノルウェイの森 " * 20, 80), ("aकि", 4), ("aकिb", 7), ("😀" * 30, 10),
+       ("日本語 (Full Cast)", 20)]
 
 
 def served(parts, extra=(), inos=None):
@@ -424,10 +454,90 @@ def pull_cases():
     cast = {**dale, "id": "hp_cast", "narrator": "Full Cast"}
     nobody = {**dale, "id": "hp_other", "narrator": ""}
     stone = "AUDIOBOOKS/J.K. Rowling - Philosopher's Stone"
+    war = {"id": "bk_wp", "title": "Война и мир", "author": "Лев Толстой", "series": ""}
     # The audio files' paths in the book's own folder, as the server lists them.
     parts = [(rel.split("/", 1)[1], body) for rel, body in disc[:4]]
     cover = ("cover.jpg", b"jpeg")
+    war_one = served([("war.m4b", audio(300))])
+    war_parts = [("Война 1.m4b", audio(120, 2)), ("Война 2.m4b", audio(130, 3))]
+    war_names = ["001 - Война 1.m4a", "002 - Война 2.m4a"]
     return [
+        # A books folder in another script was AUDIOBOOKS to earlier
+        # versions: the books there are found, and new ones join them.
+        {"name": "into the books folder an earlier version named", "items": [war],
+         "opts": {"subdir": "Аудиокниги"},
+         "tree": {"AUDIOBOOKS/old.m4a": B64(audio(9))},
+         "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
+        # Copied before, its record composed and its name listed decomposed
+        # (NFD), as macOS lists a FAT card: it is there, not copied again.
+        {"name": "a copy listed decomposed (NFD) is the one there", "items": [war], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(300)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_wp", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 300}]}})},
+         "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
+        # Another edition holds the name, listed decomposed: this one is
+        # told apart from it, not put over it.
+        {"name": "another edition listed decomposed (NFD) keeps its name",
+         "items": [{**war, "narrator": "Reader"}], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(9)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_other", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 9}]}})},
+         "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
+        # The same three, copied file by file.
+        {"name": "file by file, a copy listed decomposed (NFD) is the one there",
+         "items": [war], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(300)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_wp", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": recorded(war_one, ["Лев Толстой - Война и мир.m4a"])}})},
+         "served": {"bk_wp": war_one}},
+        {"name": "file by file, a folder listed decomposed (NFD) is the one there",
+         "items": [war], "opts": {},
+         "tree": {**{NFD(f"AUDIOBOOKS/Лев Толстой - Война и мир/{n}"): B64(b)
+                     for n, (_, b) in zip(war_names, war_parts)},
+                  **index_tree({"Лев Толстой - Война и мир": {
+                      "itemId": "bk_wp", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "dir", "subdir": "AUDIOBOOKS",
+                      "files": recorded(served(war_parts), war_names)}})},
+         "served": {"bk_wp": served(war_parts)}},
+        # A FAT or exFAT card, or a Mac's disk, opens a name by any case of
+        # it: a part recorded as "Old A" and listed as "old a" is that part,
+        # not copied again. The tree holds only the listed spelling, so the
+        # outcome is the same on a disk that tells case apart.
+        {"name": "file by file, parts listed in another case are the ones there",
+         "items": [hobbit], "opts": {},
+         "tree": {**{f"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/{n}": B64(b)
+                     for n, (_, b) in zip(["old a.m4a", "old b.m4a"], parts[:2])},
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "kind": "dir", "subdir": "AUDIOBOOKS",
+                      "files": recorded(served(parts[:2]), ["Old A.m4a", "Old B.m4a"])}})},
+         "served": {"bk_h": served(parts[:2])}},
+        # The same with the names this tool gives the parts now.
+        {"name": "file by file, parts named as now listed in another case are the ones there",
+         "items": [hobbit], "opts": {},
+         "tree": {**{f"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/{n}": B64(b)
+                     for n, (_, b) in zip(["001 - 01 - chapter one.m4a", "002 - 02 - chapter two.m4a"],
+                                          parts[:2])},
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "kind": "dir", "subdir": "AUDIOBOOKS",
+                      "files": recorded(served(parts[:2]), ["001 - 01 - Chapter One.m4a",
+                                                            "002 - 02 - Chapter Two.m4a"])}})},
+         "served": {"bk_h": served(parts[:2])}},
+        {"name": "file by file, another edition listed decomposed (NFD) keeps its name",
+         "items": [{**war, "narrator": "Reader"}], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(9)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_other", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 9}]}})},
+         "served": {"bk_wp": war_one}},
         {"name": "two editions of one book: neither replaces the other",
          "items": [dale, cast], "opts": {},
          "downloads": {"hp_dale": single(audio(300), "Stone.m4b"),
@@ -766,6 +876,11 @@ def remove_cases():
                    "missing.m4a", "keep.mp3"], "tree": tree},
         {"name": "no books folder at all", "names": ["anything"],
          "tree": {"other/x.mp3": B64(b"x")}},
+        # Named as the player lists it, decomposed; its record is composed.
+        {"name": "a name listed decomposed (NFD)",
+         "names": [NFD("Лев Толстой - Война и мир.m4a")],
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(10)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {"itemId": "i1"}})}},
     ]
 
 
@@ -789,13 +904,14 @@ def naming_vectors():
         "targetName": [{"book": b, "template": t, "out": naming.target_name(b, t)}
                        for b, t in BOOKS],
         "safeSubdir": [{"in": s, "out": list(naming.safe_subdir(s).parts)} for s in SUBDIRS],
+        "legacySubdir": [{"in": s, "out": list(naming.legacy_subdir(s).parts)} for s in SUBDIRS],
         "path": [{"in": s, "name": p(s).name, "stem": p(s).stem, "suffix": p(s).suffix}
                  for s in PATHS],
         "outExt": [{"in": s, "rename": r, "out": naming.out_ext(s, r)} for s, r in EXTS],
         "sourceExt": [{"in": s, "out": naming.source_ext(s)}
                       for s in ("X.m4a", "X.M4A", "X.mp3", "X.m4b", "noext", "a/b.M4a")],
-        "normKey": [{"title": t, "author": a, "out": list(naming.norm_key(t, a))}
-                    for t, a in KEYS],
+        "normKey": [{"title": t, "author": a, "out": key and list(key)}
+                    for t, a, key in ((t, a, naming.norm_key(t, a)) for t, a in KEYS)],
         "normalizeItem": [{"in": it, "out": normalize_item(it)} for it in ITEMS],
         "freeName": [{"name": n, "item": i, "taken": t, "out": naming.free_name(n, i, t)}
                      for n, i, t in FREE],
@@ -953,6 +1069,67 @@ def device_cases():
                                            "files": [7, {"name": "x", "tags": "t"}]},
                       "Gone string.m4a": "li_g",
                   })}},
+        # The books folder as an earlier version named it, "Lydbøker" made
+        # as "Lydbker": still the one used, with its records, while the one
+        # named now is not there.
+        {"name": "the books folder an earlier version named", "subdir": "Lydbøker",
+         "template": None, "readTags": False,
+         "tree": {"Lydbker/Brian Jacques - Redwall.m4a": B64(audio(64)),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "li_r", "title": "Redwall", "author": "Brian Jacques",
+                      "kind": "file", "subdir": "Lydbker"}})}},
+        # Both there: the one named now is used.
+        {"name": "the books folder named now, beside an earlier one", "subdir": "Lydbøker",
+         "template": None, "readTags": False,
+         "tree": {"Lydbker/Brian Jacques - Redwall.m4a": B64(audio(64)),
+                  "Lydbøker/Brian Jacques - Mossflower.m4a": B64(audio(65)),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "li_r", "title": "Redwall", "author": "Brian Jacques",
+                      "kind": "file", "subdir": "Lydbker"}})}},
+        # macOS lists names decomposed (NFD) on a FAT or exFAT card, and
+        # Chrome's folder access may too, while this tool writes and indexes
+        # them composed (NFC). Looked up as listed, every such book lost its
+        # record on each look and was copied again; a side-loaded one missed
+        # its server book by name. The names stay as listed, never renamed.
+        {"name": "names listed decomposed (NFD), indexed composed", "subdir": "AUDIOBOOKS",
+         "template": None, "readTags": False,
+         "server": [{"id": "li_wp", "title": "Война и мир", "author": "Лев Толстой",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1},
+                    {"id": "li_ak", "title": "Анна Каренина", "author": "Лев Толстой",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1},
+                    {"id": "li_gv", "title": "ガリバー旅行記", "author": "スウィフト",
+                     "series": "", "relPath": "", "numTracks": 2, "size": 1},
+                    {"id": "li_hk", "title": "채식주의자", "author": "한강",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1}],
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(5)),
+                  NFD("AUDIOBOOKS/Лев Толстой - Анна Каренина.m4a"): B64(audio(6)),
+                  NFD("AUDIOBOOKS/スウィフト - ガリバー旅行記/001 - 第一部.m4a"): B64(audio(7)),
+                  NFD("AUDIOBOOKS/한강 - 채식주의자.m4a"): B64(audio(8)),
+                  **index_tree({
+                      "Лев Толстой - Война и мир.m4a": {"itemId": "li_wp", "title": "Война и мир",
+                                                        "author": "Лев Толстой", "kind": "file",
+                                                        "subdir": "AUDIOBOOKS"},
+                      "スウィフト - ガリバー旅行記": {"itemId": "li_gv", "title": "ガリバー旅行記",
+                                                 "author": "スウィフト", "kind": "dir",
+                                                 "subdir": "AUDIOBOOKS"},
+                      "한강 - 채식주의자.m4a": {"itemId": "li_hk", "title": "채식주의자",
+                                            "author": "한강", "kind": "file",
+                                            "subdir": "AUDIOBOOKS"},
+                  })}},
+        # Tags in another script match their own book and no other: they
+        # once all folded to nothing, and nothing matched nothing.
+        {"name": "two books by one author in another script", "subdir": "AUDIOBOOKS",
+         "template": None, "readTags": True,
+         "server": [{"id": "li_ak", "title": "Анна Каренина", "author": "Лев Толстой",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1},
+                    {"id": "li_nw", "title": "ノルウェイの森", "author": "村上春樹",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1}],
+         "tree": {"AUDIOBOOKS/rip1.m4a": B64(mp4({b"\xa9nam": "Война и мир",
+                                                   b"aART": "Лев Толстой"})),
+                  "AUDIOBOOKS/rip2.m4a": B64(mp4({b"\xa9nam": "анна каренина",
+                                                   b"aART": "Лев Толстой"})),
+                  "AUDIOBOOKS/rip3.m4a": B64(mp4({b"\xa9nam": "...",
+                                                   b"aART": "村上春樹"}))}},
         # An id that is not text cannot be looked up, and a time that is not
         # a number cannot be compared; either one failed the whole status.
         {"name": "ids and times that are not ids and times", "subdir": "AUDIOBOOKS",
@@ -989,7 +1166,7 @@ def run_device(case):
         view = [{**{k: v for k, v in e.items() if k != "paths"},
                  "paths": [Path(p).relative_to(base).as_posix() for p in e["paths"]]}
                 for e in entries]
-        d = device_mod.diff(SERVER, entries, template)
+        d = device_mod.diff(case.get("server", SERVER), entries, template)
         return {
             "scan": view,
             "both": [{"name": b["name"], "itemId": b["itemId"], "matchedBy": b["matchedBy"]}
