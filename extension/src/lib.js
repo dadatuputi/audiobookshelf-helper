@@ -6,10 +6,6 @@
  * turning the configured server URL into the one permission to request,
  * formatting bytes, and deciding when to say the helper is out of date.
  *
- * Still a classic script with a CommonJS tail so it loads three ways without a
- * bundler: Firefox's MV3 background "scripts", Chrome's module service worker,
- * and node for tests.
- *
  * Written as a classic script that also exports under CommonJS, so it works in
  * three places without a bundler: Firefox's MV3 background "scripts" array,
  * Chrome's module service worker, and node-based unit tests. */
