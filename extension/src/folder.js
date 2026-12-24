@@ -64,7 +64,10 @@
   const LETTER = /^[\p{L}\p{N}]$/u;
 
   /** naming.letters: accented Latin folded to ASCII, other scripts kept with
-   *  their marks, punctuation and symbols outside ASCII dropped. */
+   *  their marks, punctuation and symbols outside ASCII dropped. \p{L} is the
+   *  browser's Unicode version, newer than the helper's Python may know (13.0
+   *  in 3.9): a letter added since is kept here and dropped there. See
+   *  naming.letters for why that is left so. */
   function letters(s) {
     let out = "";
     let marks = false;

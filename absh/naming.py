@@ -57,7 +57,18 @@ def letters(s):
     is kept with its marks, where it used to be dropped and leave a title with
     nothing in it. Punctuation and symbols outside ASCII still go: curly
     quotes, dashes and emoji are in names already on players. FAT and exFAT
-    store long names as UTF-16, and Rockbox reads them as UTF-8."""
+    store long names as UTF-16, and Rockbox reads them as UTF-8.
+
+    Which characters are letters is the Unicode version's of this Python:
+    13.0 in 3.9, newer in later ones, and Chrome's (folder.js) is newer still.
+    A letter added since - Vithkuqi, Toto, Kawi, a few hundred CJK and others,
+    none in a common title - is kept by the newer and dropped by the older,
+    so the two name such a book a little differently. A book this tool
+    copied is found by its record whatever its name, so only a new copy's
+    name differs, and one put there by hand is matched by its tags instead of
+    its name. A table of Unicode 13's letters would hold the two together,
+    at the cost of shipping and keeping one; for so rare a title it is not
+    worth it."""
     out = []
     marks = False          # whether a mark here belongs to a letter kept
     for c in unicodedata.normalize("NFKD", str(s or "")):
