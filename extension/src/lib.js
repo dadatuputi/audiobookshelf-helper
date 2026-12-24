@@ -43,6 +43,33 @@
     return `${u.protocol}//${u.host}/*`;
   }
 
+  /** Whether the API key would cross the network unencrypted: plain http to
+   *  any host but this computer. Not refused - a server on the home network,
+   *  reached as http://media.local, is the usual setup - but worth saying,
+   *  since anyone on that network can then read the key. Loopback is
+   *  127.0.0.0/8, [::1] and localhost names (RFC 6761). False for anything
+   *  that is not an http or https URL at all; other checks say so. */
+  function keyInClear(absUrl) {
+    let u;
+    try { u = new URL(baseUrl(absUrl)); } catch { return false; }
+    if (u.protocol !== "http:") return false;
+    const h = u.hostname.toLowerCase();
+    return !(h === "localhost" || h.endsWith(".localhost") || h === "[::1]" ||
+             /^127\.\d+\.\d+\.\d+$/.test(h));
+  }
+
+  /** The pages the in-page UI is registered for: everything the server
+   *  serves, and only that. Host permissions are per origin (a match
+   *  pattern's path is ignored for them), but a content script's matches
+   *  keep their path, so a server reverse-proxied under
+   *  https://host/audiobookshelf gets https://host/audiobookshelf/* rather
+   *  than every page on that host. At the root it is the whole origin. */
+  function scriptPattern(absUrl) {
+    const origin = originPattern(absUrl).replace(/\/\*$/, "");
+    const base = new URL(baseUrl(absUrl)).pathname.replace(/\/+$/, "");
+    return `${origin}${base}/*`;
+  }
+
   /** Where the toolbar button belongs: the library pages of that one server.
    *
    *  The path matters. Audiobookshelf is very often reverse-proxied under a
@@ -313,7 +340,7 @@
     return reply;
   }
 
-  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix,
+  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
                 updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;

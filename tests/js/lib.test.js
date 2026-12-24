@@ -421,3 +421,46 @@ describe("joinParts", () => {
     expect(() => ABSH.joinParts(["[1]"], { event: "done", rid: 1, parts: 1 })).toThrow();
   });
 });
+
+describe("keyInClear", () => {
+  // Plain http to anything but this computer puts the API key on the network
+  // unencrypted. Allowed - a server on the home network is common - but said.
+  it("is true for http to another machine", () => {
+    for (const u of ["http://media.local:13378", "http://192.168.1.20/abs",
+                     "http://abs.example.com", "HTTP://Media.Local"]) {
+      expect(ABSH.keyInClear(u), u).toBe(true);
+    }
+  });
+
+  it("is false for https, and for http that never leaves this computer", () => {
+    for (const u of ["https://abs.example.com", "http://localhost:13378",
+                     "http://abs.localhost", "http://127.0.0.1:13378/abs",
+                     "http://127.8.9.10", "http://[::1]:13378"]) {
+      expect(ABSH.keyInClear(u), u).toBe(false);
+    }
+  });
+
+  it("is false for what is not a server URL at all", () => {
+    for (const u of ["", "media.local", "ftp://media.local"]) {
+      expect(ABSH.keyInClear(u), u).toBe(false);
+    }
+  });
+});
+
+describe("scriptPattern", () => {
+  // Host permissions are per origin, but the in-page UI only needs the pages
+  // Audiobookshelf itself serves: a server under a path gets that path.
+  it("keeps the path the server is reached under", () => {
+    expect(ABSH.scriptPattern("https://h/audiobookshelf/")).toBe("https://h/audiobookshelf/*");
+    expect(ABSH.scriptPattern("https://h/media/abs")).toBe("https://h/media/abs/*");
+  });
+
+  it("is the whole origin for a server at the root", () => {
+    expect(ABSH.scriptPattern("http://h:13378")).toBe("http://h:13378/*");
+    expect(ABSH.scriptPattern("http://h:13378/")).toBe("http://h:13378/*");
+  });
+
+  it("refuses what is not http or https", () => {
+    expect(() => ABSH.scriptPattern("file:///x")).toThrow();
+  });
+});

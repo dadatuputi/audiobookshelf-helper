@@ -94,7 +94,19 @@ async function serverRow() {
   }
   const seen = v ? ` · Audiobookshelf ${v}` : "";
   if (!s.apiKey) setRow("server", "err", `${host} · no API key${seen}`);
+  else if (ABSH.keyInClear(s.absUrl)) setRow("server", "warn", `${host} · key sent unencrypted${seen}`);
   else setRow("server", "ok", `${host} · key saved${seen}`);
+}
+
+/* Plain http to another machine works, and a server on the home network is
+   often reached that way, so it is allowed. But the key then crosses the
+   network as readable text, and the person choosing the URL should know. */
+const CLEAR_WARNING = "Plain http: the API key and your library travel unencrypted, " +
+  "readable by anyone on the network between here and the server. Use https if " +
+  "the server has it, or keep this to a network you trust.";
+
+function clearWarning() {
+  $("clearWarn").textContent = ABSH.keyInClear($("absUrl").value.trim()) ? CLEAR_WARNING : "";
 }
 
 async function namingRow() {
@@ -174,6 +186,7 @@ async function load() {
   // the default back over the user's choice.
   for (const k of FIELDS) if ($(k) && !$(k).dataset.touched) $(k).value = d[k] || "";
   for (const k of CHECKS) if (!$(k).dataset.touched) $(k).checked = !!d[k];
+  clearWarning();
   await Promise.all([refreshPermissionState(), serverRow(), namingRow()]);
 }
 
@@ -201,7 +214,7 @@ $("grant").addEventListener("click", async () => {
   }
 });
 
-$("absUrl").addEventListener("input", refreshPermissionState);
+$("absUrl").addEventListener("input", () => { clearWarning(); refreshPermissionState(); });
 
 // Typed into since the page filled it: a late read from storage leaves it be.
 for (const k of FIELDS) {
