@@ -754,7 +754,7 @@
     // No folder given is the default one, where the copy went: safeSubdir
     // says AUDIOBOOKS for nothing, as index.py does.
     data.entries[name].subdir = booksFolder(subdir);
-    await saveIndex(dev, data);
+    return saveIndex(dev, data);
   }
 
   function forgetIndex(dev, names) {
@@ -1214,7 +1214,12 @@
       const h = await child(d, n);
       if (h && h.kind === "file") files.push({ name: n, size: (await h.getFile()).size });
     }
-    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir);
+    // sync._record: the book is there, but without its record the next copy
+    // downloads it again in full, so say so.
+    if (!(await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir))) {
+      rep.note(title, "copied, but the player's index (.absh/index.json) could not be " +
+                      "written, so the next copy will download it again");
+    }
     rep.books += 1;
     return got.entry;
   }

@@ -22,6 +22,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from absh import atomic                        # noqa: E402
 from absh import config as config_mod          # noqa: E402
 from absh import device as device_mod          # noqa: E402
 from absh import index as index_mod            # noqa: E402
@@ -911,6 +912,45 @@ class TestPullAndMatch(DeviceBase):
         self.assertEqual(entry["bytes"], (d / "01.m4a").stat().st_size)
 
 
+class TestIndexWrites(DeviceBase):
+    """On Windows a virus scanner looking at the index it just saw change
+    holds it open, and the swap that saves it fails for a moment. Given up
+    at once, the record was lost without a word and the book was copied
+    again in full next time."""
+
+    def test_a_held_index_is_retried(self):
+        real = os.replace
+        calls = []
+
+        def replace(src, dst, *a, **kw):
+            calls.append(dst)
+            if len(calls) < 3:
+                raise PermissionError(13, "The process cannot access the file")
+            return real(src, dst, *a, **kw)
+        with mock.patch.object(os, "replace", replace), \
+                mock.patch.object(atomic.time, "sleep"):
+            self.assertTrue(index_mod.save(str(self.dev), {"entries": {"A.m4a": {}}}))
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["A.m4a"])
+        self.assertEqual([p.name for p in (self.dev / ".absh").iterdir()], ["index.json"])
+
+    def test_an_index_that_cannot_be_saved_is_a_note_on_the_book(self):
+        real = os.replace
+
+        def replace(src, dst, *a, **kw):
+            if Path(dst).name == "index.json":
+                raise PermissionError(13, "The process cannot access the file")
+            return real(src, dst, *a, **kw)
+        with mock.patch.object(os, "replace", replace), mock.patch.object(atomic.time, "sleep"):
+            rep = sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["copied"], 1)
+        self.assertEqual(len(rep["notes"]), 1)
+        self.assertIn("index", rep["notes"][0])
+        self.assertIn("li_1", rep["noted"])
+        self.assertFalse((self.dev / ".absh" / "index.json").exists())
+
+
 class TestUnplugged(DeviceBase):
     """A player unplugged mid-copy: nothing half-written under a real name,
     the rest of the run reported rather than failed, and a cut-off book
@@ -1168,7 +1208,7 @@ class TestConfig(unittest.TestCase):
                 raise PermissionError(13, "The process cannot access the file")
             return real_replace(src, dst, *a, **kw)
         with mock.patch.object(config_mod.os, "replace", replace), \
-                mock.patch.object(config_mod.time, "sleep") as sleep:
+                mock.patch.object(atomic.time, "sleep") as sleep:
             config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
         self.assertEqual(len(calls), 3)
         self.assertEqual(sleep.call_count, 2)
@@ -1178,7 +1218,7 @@ class TestConfig(unittest.TestCase):
         self.path.write_text(json.dumps({"absUrl": "http://old"}))
         with mock.patch.object(config_mod.os, "replace",
                                side_effect=PermissionError(13, "locked")) as rep, \
-                mock.patch.object(config_mod.time, "sleep") as sleep:
+                mock.patch.object(atomic.time, "sleep") as sleep:
             with self.assertRaises(PermissionError):
                 config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
         self.assertGreater(rep.call_count, 1)

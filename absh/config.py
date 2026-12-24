@@ -10,8 +10,9 @@ key, so it is written with owner-only permissions.
 import json
 import os
 import tempfile
-import time
 from pathlib import Path
+
+from . import atomic
 
 DEFAULTS = {
     "absUrl": "",
@@ -88,23 +89,6 @@ def save(cfg, path=None):
     return _write({k: cfg.get(k, v) for k, v in DEFAULTS.items()}, config_path(path))
 
 
-# On Windows a file another process has open - the other helper reading it,
-# an editor, a virus scanner looking at what just changed - cannot be replaced,
-# and os.replace raises PermissionError. That lasts a moment, so try again for
-# about 150 ms before giving up. Elsewhere PermissionError means the folder is
-# not writable, and the few retries cost no more than that.
-_REPLACE_DELAYS = (0.01, 0.02, 0.04, 0.08)
-
-
-def _replace(src, dst):
-    for delay in _REPLACE_DELAYS:
-        try:
-            return os.replace(src, dst)
-        except PermissionError:
-            time.sleep(delay)
-    return os.replace(src, dst)
-
-
 def _write(data, p):
     """Write the file owner-only from the start, then swap it in.
 
@@ -126,7 +110,7 @@ def _write(data, p):
             fh.write(json.dumps(data, indent=2, sort_keys=True) + "\n")
             fh.flush()
             os.fsync(fh.fileno())
-        _replace(tmp, target)
+        atomic.replace(tmp, target)
     except BaseException:
         try:
             os.unlink(tmp)
