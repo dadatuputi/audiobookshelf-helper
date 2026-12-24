@@ -155,8 +155,9 @@
 
   /** "17.6GB", or "17.6 GB" with `spaced`, as a reader expects in a sentence.
    *
-   *  The number is the browser's own (Intl.NumberFormat), in the reader's
-   *  locale, grouped: "1,023MB" rather than "1023MB". The units are written
+   *  The number is the browser's own (Intl.NumberFormat), grouped: "1,023MB"
+   *  rather than "1023MB". English, like every word around it, so a sentence
+   *  never mixes "1,5" with English text, and tests read the same anywhere. The units are written
    *  here because they are powers of 1024, as the helper's are
    *  (absh.naming.human), and Intl's byte units are powers of 1000. */
   function formatBytes(n, spaced = false) {
@@ -165,7 +166,7 @@
     let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
     const digits = n < 10 && i > 0 ? 1 : 0;
-    const num = new Intl.NumberFormat(undefined,
+    const num = new Intl.NumberFormat("en",
       { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
     return `${num}${spaced ? " " : ""}${u[i]}`;
   }
@@ -176,7 +177,7 @@
   const PLURAL = new Intl.PluralRules("en");
   function countOf(n, one, other) {
     n = Number(n) || 0;
-    return `${new Intl.NumberFormat().format(n)} ${PLURAL.select(n) === "one" ? one : other}`;
+    return `${new Intl.NumberFormat("en").format(n)} ${PLURAL.select(n) === "one" ? one : other}`;
   }
 
   /** The pattern without its trailing star, for a plain prefix test on a URL. */

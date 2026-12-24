@@ -779,7 +779,7 @@
       return;
     }
     // As lib.js's countOf, which this script does not load.
-    const books = (n) => `${new Intl.NumberFormat().format(n)} ${new Intl.PluralRules("en").select(n) === "one" ? "book" : "books"}`;
+    const books = (n) => `${new Intl.NumberFormat("en").format(n)} ${new Intl.PluralRules("en").select(n) === "one" ? "book" : "books"}`;
     // A run under way, or paused for its player, says so first: unplugged
     // mid-run, the shelf is gone too, and "not connected" alone hid that the
     // run waits to carry on.
@@ -951,7 +951,7 @@
     let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
     const digits = n < 10 && i > 0 ? 1 : 0;
-    return new Intl.NumberFormat(undefined,
+    return new Intl.NumberFormat("en",
       { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) + u[i];
   }
 

@@ -12,8 +12,8 @@
  * that now: the stamps below name every card in both clients, the helper's
  * answer has every title for the fallback, and the one thing only a response
  * held - which library a v2 book's page is in - the v2 app puts in its store
- * before it draws that page. And a message on the window is one any script
- * on the page can forge.
+ * before it draws that page. The stamps are no harder for the page's own
+ * scripts to forge than the message was; they are just less code.
  */
 (function () {
   "use strict";
