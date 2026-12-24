@@ -486,6 +486,149 @@ class TestOnlyAPlayerIsWrittenTo(unittest.TestCase):
         self.assertTrue((self.home / "Documents" / "taxes").exists())
 
 
+class TestAdoptAFolder(unittest.TestCase):
+    """A player can mount where nothing marks it as one: an fstab line such
+    as /srv/player, or a USB SSD that Windows reports as a fixed disk. The
+    person picks it in the popup and says it is the player; adopt then marks
+    it with an empty .absh/, which require_player takes as a player. It
+    refuses what can never be one - home, the folders above it, the system
+    disk's root - and anything that is not a real folder."""
+
+    def setUp(self):
+        from unittest import mock
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = self.tmp / "home" / "me"
+        (self.home / "mnt" / "player" / "AUDIOBOOKS" / "Book").mkdir(parents=True)
+        self.player = self.home / "mnt" / "player"
+        cfg = self.tmp / "config.json"
+        cfg.write_text(json.dumps({"absUrl": "http://127.0.0.1:9", "apiKey": "k"}))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ABSH_")}
+        env.update(ABSH_CONFIG=str(cfg), ABSH_DEVICE_ROOTS=str(self.tmp / "nothing"),
+                   HOME=str(self.home), USERPROFILE=str(self.home))
+        p = mock.patch.dict(os.environ, env, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+        c = mock.patch.object(H, "client_for", side_effect=AssertionError("asked the server"))
+        c.start()
+        self.addCleanup(c.stop)
+
+    def adopt(self, path):
+        return H.handle({"cmd": "adopt", "devicePath": str(path)})
+
+    def test_a_refusal_says_what_would_make_it_a_player(self):
+        out = H.handle({"cmd": "remove", "devicePath": str(self.player),
+                        "subdir": "AUDIOBOOKS", "names": ["Book"]})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "not-a-player")
+        self.assertEqual(out["path"], str(self.player))
+        # Still useful on the command line, where there is no popup.
+        self.assertIn("absh config --device", out["error"])
+        self.assertTrue((self.player / "AUDIOBOOKS" / "Book").exists())
+
+    def test_an_adopted_folder_is_a_player(self):
+        out = self.adopt(self.player)
+        self.assertTrue(out["ok"], out)
+        self.assertTrue((self.player / ".absh").is_dir())
+        out = H.handle({"cmd": "remove", "devicePath": str(self.player),
+                        "subdir": "AUDIOBOOKS", "names": ["Book"]})
+        self.assertTrue(out["ok"], out)
+
+    def test_adopting_twice_is_fine(self):
+        self.assertTrue(self.adopt(self.player)["ok"])
+        self.assertTrue(self.adopt(self.player)["ok"])
+
+    def assertRefused(self, path, why):
+        out = self.adopt(path)
+        self.assertFalse(out["ok"], path)
+        self.assertIn(why, out["error"])
+        self.assertFalse((Path(path) / ".absh").exists(), path)
+
+    def test_not_home(self):
+        self.assertRefused(self.home, "home folder")
+
+    def test_nor_a_folder_above_it(self):
+        self.assertRefused(self.home.parent, "home folder")
+        self.assertRefused(self.tmp, "home folder")
+
+    def test_nor_home_spelled_another_way(self):
+        self.assertRefused(str(self.home / "mnt" / ".."), "home folder")
+        self.assertRefused(str(self.home) + os.sep, "home folder")
+
+    def test_nor_the_system_disk(self):
+        root = Path(os.environ.get("SystemDrive", "C:") + "\\") if os.name == "nt" else Path("/")
+        out = self.adopt(root)
+        self.assertFalse(out["ok"])
+
+    def test_nor_a_folder_that_is_not_there(self):
+        self.assertRefused(self.tmp / "gone", "not a folder")
+
+    def test_nor_a_file(self):
+        f = self.tmp / "file"
+        f.write_bytes(b"x")
+        out = self.adopt(f)
+        self.assertFalse(out["ok"])
+        self.assertIn("not a folder", out["error"])
+
+    def test_nor_a_relative_path(self):
+        out = self.adopt("player")
+        self.assertFalse(out["ok"])
+
+    def test_nor_no_path(self):
+        out = H.handle({"cmd": "adopt"})
+        self.assertFalse(out["ok"])
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_nor_a_link(self):
+        link = self.tmp / "link"
+        link.symlink_to(self.player, target_is_directory=True)
+        self.assertRefused(link, "link")
+        self.assertFalse((self.player / ".absh").exists())
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_nor_one_whose_marker_is_a_link(self):
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (self.player / ".absh").symlink_to(elsewhere, target_is_directory=True)
+        out = self.adopt(self.player)
+        self.assertFalse(out["ok"])
+        self.assertIn("link", out["error"])
+
+    def test_only_what_is_named_is_adopted_not_the_saved_device(self):
+        # A request with no path of its own must not fall back to the
+        # config's device: adopt marks only the folder the person picked.
+        cfg = Path(os.environ["ABSH_CONFIG"])
+        cfg.write_text(json.dumps({"absUrl": "http://127.0.0.1:9", "apiKey": "k",
+                                   "devicePath": str(self.player)}))
+        out = H.handle({"cmd": "adopt"})
+        self.assertFalse(out["ok"])
+        self.assertFalse((self.player / ".absh").exists())
+
+
+class TestSamePath(unittest.TestCase):
+    """Where the filesystem folds case, so does the comparison: on a Mac,
+    /volumes/player is /Volumes/PLAYER."""
+
+    def test_the_same_folder_typed_in_another_case(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = Path(d) / "PLAYER"
+            real.mkdir()
+            other = Path(d) / "player"
+            folds = other.exists()             # a case-insensitive filesystem
+            self.assertEqual(H._same_path(str(real), str(other)), folds)
+
+    def test_two_folders_are_not_the_same(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a").mkdir()
+            (Path(d) / "b").mkdir()
+            self.assertFalse(H._same_path(str(Path(d) / "a"), str(Path(d) / "b")))
+
+    def test_on_a_mac_case_is_folded_for_a_folder_not_there(self):
+        from unittest import mock
+        with mock.patch.object(H.sys, "platform", "darwin"):
+            self.assertTrue(H._same_path("/Volumes/PLAYER-gone-xyz", "/volumes/player-GONE-xyz"))
+
+
 class TestCopyAgain(unittest.TestCase):
     """The extension's Force copy sends force; a plain pull does not."""
 
