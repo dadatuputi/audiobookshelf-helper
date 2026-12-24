@@ -409,6 +409,83 @@ class TestKeyStaysWithItsServer(unittest.TestCase):
         self.assertEqual(cfg["apiKey"], "theirs")
 
 
+class TestOnlyAPlayerIsWrittenTo(unittest.TestCase):
+    """A request names its own devicePath and subdir. Before pull, push or
+    remove act on one, it has to be a place a player can be: the device set
+    in the config, a volume where removable media mount (or one named in
+    ABSH_DEVICE_ROOTS), or a folder this helper has synced to before.
+    Anything else - a home folder - is refused before it is touched."""
+
+    def setUp(self):
+        from unittest import mock
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = self.tmp / "home"
+        (self.home / "Documents" / "taxes").mkdir(parents=True)
+        (self.home / "Documents" / "taxes" / "2025.pdf").write_bytes(b"x")
+        self.mounted = self.tmp / "media" / "PLAYER"
+        self.configured = self.tmp / "mnt-player"
+        for d in (self.mounted, self.configured):
+            (d / "AUDIOBOOKS" / "Book").mkdir(parents=True)
+        cfg = self.tmp / "config.json"
+        cfg.write_text(json.dumps({"absUrl": "http://127.0.0.1:9", "apiKey": "k",
+                                   "devicePath": str(self.configured)}))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ABSH_")}
+        env.update(ABSH_CONFIG=str(cfg), ABSH_DEVICE_ROOTS=str(self.mounted))
+        p = mock.patch.dict(os.environ, env, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+        # Nothing may reach a server: the refusal comes first.
+        c = mock.patch.object(H, "client_for", side_effect=AssertionError("asked the server"))
+        c.start()
+        self.addCleanup(c.stop)
+
+    def remove(self, dev, subdir, name):
+        return H.handle({"cmd": "remove", "devicePath": str(dev), "subdir": subdir,
+                         "names": [name]})
+
+    def test_a_home_folder_is_not_a_player(self):
+        out = self.remove(self.home, "Documents", "taxes")
+        self.assertFalse(out["ok"])
+        self.assertIn("does not look like a player", out["error"])
+        self.assertTrue((self.home / "Documents" / "taxes" / "2025.pdf").exists())
+
+    def test_nor_for_a_pull_or_a_push(self):
+        for cmd in ("pull", "push"):
+            out = H.handle({"cmd": cmd, "devicePath": str(self.home), "subdir": "Documents"})
+            self.assertFalse(out["ok"], cmd)
+            self.assertIn("does not look like a player", out["error"])
+
+    def test_a_folder_inside_a_player_is_not_the_player(self):
+        out = self.remove(self.mounted / "AUDIOBOOKS", ".", "Book")
+        self.assertFalse(out["ok"])
+        self.assertTrue((self.mounted / "AUDIOBOOKS" / "Book").exists())
+
+    def test_a_volume_where_players_mount_is_one(self):
+        out = self.remove(self.mounted, "AUDIOBOOKS", "Book")
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["removed"], ["Book"])
+
+    def test_the_configured_device_is_one(self):
+        out = self.remove(self.configured, "AUDIOBOOKS", "Book")
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(out["removed"], ["Book"])
+
+    def test_one_synced_to_before_is_one(self):
+        moved = self.tmp / "elsewhere"
+        (moved / "AUDIOBOOKS" / "Book").mkdir(parents=True)
+        (moved / ".absh").mkdir()
+        out = self.remove(moved, "AUDIOBOOKS", "Book")
+        self.assertTrue(out["ok"], out)
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_a_marker_that_is_a_link_does_not_count(self):
+        (self.home / ".absh").symlink_to(self.configured, target_is_directory=True)
+        out = self.remove(self.home, "Documents", "taxes")
+        self.assertFalse(out["ok"])
+        self.assertTrue((self.home / "Documents" / "taxes").exists())
+
+
 class TestCopyAgain(unittest.TestCase):
     """The extension's Force copy sends force; a plain pull does not."""
 
@@ -426,6 +503,7 @@ class TestCopyAgain(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dev, \
                 mock.patch.object(H, "client_for", lambda cfg: C()), \
                 mock.patch.object(H.sync_mod, "pull", pull):
+            (Path(dev) / ".absh").mkdir()           # a player synced to before
             H.cmd_pull(dict(msg, devicePath=dev, libraryId="L"), lambda e: None)
         return seen
 
@@ -457,6 +535,7 @@ class TestPullMissing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dev, \
                 mock.patch.object(H, "client_for", lambda cfg: C()), \
                 mock.patch.object(H.sync_mod, "pull", pull):
+            (Path(dev) / ".absh").mkdir()           # a player synced to before
             out = H.handle({"cmd": "pull", "ids": ids, "devicePath": dev, "libraryId": "L2"})
         return out, asked
 
@@ -549,6 +628,7 @@ class TestPushFolder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dev:
             (Path(dev) / "AUDIOBOOKS").mkdir()
             (Path(dev) / "AUDIOBOOKS" / "x.m4a").write_bytes(b"x")
+            (Path(dev) / ".absh").mkdir()           # a player synced to before
             with mock.patch.object(H, "client_for", lambda cfg: C()), \
                     mock.patch.object(H.sync_mod, "push", push), \
                     mock.patch.object(H.config_mod, "config_path",

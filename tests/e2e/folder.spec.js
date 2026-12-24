@@ -295,6 +295,9 @@ test.describe("without the helper, the folder backend does what the helper does"
     // The reference: the real helper, into a real directory.
     helperDev = join(mkdtempSync(join(tmpdir(), "absh-folder-ref-")), "player");
     mkdirSync(helperDev);
+    // The runner has nothing removable mounted, so name the temp device as the
+    // volume to consider: the helper writes only to a place a player can be.
+    process.env.ABSH_DEVICE_ROOTS = helperDev;
     helperCtx = await launch(makeProfile(absUrl, { helper: true }));
     await (await configure(helperCtx, absUrl, helperDev)).close();
     // The subject: no helper installed at all.
@@ -306,6 +309,7 @@ test.describe("without the helper, the folder backend does what the helper does"
     await folderCtx?.close();
     await helperCtx?.close();
     srv?.close();
+    delete process.env.ABSH_DEVICE_ROOTS;
   });
 
   test("the options page offers it to Chrome users, and says what they give up", async () => {
@@ -749,13 +753,18 @@ test.describe("with the helper installed, the helper is used", () => {
     ({ srv, absUrl } = await startAbs());
     dev = join(mkdtempSync(join(tmpdir(), "absh-both-")), "player");
     mkdirSync(dev);
+    process.env.ABSH_DEVICE_ROOTS = dev;            // as above
     ctx = await launch(makeProfile(absUrl, { helper: true }));
     const page = await configure(ctx, absUrl, dev);
     await useOpfsFolder(page, "unused");
     await page.close();
   });
 
-  test.afterAll(async () => { await ctx?.close(); srv?.close(); });
+  test.afterAll(async () => {
+    await ctx?.close();
+    srv?.close();
+    delete process.env.ABSH_DEVICE_ROOTS;
+  });
 
   test("a pull goes through the helper to its device, not to the chosen folder", async () => {
     const page = await optionsPage(ctx);

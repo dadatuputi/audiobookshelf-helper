@@ -400,6 +400,13 @@ under `~/mnt`, or from an idiosyncratic fstab entry — set `ABSH_DEVICE_ROOTS`
 to the mount point (several separated like `PATH`) and that replaces the search
 entirely.
 
+The extension names the player in each request, so the helper checks it before
+copying to it, deleting from it or uploading from it. It accepts a volume from
+that search, the device set with `absh config --device`, or a folder holding the
+`.absh/` index it wrote there on an earlier copy, and refuses anything else, so
+a request cannot point it at, say, your home folder. A player that mounts
+somewhere else needs `ABSH_DEVICE_ROOTS` or `absh config --device` once.
+
 On macOS the boot volume is deliberately skipped: it appears under `/Volumes` as
 a symlink to `/`, and offering it as a "device" would point `remove` at your
 whole filesystem.

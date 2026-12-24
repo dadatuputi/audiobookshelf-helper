@@ -103,7 +103,8 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
         ? { executablePath: process.env.ABSH_FIREFOX_PATH } : {}),
       args: ["-start-debugger-server", String(port)],
       firefoxUserPrefs: FIREFOX_PREFS,
-      env: { ...process.env, HOME: home },
+      // ABSH_DEVICE_ROOTS: see real-server.spec.js.
+      env: { ...process.env, HOME: home, ABSH_DEVICE_ROOTS: state.device },
     });
 
     // The one manifest field this suite moves - see withDeclaredHostPermission

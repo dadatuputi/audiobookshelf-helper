@@ -24,15 +24,18 @@ Progress is opt-in per request: a caller that sends one message and reads one
 reply must not find progress events queued ahead of its answer.
 """
 import json
+import os
 import struct
 import sys
 import queue
 import threading
 import traceback
+from pathlib import Path
 
 from . import config as config_mod
 from . import device as device_mod
 from . import devices as devices_mod
+from . import index as index_mod
 from . import mounts as mounts_mod
 from . import version as version_mod
 from . import sync as sync_mod
@@ -109,11 +112,45 @@ def client_for(cfg):
 
 
 def require_device(cfg):
-    from pathlib import Path
     if not cfg.get("devicePath"):
         raise ValueError("no device path is set")
     if not Path(cfg["devicePath"]).is_dir():
         raise ValueError(f"device not mounted at {cfg['devicePath']}")
+
+
+def _same_path(a, b):
+    def norm(p):
+        return os.path.normcase(os.path.realpath(os.path.expanduser(str(p))))
+    return bool(a) and bool(b) and norm(a) == norm(b)
+
+
+def require_player(cfg):
+    """Refuse to write to, delete from or upload out of a folder that cannot
+    be the player.
+
+    Each request names its own devicePath and subdir, so without this a
+    remove naming a home folder deleted from it, and a push uploaded any
+    folder to the server. A player is one of: the device set in the config
+    file (the person chose it themselves), a volume where this OS mounts
+    removable media or one named in ABSH_DEVICE_ROOTS (what Detect offers),
+    or a folder carrying the .absh/ index this helper writes, so one synced
+    to before, under any mount. Nothing a request can say makes a folder
+    any of those. Any mount point would not do: / and /home are mount
+    points too.
+    """
+    path = cfg["devicePath"]
+    if _same_path(path, config_mod.load().get("devicePath")):
+        return
+    marker = Path(path) / index_mod.INDEX_DIR
+    if marker.is_dir() and not marker.is_symlink():
+        return
+    if any(_same_path(path, r) for r in devices_mod.roots()):
+        return
+    raise ValueError(
+        f"{path} does not look like a player: it is not where removable drives "
+        f"mount, has not been synced to before, and is not the device in the "
+        f"helper's settings. If it is your player, set it with: "
+        f"absh config --device \"{path}\"")
 
 
 def library_id(client, cfg):
@@ -234,6 +271,7 @@ def cmd_status(msg, emit):
 def cmd_pull(msg, emit):
     cfg = settings(msg)
     require_device(cfg)
+    require_player(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
     ids = [str(i) for i in (msg.get("ids") or [])]
@@ -260,6 +298,7 @@ def cmd_pull(msg, emit):
 def cmd_push(msg, emit):
     cfg = settings(msg)
     require_device(cfg)
+    require_player(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
     # The saved folder belongs to the saved library. The page now sends its
@@ -286,6 +325,7 @@ def cmd_push(msg, emit):
 def cmd_remove(msg, emit):
     cfg = settings(msg)
     require_device(cfg)
+    require_player(cfg)
     names = msg.get("names") or []
     if not names:
         raise ValueError("nothing to remove")

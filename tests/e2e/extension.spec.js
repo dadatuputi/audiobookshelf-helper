@@ -1088,6 +1088,9 @@ test.describe("full loop in a real browser", () => {
     for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
     const other = mkdtempSync(join(tmpdir(), "absh-moved-"));
     mkdirSync(join(other, "AUDIOBOOKS"));
+    // The same player, so it carries the index the helper wrote on it: that
+    // is what lets the helper write to it under a mount it was not found at.
+    mkdirSync(join(other, ".absh"));
     const [first, second] = BOOKS;
     DOWNLOAD_DELAY[second.id] = 4000;
     const page = await env.ctx.newPage();
