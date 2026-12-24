@@ -636,6 +636,18 @@ def _fold(name):
     return unicodedata.normalize("NFC", name).lower()
 
 
+def _one_folded(names, name):
+    """The one of `names` that a case-blind disk takes for `name`, or None.
+
+    For a recorded name the player does not list as such: FAT, exFAT and a
+    Mac open "Old A" on a file listed "old a", so that file is the recorded
+    one there, and is taken for it here too or the two would differ. Never
+    one of two that fold alike: a disk that tells case apart can hold both,
+    and either may be someone else's."""
+    hits = [n for n in names if isinstance(n, str) and _fold(n) == _fold(name)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def _drop_leftovers(folder, rec, kept):
     """Remove the files a book's record lists that its new layout does not.
 
@@ -683,9 +695,14 @@ def _names_there(root, have, rec, files, expected):
     # decomposed. Read from the listing, not opened by name: APFS opens
     # either form by the other and Linux does not, so the record would keep
     # one form there and the other here.
+    # One listed in another case only is the recorded one on a case-blind
+    # disk (_one_folded). Two recorded names that land on one file are not
+    # the book's parts.
     listed = _listed(folder)
-    there = [listed.get(nfc(r["name"])) for r in recs]
-    if recs and all(n and (folder / n).is_file() for n in there):
+    there = [listed.get(nfc(r["name"])) or _one_folded(listed.values(), r["name"])
+             for r in recs]
+    if (recs and all(n and (folder / n).is_file() for n in there)
+            and len({_fold(n) for n in there}) == len(there)):
         return _in_server_order([{**r, "name": n} for r, n in zip(recs, there)], files)
     want = {_fold(n): i for i, n in enumerate(expected)}
     found = {}
@@ -827,6 +844,19 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     if kind == "file":
         entry_name = dsts[0].name
 
+    # A recorded name the player lists only in another case is the file it
+    # opens on a case-blind disk (_one_folded), and is taken for it here too.
+    # Not while a file of the recorded name is listed beside it, as a disk
+    # that tells case apart can hold: that one is the recorded file.
+    listed_here = _listed(dsts[0].parent) if dsts else {}
+
+    def old_record(name):
+        r = old.get(nfc(name))
+        if r is None:
+            k = _one_folded(old, name)
+            r = old[k] if k is not None and k not in listed_here else None
+        return r
+
     out_files = []
     src_ext = ""
     changed = False
@@ -834,7 +864,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     try:
         for n, (f, dst) in enumerate(zip(files, dsts), 1):
             src_ext = src_ext or Path(f["filename"]).suffix.lower()
-            r = old.get(nfc(dst.name))
+            r = old_record(dst.name)
             same_src = bool(r) and r.get("ino") == f["ino"] and r.get("srcSize") == f["size"] \
                 and r.get("srcMtime") == f["mtimeMs"]
             here = dst.is_file()

@@ -1386,6 +1386,42 @@ class TestNamesListedDecomposed(DeviceBase):
         self.assertEqual(plain, (nfd, {self.NAME: "x"}))
         self.assertEqual(blind, plain)
 
+class TestNamesListedInAnotherCase(DeviceBase):
+    """A recorded name the player lists only in another case is the file a
+    case-blind card opens by it. Where a disk tells case apart and holds two
+    names that fold alike, neither is picked by case alone."""
+
+    FILES = [{"ino": "1", "relPath": "a.m4b"}]
+
+    def folder(self, *names):
+        f = self.dev / "AUDIOBOOKS" / "Book"
+        f.mkdir()
+        for n in names:
+            (f / n).write_bytes(n.encode())
+        listed = sorted(p.name for p in f.iterdir())
+        if len(listed) != len(names):
+            self.skipTest("this disk does not tell case apart")
+        return f
+
+    def names(self, recorded, expected=("x.m4a",)):
+        rec = {"kind": "dir", "files": [{"name": recorded, "ino": "1"}]}
+        return sync._names_there(self.dev / "AUDIOBOOKS", "Book", rec, self.FILES, list(expected))
+
+    def test_the_one_listed_in_another_case_is_the_recorded_file(self):
+        self.folder("old a.m4a")
+        self.assertEqual(self.names("Old A.m4a"), ["old a.m4a"])
+
+    def test_the_recorded_spelling_wins_over_another_case_beside_it(self):
+        self.folder("Old A.m4a", "old a.m4a")
+        self.assertEqual(self.names("Old A.m4a"), ["Old A.m4a"])
+        self.assertEqual(self.names("old a.m4a"), ["old a.m4a"])
+
+    def test_two_that_fold_alike_are_not_picked_between(self):
+        self.folder("Old A.m4a", "old a.m4a")
+        self.assertEqual(self.names("OLD A.m4a"), [])
+        self.assertIsNone(sync._one_folded(["Old A.m4a", "old a.m4a"], "OLD A.m4a"))
+
+
 # -------------------------------------------------------------- config
 class TestConfig(unittest.TestCase):
     def setUp(self):

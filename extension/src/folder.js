@@ -1480,9 +1480,12 @@
     // decomposed. Read from the listing, not opened by name: on a Mac
     // getFileHandle opens either form by the other, so the record would
     // keep one form there and the other on Linux.
+    // One listed in another case only is the recorded one on a case-blind
+    // disk (oneFolded). Two recorded names that land on one file are not
+    // the book's parts.
     const there = await listed(folder);
-    const names = recs.map((r) => there.get(nfc(r.name)));
-    let all = recs.length > 0;
+    const names = recs.map((r) => there.get(nfc(r.name)) || oneFolded([...there.values()], r.name));
+    let all = recs.length > 0 && new Set(names.map((n) => n && foldName(n))).size === names.length;
     for (const n of names) {
       const h = all && n ? await child(folder, n) : null;
       all = all && !!h && h.kind === "file";
@@ -1585,6 +1588,19 @@
     // By the name composed: the player may list a file decomposed that its
     // record has composed.
     const old = new Map(recFiles(rec).map((r) => [typeof r.name === "string" ? nfc(r.name) : r.name, r]));
+    // A recorded name the player lists only in another case is the file it
+    // opens on a case-blind disk (oneFolded), and is taken for it here too.
+    // Not while a file of the recorded name is listed beside it, as a disk
+    // that tells case apart can hold: that one is the recorded file.
+    const listedHere = await listed(await dirAt(dev, where).catch(() => null));
+    const oldRecord = (name) => {
+      let r = old.get(nfc(name));
+      if (r === undefined) {
+        const k = oneFolded([...old.keys()], name);
+        r = k !== null && !listedHere.has(k) ? old.get(k) : undefined;
+      }
+      return r;
+    };
     const outFiles = [];
     let srcExt = "";
     let changed = false;
@@ -1594,7 +1610,7 @@
         const f = files[n - 1];
         const dst = names[n - 1];
         srcExt = srcExt || suffix(f.filename).toLowerCase();
-        const r = old.get(nfc(dst));
+        const r = oldRecord(dst);
         const sameSrc = !!r && r.ino === f.ino && r.srcSize === f.size && r.srcMtime === f.mtimeMs;
         const folder = await dirAt(dev, where);
         const there = folder ? await child(folder, dst) : null;
@@ -1814,6 +1830,14 @@
   /** sync._fold: a name as a case-blind filesystem sees it, near enough. */
   function foldName(n) {
     return n.normalize("NFC").toLowerCase();
+  }
+
+  /** sync._one_folded: the one of `names` that a case-blind disk takes for
+   *  `name`, or null. Never one of two that fold alike: a disk that tells
+   *  case apart can hold both, and either may be someone else's. */
+  function oneFolded(names, name) {
+    const hits = names.filter((n) => typeof n === "string" && foldName(n) === foldName(name));
+    return hits.length === 1 ? hits[0] : null;
   }
 
   /** A plain file name, as the index should hold: nothing that leads out of

@@ -505,6 +505,31 @@ def pull_cases():
                       "kind": "dir", "subdir": "AUDIOBOOKS",
                       "files": recorded(served(war_parts), war_names)}})},
          "served": {"bk_wp": served(war_parts)}},
+        # A FAT or exFAT card, or a Mac's disk, opens a name by any case of
+        # it: a part recorded as "Old A" and listed as "old a" is that part,
+        # not copied again. The tree holds only the listed spelling, so the
+        # outcome is the same on a disk that tells case apart.
+        {"name": "file by file, parts listed in another case are the ones there",
+         "items": [hobbit], "opts": {},
+         "tree": {**{f"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/{n}": B64(b)
+                     for n, (_, b) in zip(["old a.m4a", "old b.m4a"], parts[:2])},
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "kind": "dir", "subdir": "AUDIOBOOKS",
+                      "files": recorded(served(parts[:2]), ["Old A.m4a", "Old B.m4a"])}})},
+         "served": {"bk_h": served(parts[:2])}},
+        # The same with the names this tool gives the parts now.
+        {"name": "file by file, parts named as now listed in another case are the ones there",
+         "items": [hobbit], "opts": {},
+         "tree": {**{f"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/{n}": B64(b)
+                     for n, (_, b) in zip(["001 - 01 - chapter one.m4a", "002 - 02 - chapter two.m4a"],
+                                          parts[:2])},
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "kind": "dir", "subdir": "AUDIOBOOKS",
+                      "files": recorded(served(parts[:2]), ["001 - 01 - Chapter One.m4a",
+                                                            "002 - 02 - Chapter Two.m4a"])}})},
+         "served": {"bk_h": served(parts[:2])}},
         {"name": "file by file, another edition listed decomposed (NFD) keeps its name",
          "items": [{**war, "narrator": "Reader"}], "opts": {},
          "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(9)),

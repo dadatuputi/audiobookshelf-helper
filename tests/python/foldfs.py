@@ -8,7 +8,8 @@ different answers on the two, and the macOS CI runner once caught a pull that
 named a book by its record's form there and by the listed one here.
 
 normalization_blind() makes the lookups behave as APFS's do, so a Linux run
-catches that too. It covers looking a name up (stat, exists, is_file,
+catches that too. case_blind() also takes "Old A" and "old a" for one name,
+as FAT and exFAT player cards do, and a Mac's own disks. It covers looking a name up (stat, exists, is_file,
 is_dir); a file opened for writing under the other form still gets a second
 entry here, which shows up in the tree a test compares.
 """
@@ -24,8 +25,17 @@ def _nfc(s):
     return unicodedata.normalize("NFC", s)
 
 
+def _nfc_lower(s):
+    return _nfc(s).lower()
+
+
+def case_blind():
+    """normalization_blind, and blind to letter case too."""
+    return normalization_blind(_nfc_lower)
+
+
 @contextlib.contextmanager
-def normalization_blind():
+def normalization_blind(fold=_nfc):
     real_stat = os.stat
 
     def other_form(path):
@@ -35,7 +45,7 @@ def normalization_blind():
         except OSError:
             return None
         return next((p.parent / n for n in sorted(names)
-                     if n != p.name and _nfc(n) == _nfc(p.name)), None)
+                     if n != p.name and fold(n) == fold(p.name)), None)
 
     def fake_stat(path, *a, **kw):
         try:

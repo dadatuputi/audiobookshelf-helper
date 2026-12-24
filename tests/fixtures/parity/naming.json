@@ -1879,6 +1879,306 @@
      {
       "count": 1,
       "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "J.R.R. Tolkien - The Hobbit",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "ino": "101",
+        "name": "old a.m4a",
+        "size": 120,
+        "srcMtime": 1700000000000,
+        "srcSize": 120,
+        "tags": null
+       },
+       {
+        "ino": "102",
+        "name": "old b.m4a",
+        "size": 130,
+        "srcMtime": 1700000000001,
+        "srcSize": 130,
+        "tags": null
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/old a.m4a": 120,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/old b.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "file by file, parts listed in another case are the ones there",
+   "opts": {},
+   "served": {
+    "bk_h": {
+     "files": {
+      "101": "PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2AgkQFx4lLDM6QUhPVl1ka3J5gIeO",
+      "102": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
+     },
+     "item": {
+      "libraryFiles": [
+       {
+        "fileType": "audio",
+        "ino": "101",
+        "metadata": {
+         "filename": "01 - Chapter One.m4b",
+         "mtimeMs": 1700000000000,
+         "path": "/books/b/Disc 1/01 - Chapter One.m4b",
+         "relPath": "Disc 1/01 - Chapter One.m4b",
+         "size": 120
+        }
+       },
+       {
+        "fileType": "audio",
+        "ino": "102",
+        "metadata": {
+         "filename": "02 - Chapter Two.M4B",
+         "mtimeMs": 1700000000001,
+         "path": "/books/b/Disc 1/02 - Chapter Two.M4B",
+         "relPath": "Disc 1/02 - Chapter Two.M4B",
+         "size": 130
+        }
+       }
+      ],
+      "media": {
+       "audioFiles": [
+        {
+         "index": 1,
+         "ino": "101",
+         "metadata": {
+          "filename": "01 - Chapter One.m4b",
+          "mtimeMs": 1700000000000,
+          "path": "/books/b/Disc 1/01 - Chapter One.m4b",
+          "relPath": "Disc 1/01 - Chapter One.m4b",
+          "size": 120
+         }
+        },
+        {
+         "index": 2,
+         "ino": "102",
+         "metadata": {
+          "filename": "02 - Chapter Two.M4B",
+          "mtimeMs": 1700000000001,
+          "path": "/books/b/Disc 1/02 - Chapter Two.M4B",
+          "relPath": "Disc 1/02 - Chapter Two.M4B",
+          "size": 130
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAidGl0bGUiOiAiVGhlIEhvYmJpdCIsICJhdXRob3IiOiAiSi5SLlIuIFRvbGtpZW4iLCAia2luZCI6ICJkaXIiLCAic3ViZGlyIjogIkFVRElPQk9PS1MiLCAiZmlsZXMiOiBbeyJuYW1lIjogIk9sZCBBLm00YSIsICJpbm8iOiAiMTAxIiwgInNyY1NpemUiOiAxMjAsICJzcmNNdGltZSI6IDE3MDAwMDAwMDAwMDAsICJ0YWdzIjogbnVsbCwgInNpemUiOiAxMjB9LCB7Im5hbWUiOiAiT2xkIEIubTRhIiwgImlubyI6ICIxMDIiLCAic3JjU2l6ZSI6IDEzMCwgInNyY010aW1lIjogMTcwMDAwMDAwMDAwMSwgInRhZ3MiOiBudWxsLCAic2l6ZSI6IDEzMH1dfX19",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/old a.m4a": "PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2AgkQFx4lLDM6QUhPVl1ka3J5gIeO",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/old b.m4a": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
+   }
+  },
+  {
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_h",
+      "index": 1,
+      "op": "pull",
+      "title": "The Hobbit"
+     },
+     {
+      "done": 2,
+      "event": "progress",
+      "file": "J.R.R. Tolkien - The Hobbit",
+      "id": "bk_h",
+      "title": "The Hobbit",
+      "total": 2
+     }
+    ],
+    "index": {
+     "J.R.R. Tolkien - The Hobbit": {
+      "author": "J.R.R. Tolkien",
+      "bytes": 250,
+      "files": [
+       {
+        "ino": "101",
+        "name": "001 - 01 - chapter one.m4a",
+        "size": 120,
+        "srcMtime": 1700000000000,
+        "srcSize": 120,
+        "tags": null
+       },
+       {
+        "ino": "102",
+        "name": "002 - 02 - chapter two.m4a",
+        "size": 130,
+        "srcMtime": 1700000000001,
+        "srcSize": 130,
+        "tags": null
+       }
+      ],
+      "itemId": "bk_h",
+      "itemUpdatedAt": 0,
+      "kind": "dir",
+      "series": "",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "The Hobbit"
+     }
+    },
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS",
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"
+     ],
+     "files": {
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - chapter one.m4a": 120,
+      "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - chapter two.m4a": 130
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "J.R.R. Tolkien",
+     "id": "bk_h",
+     "series": "",
+     "title": "The Hobbit"
+    }
+   ],
+   "name": "file by file, parts named as now listed in another case are the ones there",
+   "opts": {},
+   "served": {
+    "bk_h": {
+     "files": {
+      "101": "PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2AgkQFx4lLDM6QUhPVl1ka3J5gIeO",
+      "102": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
+     },
+     "item": {
+      "libraryFiles": [
+       {
+        "fileType": "audio",
+        "ino": "101",
+        "metadata": {
+         "filename": "01 - Chapter One.m4b",
+         "mtimeMs": 1700000000000,
+         "path": "/books/b/Disc 1/01 - Chapter One.m4b",
+         "relPath": "Disc 1/01 - Chapter One.m4b",
+         "size": 120
+        }
+       },
+       {
+        "fileType": "audio",
+        "ino": "102",
+        "metadata": {
+         "filename": "02 - Chapter Two.M4B",
+         "mtimeMs": 1700000000001,
+         "path": "/books/b/Disc 1/02 - Chapter Two.M4B",
+         "relPath": "Disc 1/02 - Chapter Two.M4B",
+         "size": 130
+        }
+       }
+      ],
+      "media": {
+       "audioFiles": [
+        {
+         "index": 1,
+         "ino": "101",
+         "metadata": {
+          "filename": "01 - Chapter One.m4b",
+          "mtimeMs": 1700000000000,
+          "path": "/books/b/Disc 1/01 - Chapter One.m4b",
+          "relPath": "Disc 1/01 - Chapter One.m4b",
+          "size": 120
+         }
+        },
+        {
+         "index": 2,
+         "ino": "102",
+         "metadata": {
+          "filename": "02 - Chapter Two.M4B",
+          "mtimeMs": 1700000000001,
+          "path": "/books/b/Disc 1/02 - Chapter Two.M4B",
+          "relPath": "Disc 1/02 - Chapter Two.M4B",
+          "size": 130
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkouUi5SLiBUb2xraWVuIC0gVGhlIEhvYmJpdCI6IHsiaXRlbUlkIjogImJrX2giLCAidGl0bGUiOiAiVGhlIEhvYmJpdCIsICJhdXRob3IiOiAiSi5SLlIuIFRvbGtpZW4iLCAia2luZCI6ICJkaXIiLCAic3ViZGlyIjogIkFVRElPQk9PS1MiLCAiZmlsZXMiOiBbeyJuYW1lIjogIjAwMSAtIDAxIC0gQ2hhcHRlciBPbmUubTRhIiwgImlubyI6ICIxMDEiLCAic3JjU2l6ZSI6IDEyMCwgInNyY010aW1lIjogMTcwMDAwMDAwMDAwMCwgInRhZ3MiOiBudWxsLCAic2l6ZSI6IDEyMH0sIHsibmFtZSI6ICIwMDIgLSAwMiAtIENoYXB0ZXIgVHdvLm00YSIsICJpbm8iOiAiMTAyIiwgInNyY1NpemUiOiAxMzAsICJzcmNNdGltZSI6IDE3MDAwMDAwMDAwMDEsICJ0YWdzIjogbnVsbCwgInNpemUiOiAxMzB9XX19fQ==",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - chapter one.m4a": "PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09rh6O/2AgkQFx4lLDM6QUhPVl1ka3J5gIeO",
+    "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - chapter two.m4a": "XWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8w=="
+   }
+  },
+  {
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
       "id": "bk_wp",
       "index": 1,
       "op": "pull",

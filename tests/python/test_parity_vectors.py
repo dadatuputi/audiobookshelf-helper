@@ -56,6 +56,17 @@ class TestParityVectors(unittest.TestCase):
                 got = json.loads(PV.dumps(PV.run_pull(case)))
                 self.assertEqual(got, case["expect"])
 
+    def test_pulls_come_out_the_same_where_a_name_opens_in_any_case(self):
+        """FAT and exFAT player cards, and a Mac's own disks, also open
+        "Old A" on a file listed "old a". Each pull is run again on a disk
+        that folds case as well (tests/python/foldfs.py), so a lookup by name
+        that only works there, or only here, shows."""
+        from foldfs import case_blind
+        for case in self.committed("naming.json")["pull"]:
+            with self.subTest(case=case["name"]), case_blind():
+                got = json.loads(PV.dumps(PV.run_pull(case)))
+                self.assertEqual(got, case["expect"])
+
     def test_device_scan_and_classification(self):
         self.compare("device.json", "server", "cases")
 

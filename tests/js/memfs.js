@@ -154,6 +154,10 @@ class FoldMap extends Map {
   set(k, v) { return super.set(this.key(k), v); }
 }
 
+/** A FoldDir's `fold` for FAT, exFAT and a Mac's own disks: the Unicode
+ *  form and letter case both, as folder.js's foldName. */
+export const caseBlind = (s) => s.normalize("NFC").toLowerCase();
+
 export class FoldDir extends MemDir {
   constructor(name = "device", fold = (s) => s.normalize("NFC")) {
     super(name);
