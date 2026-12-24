@@ -67,11 +67,22 @@
    * path from a folder's. So an address is set aside only when it says
    * nothing this page does not: no path at all, or this page's own server
    * under a path this page is itself at, with an /api/ path after it at
-   * most. Any other address stays in, and its slashes hide the text. */
+   * most. Any other address stays in, and its slashes hide the text.
+   *
+   * "An /api/ path" means one of the routes the helper and this extension
+   * call, not /api followed by anything: /api/home/me/Music is not one of
+   * Audiobookshelf's routes, and was set aside whole. A path percent-encoded
+   * into a query (?dir=%2Fhome) counts as a path too. */
   // Up to its query, or a ":" or "," after the host: a query, a backslash or
   // what follows such a mark could carry a path of its own.
   const WEB_ADDRESS = /\bhttps?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>\\?#:,]*)?/gi;
-  const API_PATH = /(^|[\s"'(])\/api(?:\/[\w-]+)+(?=$|[\s"'),.:;])/g;
+  const ID = String.raw`[\w-]+`;
+  const ROUTE = String.raw`\/api\/(?:me|tasks|upload|libraries(?:\/${ID}(?:\/items)?)?` +
+    String.raw`|(?:authors|collections|playlists)\/${ID}` +
+    String.raw`|items\/${ID}(?:\/(?:download|cover|file\/\d+\/download))?` +
+    String.raw`|tools\/item\/${ID}\/embed-metadata)`;
+  const API_PATH = new RegExp(String.raw`(^|[\s"'(])${ROUTE}(?=$|[\s"'),.:;])`, "g");
+  const API_TAIL = new RegExp(`${ROUTE}$`);
   const pageOwn = (addr) => {
     let u;
     try { u = new URL(addr); } catch { return false; }
@@ -80,13 +91,13 @@
     const path = addr.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/\/+$/, "");
     if (!path) return true;
     if (u.origin !== location.origin) return false;
-    const base = path.replace(/\/api(?:\/[\w-]+)*$/, "");
+    const base = path.replace(API_TAIL, "");
     return !base || location.pathname === base || location.pathname.startsWith(base + "/");
   };
   const onPage = (text) => {
     const t = String(text || "");
     const rest = t.replace(WEB_ADDRESS, (a) => pageOwn(a) ? "" : a).replace(API_PATH, "$1");
-    return /[\\/]/.test(rest) ? "open the extension to see why" : t;
+    return /[\\/]|%2f|%5c/i.test(rest) ? "open the extension to see why" : t;
   };
 
   function setJob(job) {
