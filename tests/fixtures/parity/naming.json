@@ -94,11 +94,11 @@
   },
   {
    "in": "trailing dot.",
-   "out": "trailing dot."
+   "out": "trailing dot"
   },
   {
    "in": "..",
-   "out": ".."
+   "out": "Untitled"
   },
   {
    "in": "\ufb00\u0301",
@@ -147,6 +147,70 @@
   {
    "in": "\ud83d\ude00\u65e5\u672c\ud83d\ude00",
    "out": "\u65e5\u672c"
+  },
+  {
+   "in": "CON",
+   "out": "CON_"
+  },
+  {
+   "in": "prn",
+   "out": "prn_"
+  },
+  {
+   "in": "Aux",
+   "out": "Aux_"
+  },
+  {
+   "in": "NUL.txt",
+   "out": "NUL_.txt"
+  },
+  {
+   "in": "com1",
+   "out": "com1_"
+  },
+  {
+   "in": "COM9.m4a",
+   "out": "COM9_.m4a"
+  },
+  {
+   "in": "LPT1 .mp3",
+   "out": "LPT1_ .mp3"
+  },
+  {
+   "in": "lpt0",
+   "out": "lpt0_"
+  },
+  {
+   "in": "COM\u00b9",
+   "out": "COM1_"
+  },
+  {
+   "in": "Console",
+   "out": "Console"
+  },
+  {
+   "in": "COM10",
+   "out": "COM10"
+  },
+  {
+   "in": "LPTX",
+   "out": "LPTX"
+  },
+  {
+   "in": "Nul - Title",
+   "out": "Nul - Title"
+  },
+  {
+   "in": "Ends in dots...",
+   "out": "Ends in dots"
+  },
+  {
+   "in": "a . .",
+   "out": "a"
+  },
+  {
+   "in": "...",
+   "out": "Untitled"
   }
  ],
  "fit": [
@@ -5377,7 +5441,7 @@
   {
    "in": "...",
    "out": [
-    "..."
+    "AUDIOBOOKS"
    ]
   },
   {
@@ -5405,6 +5469,19 @@
    "out": [
     "server",
     "share"
+   ]
+  },
+  {
+   "in": "Books./CON",
+   "out": [
+    "Books",
+    "CON_"
+   ]
+  },
+  {
+   "in": "\u041a\u043d\u0438\u0433\u0438",
+   "out": [
+    "\u041a\u043d\u0438\u0433\u0438"
    ]
   }
  ],
@@ -5587,7 +5664,7 @@
     "author": "_",
     "title": "_Under_."
    },
-   "out": "_ - _Under_.",
+   "out": "_ - _Under_",
    "template": null
   },
   {
@@ -5595,7 +5672,7 @@
     "author": "",
     "title": "-.-"
    },
-   "out": ".",
+   "out": "Untitled",
    "template": "{author}--{title}--"
   },
   {
@@ -5713,6 +5790,30 @@
    },
    "out": "Pema Chodron - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Full Cast) - \u0421\u0435\u0440\u0438\u044f",
    "template": "{author} - {title} - {series}"
+  },
+  {
+   "book": {
+    "author": "",
+    "title": "Nul"
+   },
+   "out": "Nul_",
+   "template": null
+  },
+  {
+   "book": {
+    "author": "Aux",
+    "title": ""
+   },
+   "out": "Aux_",
+   "template": null
+  },
+  {
+   "book": {
+    "author": "A",
+    "title": "Tale."
+   },
+   "out": "A - Tale",
+   "template": "{author} - {title} -"
   }
  ]
 }

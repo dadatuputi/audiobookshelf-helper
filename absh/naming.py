@@ -22,6 +22,12 @@ _RESERVED = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 # cap holds for both. An ASCII name is one byte a character, as before.
 MAX_NAME = 80
 
+# Names Windows keeps for devices, with any extension after them: it will not
+# create "CON" or "NUL.txt" on a card, wherever the card was written. The list
+# is Microsoft's ("Naming Files, Paths, and Namespaces"); its superscript-digit
+# forms are folded to digits by NFKD before this sees them.
+_DEVICE = re.compile(r"(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?=\.|$)", re.I)
+
 # "(Full Cast)" at the end of a name is often all that tells two editions apart.
 _TAG = re.compile(r" \([^()]{1,18}\)\Z")
 
@@ -77,7 +83,13 @@ def clean(s):
     """Filesystem-safe. FAT32 forbids several characters outright, and simple
     player firmware dislikes exotic ones: see letters()."""
     s = _RESERVED.sub("", letters(s))
-    return re.sub(r"\s+", " ", s).strip() or "Untitled"
+    # Windows drops dots and spaces from the end of a name, so "Book." and
+    # "Book" would be one file there, and ".." none it can open.
+    s = re.sub(r"\s+", " ", s).strip().rstrip(". ")
+    m = _DEVICE.match(s)
+    if m:
+        s = s[:m.end(1)] + "_" + s[m.end(1):]
+    return s or "Untitled"
 
 
 def fit(s, n=MAX_NAME):
@@ -149,7 +161,9 @@ def target_name(book, folder_template="{author} - {title}"):
         name = (folder_template or "{author} - {title}")
         for key in ("author", "title", "series", "narrator"):
             name = name.replace("{%s}" % key, str((author if key == "author" else book.get(key)) or ""))
-        return clean(name).strip(" -") or "Untitled"
+        # Cleaned again: stripping the separator can leave a name ending in
+        # a dot, or one Windows keeps for a device.
+        return clean(clean(name).strip(" -"))
 
     author = str(book.get("author") or "")
     name = render(author)

@@ -99,9 +99,19 @@
     return cs.slice(0, end).join("");
   }
 
+  /* naming._DEVICE: names Windows keeps for devices, with any extension. */
+  const DEVICE = /^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?=\.|$)/i;
+
   function clean(s) {
     s = letters(s || "").replace(RESERVED, "");
-    return pyStrip(s.replace(PY_WS_RUN, " ")) || "Untitled";
+    s = pyStrip(s.replace(PY_WS_RUN, " "));
+    // Windows drops dots and spaces from the end of a name.
+    let end = s.length;
+    while (end > 0 && ". ".includes(s[end - 1])) end--;
+    s = s.slice(0, end);
+    const m = s.match(DEVICE);
+    if (m) s = s.slice(0, m[1].length) + "_" + s.slice(m[1].length);
+    return s || "Untitled";
   }
 
   /* naming.MAX_NAME: Rockbox opens nothing whose full path passes 260 bytes of
@@ -185,7 +195,9 @@
         const v = key === "author" ? author : book[key];
         name = name.split(`{${key}}`).join(v ? String(v) : "");
       }
-      return pyStrip(clean(name), " -") || "Untitled";
+      // Cleaned again: stripping the separator can leave a trailing dot or
+      // a device name.
+      return clean(pyStrip(clean(name), " -"));
     };
     const author = book.author ? String(book.author) : "";
     let name = render(author);

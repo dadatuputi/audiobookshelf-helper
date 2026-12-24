@@ -73,6 +73,10 @@ class TestParityVectors(unittest.TestCase):
         self.assertEqual(clean["日本語"], "日本語")
         self.assertEqual(clean["Crème - Война и мир"], "Creme - Война и мир")
         self.assertEqual(clean["😀日本😀"], "日本")
+        # Windows device names, and dots ending a name, do not reach a card.
+        self.assertEqual(clean["NUL.txt"], "NUL_.txt")
+        self.assertEqual(clean["COM10"], "COM10")
+        self.assertEqual(clean["Ends in dots..."], "Ends in dots")
         # A name is cut by UTF-8 bytes, which a port counting UTF-16 misses.
         fit = {(c["in"], c["n"]): c["out"] for c in n["fit"]}
         self.assertEqual(fit[("😀" * 30, 10)], "😀😀")

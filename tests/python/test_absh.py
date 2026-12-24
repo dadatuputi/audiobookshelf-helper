@@ -105,6 +105,21 @@ class TestNaming(unittest.TestCase):
         for junk in ("", "///", None):
             self.assertEqual(naming.clean(junk), "Untitled")
 
+    def test_windows_device_names_and_trailing_dots_are_not_names(self):
+        """Windows will not make a file called CON or NUL.txt, and drops the
+        dots and spaces that end a name, so a book named so is lost on a
+        FAT card that Windows wrote."""
+        for name, want in (("CON", "CON_"), ("nul.txt", "nul_.txt"), ("Com1", "Com1_"),
+                           ("LPT9 .m4a", "LPT9_ .m4a"), ("aux", "aux_"),
+                           ("Console", "Console"), ("COM10", "COM10"),
+                           ("Prn - Title", "Prn - Title"),
+                           ("trailing dot.", "trailing dot"), ("a . .", "a"), ("...", "Untitled")):
+            self.assertEqual(naming.clean(name), want, name)
+        self.assertEqual(naming.target_name({"author": "", "title": "Nul"}), "Nul_")
+        self.assertEqual(naming.target_name({"author": "Aux", "title": ""}), "Aux_")
+        self.assertEqual(naming.target_name({"author": "A", "title": "Tale."}), "A - Tale")
+        self.assertEqual(naming.safe_subdir("Books./CON"), Path("Books", "CON_"))
+
     def test_other_scripts_are_kept(self):
         """Folding to ASCII used to leave nothing of a Russian or Japanese
         title, and every such book was called Untitled."""

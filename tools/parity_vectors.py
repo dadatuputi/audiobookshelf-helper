@@ -283,6 +283,10 @@ CLEAN = [
     # Other scripts are kept, accents on Latin letters still fold away.
     "Анна Каренина", "ノルウェイの森", "Ἰλιάς", "हिन्दी", "한국어", "Jo Nesbø", "Straße",
     "Crème - Война и мир", "Ünïcode 日本 – ελληνικά", "ｶﾀｶﾅ", "😀日本😀",
+    # Names Windows keeps for devices, with or without an extension, and the
+    # dots and spaces it drops from the end of a name.
+    "CON", "prn", "Aux", "NUL.txt", "com1", "COM9.m4a", "LPT1 .mp3", "lpt0", "COM¹",
+    "Console", "COM10", "LPTX", "Nul - Title", "Ends in dots...", "a . .", "...",
 ]
 
 BOOKS = [
@@ -333,11 +337,15 @@ BOOKS = [
     ({"author": "村上春樹", "title": "ノルウェイの森 " * 20}, None),
     ({"author": "Pema Chödrön", "title": "Война и мир (Full Cast)", "series": "Серия"},
      "{author} - {title} - {series}"),
+    # Reserved once the separator is stripped from the ends.
+    ({"author": "", "title": "Nul"}, None),
+    ({"author": "Aux", "title": ""}, None),
+    ({"author": "A", "title": "Tale."}, "{author} - {title} -"),
 ]
 
 SUBDIRS = ["AUDIOBOOKS", "", None, "../../etc", "../..", "/etc/passwd", "Music\\Books",
            "a//b/./c", "  Audio Books  ", "Untitled", "Untitled/x", "...", "日本",
-           "Bücher/Hörbücher", "a:b/c*d", "\\\\server\\share"]
+           "Bücher/Hörbücher", "a:b/c*d", "\\\\server\\share", "Books./CON", "Книги"]
 
 PATHS = ["Book.m4b", "Book.M4B", ".hidden", "noext", "a.b.c", "dir/x.mp3",
          "Disc 1/01 - One.m4b", "./a.mp3", "a//b.mp3", ".m4b", "x.tar.gz", "..",

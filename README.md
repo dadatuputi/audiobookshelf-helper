@@ -541,7 +541,9 @@ left alone rather than showing badges that might be wrong.
   subfolders are flattened in order.
 - Names keep their letters: accents come off Latin letters (Chödrön is
   Chodron), other scripts such as Cyrillic, Greek or Japanese stay as they
-  are, and `<>:"/\|?*` and punctuation outside ASCII are dropped. A name is
+  are, and `<>:"/\|?*` and punctuation outside ASCII are dropped. Names
+  Windows keeps for devices get a `_` (`CON` is `CON_`), and dots ending a
+  name are dropped, so a card Windows writes can hold every book. A name is
   cut at 80 bytes of UTF-8, the unit Rockbox's 260-byte path limit counts in.
 - Some older players (SanDisk Clip+ and Clip Zip among them) need
   **Settings → USB Mode → MSC** before they mount as a drive at all.
