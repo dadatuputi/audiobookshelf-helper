@@ -1004,6 +1004,115 @@
    "expect": {
     "both": [
      {
+      "itemId": "li_r",
+      "matchedBy": "id",
+      "name": "Brian Jacques - Redwall.m4a"
+     }
+    ],
+    "deviceOnly": [],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "itemId": "li_r",
+      "kind": "file",
+      "subdir": "Lydbker",
+      "title": "Redwall"
+     }
+    },
+    "scan": [
+     {
+      "author": "Brian Jacques",
+      "bytes": 64,
+      "files": 1,
+      "itemId": "li_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Brian Jacques - Redwall.m4a",
+      "paths": [
+       "Lydbker/Brian Jacques - Redwall.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "Redwall"
+     }
+    ],
+    "serverOnly": [
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "the books folder an earlier version named",
+   "readTags": false,
+   "subdir": "Lydb\u00f8ker",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSI6IHsiaXRlbUlkIjogImxpX3IiLCAidGl0bGUiOiAiUmVkd2FsbCIsICJhdXRob3IiOiAiQnJpYW4gSmFjcXVlcyIsICJraW5kIjogImZpbGUiLCAic3ViZGlyIjogIkx5ZGJrZXIifX19",
+    "Lydbker/Brian Jacques - Redwall.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3Q=="
+   }
+  },
+  {
+   "expect": {
+    "both": [
+     {
+      "itemId": "li_m",
+      "matchedBy": "name",
+      "name": "Brian Jacques - Mossflower.m4a"
+     }
+    ],
+    "deviceOnly": [],
+    "index": {
+     "Brian Jacques - Redwall.m4a": {
+      "author": "Brian Jacques",
+      "itemId": "li_r",
+      "kind": "file",
+      "subdir": "Lydbker",
+      "title": "Redwall"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 65,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "Brian Jacques - Mossflower.m4a",
+      "paths": [
+       "Lydb\u00f8ker/Brian Jacques - Mossflower.m4a"
+      ],
+      "series": "",
+      "source": "name",
+      "title": "Brian Jacques - Mossflower"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "the books folder named now, beside an earlier one",
+   "readTags": false,
+   "subdir": "Lydb\u00f8ker",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkJyaWFuIEphY3F1ZXMgLSBSZWR3YWxsLm00YSI6IHsiaXRlbUlkIjogImxpX3IiLCAidGl0bGUiOiAiUmVkd2FsbCIsICJhdXRob3IiOiAiQnJpYW4gSmFjcXVlcyIsICJraW5kIjogImZpbGUiLCAic3ViZGlyIjogIkx5ZGJrZXIifX19",
+    "Lydbker/Brian Jacques - Redwall.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3Q==",
+    "Lydb\u00f8ker/Brian Jacques - Mossflower.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eQ="
+   }
+  },
+  {
+   "expect": {
+    "both": [
+     {
       "itemId": "li_ak",
       "matchedBy": "name",
       "name": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430.m4a"

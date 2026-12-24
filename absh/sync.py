@@ -28,7 +28,7 @@ from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
-from .device import device_root, regular, stale
+from .device import books_subdir, device_root, regular, stale
 from .naming import (AUDIO_EXT, MAX_NAME, clean, fit, free_name, nfc, out_ext, size,
                      source_ext, target_name)
 
@@ -916,6 +916,7 @@ def pull(client, items, opts, emit=_noop):
     what was not copied in report["interrupted"], rather than failing each
     remaining book in turn - the caller carries on when it is back."""
     report = Report()
+    opts = {**opts, "subdir": books_subdir(opts["devicePath"], opts.get("subdir"))}
     _sweep_parts(opts["devicePath"], device_root(opts["devicePath"], opts.get("subdir")))
     for n, item in enumerate(items, 1):
         if not device_present(opts["devicePath"]):
@@ -1003,6 +1004,7 @@ def remove(names, opts, emit=_noop):
     component resolving to a real child of the device folder - no traversal,
     no symlink following, nothing outside the subdir.
     """
+    opts = {**opts, "subdir": books_subdir(opts["devicePath"], opts.get("subdir"))}
     root = device_root(opts["devicePath"], opts.get("subdir"))
     if not Path(opts["devicePath"]).is_dir():
         raise ValueError(f"device not mounted at {opts['devicePath']}")

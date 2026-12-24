@@ -350,7 +350,8 @@ BOOKS = [
 
 SUBDIRS = ["AUDIOBOOKS", "", None, "../../etc", "../..", "/etc/passwd", "Music\\Books",
            "a//b/./c", "  Audio Books  ", "Untitled", "Untitled/x", "...", "日本",
-           "Bücher/Hörbücher", "a:b/c*d", "\\\\server\\share", "Books./CON", "Книги"]
+           "Bücher/Hörbücher", "a:b/c*d", "\\\\server\\share", "Books./CON", "Книги",
+           "Lydbøker", "Аудиокниги"]
 
 PATHS = ["Book.m4b", "Book.M4B", ".hidden", "noext", "a.b.c", "dir/x.mp3",
          "Disc 1/01 - One.m4b", "./a.mp3", "a//b.mp3", ".m4b", "x.tar.gz", "..",
@@ -456,6 +457,12 @@ def pull_cases():
     stone = "AUDIOBOOKS/J.K. Rowling - Philosopher's Stone"
     war = {"id": "bk_wp", "title": "Война и мир", "author": "Лев Толстой", "series": ""}
     return [
+        # A books folder in another script was AUDIOBOOKS to earlier
+        # versions: the books there are found, and new ones join them.
+        {"name": "into the books folder an earlier version named", "items": [war],
+         "opts": {"subdir": "Аудиокниги"},
+         "tree": {"AUDIOBOOKS/old.m4a": B64(audio(9))},
+         "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
         # Copied before, its record composed and its name listed decomposed
         # (NFD), as macOS lists a FAT card: it is there, not copied again.
         {"name": "a copy listed decomposed (NFD) is the one there", "items": [war], "opts": {},
@@ -845,6 +852,7 @@ def naming_vectors(committed=None):
         "targetName": [{"book": b, "template": t, "out": naming.target_name(b, t)}
                        for b, t in BOOKS],
         "safeSubdir": [{"in": s, "out": list(naming.safe_subdir(s).parts)} for s in SUBDIRS],
+        "legacySubdir": [{"in": s, "out": list(naming.legacy_subdir(s).parts)} for s in SUBDIRS],
         "path": [{"in": s, "name": p(s).name, "stem": p(s).stem, "suffix": p(s).suffix}
                  for s in PATHS],
         "outExt": [{"in": s, "rename": r, "out": naming.out_ext(s, r)} for s, r in EXTS],
@@ -1008,6 +1016,23 @@ def device_cases():
                                            "files": [7, {"name": "x", "tags": "t"}]},
                       "Gone string.m4a": "li_g",
                   })}},
+        # The books folder as an earlier version named it, "Lydbøker" made
+        # as "Lydbker": still the one used, with its records, while the one
+        # named now is not there.
+        {"name": "the books folder an earlier version named", "subdir": "Lydbøker",
+         "template": None, "readTags": False,
+         "tree": {"Lydbker/Brian Jacques - Redwall.m4a": B64(audio(64)),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "li_r", "title": "Redwall", "author": "Brian Jacques",
+                      "kind": "file", "subdir": "Lydbker"}})}},
+        # Both there: the one named now is used.
+        {"name": "the books folder named now, beside an earlier one", "subdir": "Lydbøker",
+         "template": None, "readTags": False,
+         "tree": {"Lydbker/Brian Jacques - Redwall.m4a": B64(audio(64)),
+                  "Lydbøker/Brian Jacques - Mossflower.m4a": B64(audio(65)),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "li_r", "title": "Redwall", "author": "Brian Jacques",
+                      "kind": "file", "subdir": "Lydbker"}})}},
         # macOS lists names decomposed (NFD) on a FAT or exFAT card, and
         # Chrome's folder access may too, while this tool writes and indexes
         # them composed (NFC). Looked up as listed, every such book lost its

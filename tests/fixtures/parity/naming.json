@@ -505,6 +505,136 @@
    }
   }
  ],
+ "legacySubdir": [
+  {
+   "in": "AUDIOBOOKS",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": "",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": null,
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": "../../etc",
+   "out": [
+    "etc"
+   ]
+  },
+  {
+   "in": "../..",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": "/etc/passwd",
+   "out": [
+    "etc",
+    "passwd"
+   ]
+  },
+  {
+   "in": "Music\\Books",
+   "out": [
+    "Music",
+    "Books"
+   ]
+  },
+  {
+   "in": "a//b/./c",
+   "out": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "in": "  Audio Books  ",
+   "out": [
+    "Audio Books"
+   ]
+  },
+  {
+   "in": "Untitled",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": "Untitled/x",
+   "out": [
+    "x"
+   ]
+  },
+  {
+   "in": "...",
+   "out": [
+    "..."
+   ]
+  },
+  {
+   "in": "\u65e5\u672c",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": "B\u00fccher/H\u00f6rb\u00fccher",
+   "out": [
+    "Bucher",
+    "Horbucher"
+   ]
+  },
+  {
+   "in": "a:b/c*d",
+   "out": [
+    "ab",
+    "cd"
+   ]
+  },
+  {
+   "in": "\\\\server\\share",
+   "out": [
+    "server",
+    "share"
+   ]
+  },
+  {
+   "in": "Books./CON",
+   "out": [
+    "Books.",
+    "CON"
+   ]
+  },
+  {
+   "in": "\u041a\u043d\u0438\u0433\u0438",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  },
+  {
+   "in": "Lydb\u00f8ker",
+   "out": [
+    "Lydbker"
+   ]
+  },
+  {
+   "in": "\u0410\u0443\u0434\u0438\u043e\u043a\u043d\u0438\u0433\u0438",
+   "out": [
+    "AUDIOBOOKS"
+   ]
+  }
+ ],
  "normKey": [
   {
    "author": "J.R.R. Tolkien",
@@ -1128,6 +1258,98 @@
   }
  ],
  "pull": [
+  {
+   "downloads": {
+    "bk_wp": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"war.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_wp",
+      "index": 1,
+      "op": "pull",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_wp",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a",
+      "id": "bk_wp",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+      "total": 1
+     }
+    ],
+    "index": {
+     "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": {
+      "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_wp",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/old.m4a": 9,
+      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+     "id": "bk_wp",
+     "series": "",
+     "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+    }
+   ],
+   "name": "into the books folder an earlier version named",
+   "opts": {
+    "subdir": "\u0410\u0443\u0434\u0438\u043e\u043a\u043d\u0438\u0433\u0438"
+   },
+   "tree": {
+    "AUDIOBOOKS/old.m4a": "HyYtNDtCSVBX"
+   }
+  },
   {
    "downloads": {
     "bk_wp": {
@@ -5739,6 +5961,18 @@
    "in": "\u041a\u043d\u0438\u0433\u0438",
    "out": [
     "\u041a\u043d\u0438\u0433\u0438"
+   ]
+  },
+  {
+   "in": "Lydb\u00f8ker",
+   "out": [
+    "Lydb\u00f8ker"
+   ]
+  },
+  {
+   "in": "\u0410\u0443\u0434\u0438\u043e\u043a\u043d\u0438\u0433\u0438",
+   "out": [
+    "\u0410\u0443\u0434\u0438\u043e\u043a\u043d\u0438\u0433\u0438"
    ]
   }
  ],

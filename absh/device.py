@@ -19,9 +19,30 @@ from pathlib import Path
 
 from . import index as index_mod
 from . import tags as tags_mod
-from .naming import AUDIO_EXT, nfc, norm_key, safe_subdir, target_name
+from .naming import AUDIO_EXT, legacy_subdir, nfc, norm_key, safe_subdir, target_name
 
 INDEX_DIRNAME = ".absh"
+
+
+def books_subdir(device_path, subdir):
+    """The books folder setting to use on this player: `subdir`, or the
+    folder an earlier version made of it, while that one is there and the
+    one named now is not.
+
+    Names once dropped every letter outside ASCII, so "Lydbøker" was made as
+    "Lydbker" and "Аудиокниги" as AUDIOBOOKS. Named now, the player would
+    look empty and the next copy would put every book again in a new folder.
+    The folder is returned as a setting that names it, so the index records
+    made then, which hold it by that name, stay this folder's. A folder that
+    no setting names now ("..." was one) is left behind, as one FAT or exFAT
+    cannot hold anyway."""
+    new, old = safe_subdir(subdir), legacy_subdir(subdir)
+    if old == new or safe_subdir(old.as_posix()) != old:
+        return subdir
+    base = Path(device_path)
+    if (base / old).is_dir() and not (base / new).is_dir():
+        return old.as_posix()
+    return subdir
 
 
 def device_root(device_path, subdir):
@@ -93,6 +114,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
     the player's own database files, a stray cover - is ignored rather than
     reported, because the shelf is for books.
     """
+    subdir = books_subdir(device_path, subdir)
     root = device_root(device_path, subdir)
     if not root.is_dir():
         return []

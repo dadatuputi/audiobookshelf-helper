@@ -13,6 +13,7 @@ import struct
 import sys
 import shutil
 import tempfile
+import unicodedata
 import unittest
 import zipfile
 from email import message_from_bytes
@@ -1306,6 +1307,63 @@ class TestRemove(DeviceBase):
                                          "../x": "refusing a name that is not a single entry"})
         self.assertIsNone(rep.book)
 
+
+
+class TestBooksFolderOfAnEarlierVersion(DeviceBase):
+    """Names once dropped every letter outside ASCII, the books folder's
+    too: "Lydbøker" was made as "Lydbker". Named now, the player would look
+    empty and every book would be copied again into a new folder."""
+
+    def setUp(self):
+        super().setUp()
+        (self.dev / "Lydbker").mkdir()
+        self.opts = dict(self.opts, subdir="Lydbøker")
+
+    def test_the_old_folder_is_used_while_the_new_one_is_not_there(self):
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Lydbøker"), "Lydbker")
+        # Nothing at all left was AUDIOBOOKS.
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Аудиокниги"), "AUDIOBOOKS")
+        (self.dev / "Lydbøker").mkdir()
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Lydbøker"), "Lydbøker")
+
+    def test_a_setting_named_alike_both_ways_is_left_be(self):
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Books"), "Books")
+        self.assertEqual(device_mod.books_subdir(str(self.dev), None), None)
+
+    def test_pull_and_remove_use_it(self):
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertTrue((self.dev / "Lydbker" / "Brian Jacques - Redwall.m4a").exists())
+        self.assertFalse((self.dev / "Lydbøker").exists())
+        rep = sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertEqual(rep["skipped"], 1)
+        rep = sync.remove(["Brian Jacques - Redwall.m4a"], self.opts)
+        self.assertEqual(rep["removed"], ["Brian Jacques - Redwall.m4a"])
+        self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
+
+    def test_the_player_list_counts_its_books(self):
+        (self.dev / "Lydbker" / "a.m4a").write_bytes(b"x")
+        info = devices_mod.describe(self.dev, "Lydbøker")
+        self.assertTrue(info["hasSubdir"])
+        self.assertEqual(info["books"], 1)
+
+
+class TestNamesListedDecomposed(DeviceBase):
+    """macOS lists names decomposed (NFD) on a FAT or exFAT card; this tool
+    writes and indexes them composed."""
+
+    NAME = "Лев Толстой - Война и мир"
+
+    def test_taken_names_are_composed(self):
+        nfd = unicodedata.normalize("NFD", self.NAME)
+        (self.dev / "AUDIOBOOKS" / f"{nfd}.m4a").write_bytes(b"x")
+        taken = sync.taken_names(str(self.dev), self.dev / "AUDIOBOOKS", "AUDIOBOOKS")
+        self.assertEqual(list(taken), [self.NAME])
+
+    def test_a_record_is_kept_composed(self):
+        nfd = unicodedata.normalize("NFD", f"{self.NAME}.m4a")
+        index_mod.record(str(self.dev), nfd, {"id": "x"}, [], "file", subdir="AUDIOBOOKS")
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), [f"{self.NAME}.m4a"])
+        self.assertEqual(index_mod.forget(str(self.dev), [nfd]), [f"{self.NAME}.m4a"])
 
 # -------------------------------------------------------------- config
 class TestConfig(unittest.TestCase):

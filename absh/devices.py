@@ -20,6 +20,7 @@ import threading
 import time
 from pathlib import Path
 
+from .device import books_subdir
 from .naming import AUDIO_EXT, safe_subdir
 
 # Most USB players are a few GB. Anything enormous is far more likely to be a
@@ -242,7 +243,7 @@ def describe(path, subdir="AUDIOBOOKS"):
     except OSError:
         return info
 
-    target = path / safe_subdir(subdir)
+    target = path / safe_subdir(books_subdir(path, subdir))
     info["hasSubdir"] = target.is_dir()
     if info["hasSubdir"]:
         info["books"] = sum(1 for _ in target.iterdir()) if target.is_dir() else 0

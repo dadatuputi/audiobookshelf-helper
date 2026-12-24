@@ -186,6 +186,19 @@
     return parts.length ? parts : ["AUDIOBOOKS"];
   }
 
+  /** naming.legacy_subdir: the books folder as names were made before they
+   *  kept letters outside ASCII. Only for finding a folder made then. */
+  function legacySubdir(s) {
+    const parts = [];
+    for (const raw of String(s == null ? "" : s).split(/[\\/]+/)) {
+      if (!raw || raw === "." || raw === "..") continue;
+      const p = pyStrip(String(raw).normalize("NFKD").replace(/[^\x00-\x7f]/g, "")
+        .replace(RESERVED, "").replace(PY_WS_RUN, " "));
+      if (p && p !== "Untitled") parts.push(p);
+    }
+    return parts.length ? parts : ["AUDIOBOOKS"];
+  }
+
   function targetName(book, template) {
     const render = (author) => {
       let name = template || "{author} - {title}";
@@ -895,7 +908,20 @@
   const recItemTime = (rec) => (typeof rec.itemUpdatedAt === "number"
                                 && Number.isFinite(rec.itemUpdatedAt) ? rec.itemUpdatedAt : 0);
 
+  /** device.books_subdir: `subdir`, or the folder an earlier version made of
+   *  it while that one is there and the one named now is not, so the player
+   *  does not look empty and every book get copied again. */
+  async function booksSubdir(dev, subdir) {
+    const now = safeSubdir(subdir);
+    const old = legacySubdir(subdir);
+    const same = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
+    if (same(old, now) || !same(safeSubdir(old.join("/")), old)) return subdir;
+    if ((await dirAt(dev, old)) && !(await dirAt(dev, now))) return old.join("/");
+    return subdir;
+  }
+
   async function scan(dev, subdir, template, readTagsToo = true) {
+    subdir = await booksSubdir(dev, subdir);
     const sub = safeSubdir(subdir);
     const rootDir = await dirAt(dev, sub);
     if (!rootDir) return [];
@@ -1496,6 +1522,7 @@
   }
 
   async function pull(c, dev, items, opts, emit = () => {}) {
+    opts = { ...opts, subdir: await booksSubdir(dev, opts.subdir) };
     const rep = report();
     for (let n = 0; n < items.length; n++) {
       const item = items[n];
@@ -1587,6 +1614,7 @@
    * it is refused before it is looked up - which is also why a backslash is
    * refused here on every OS, where the helper refuses it only on Windows. */
   async function remove(dev, names, opts, emit = () => {}) {
+    opts = { ...opts, subdir: await booksSubdir(dev, opts.subdir) };
     const root = await dirAt(dev, safeSubdir(opts.subdir));
     const rep = report();
     for (let name of names) {
@@ -1890,7 +1918,7 @@
 
   const api = {
     // naming
-    AUDIO_EXT, MAX_NAME, size, letters, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, targetName, freeName,
+    AUDIO_EXT, MAX_NAME, size, letters, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, legacySubdir, booksSubdir, targetName, freeName,
     normKey, normalizeItem, pyStrip, cmpCodePoints, cmpParts,
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,

@@ -48,6 +48,9 @@ describe("naming matches absh/naming.py", () => {
   it.each(NAMING.safeSubdir.map((c) => [label(c.in), c]))("safe subdir %s", (_, c) => {
     expect(F.safeSubdir(c.in)).toEqual(c.out);
   });
+  it.each(NAMING.legacySubdir.map((c) => [label(c.in), c]))("legacy subdir %s", (_, c) => {
+    expect(F.legacySubdir(c.in)).toEqual(c.out);
+  });
   it.each(NAMING.path.map((c) => [label(c.in), c]))("pathlib name/stem/suffix %s", (_, c) => {
     expect([F.pathName(c.in), F.stem(c.in), F.suffix(c.in)]).toEqual([c.name, c.stem, c.suffix]);
   });

@@ -162,6 +162,22 @@ def safe_subdir(s):
     return Path(*parts) if parts else Path("AUDIOBOOKS")
 
 
+def legacy_subdir(s):
+    """The books folder as safe_subdir named it before names kept letters
+    outside ASCII: "Lydbøker" was "Lydbker", and "Аудиокниги", with nothing
+    left, AUDIOBOOKS. Only for finding a folder made then
+    (device.books_subdir); nothing new is named by it."""
+    parts = []
+    for raw in re.split(r"[\\/]+", str(s or "")):
+        if not raw or raw in (".", ".."):
+            continue
+        p = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode()
+        p = re.sub(r"\s+", " ", _RESERVED.sub("", p)).strip()
+        if p and p != "Untitled":
+            parts.append(p)
+    return Path(*parts) if parts else Path("AUDIOBOOKS")
+
+
 def target_name(book, folder_template="{author} - {title}"):
     """The on-device folder/file stem for a book.
 
