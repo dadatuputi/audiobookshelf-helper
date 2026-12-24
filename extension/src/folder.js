@@ -244,13 +244,12 @@
   }
 
   /* ------------------------------------------------------------- tags
-   * absh/tags.py, the built-in readers only.
+   * absh/tags.py, whose built-in readers are the only ones it has.
    *
-   * Without mutagen the helper reads MP4 atoms and ID3v2 frames and nothing
-   * else, and that is what this matches - title, artist and album, which is
-   * all the matching uses. What the helper with mutagen also reads (FLAC, Ogg
-   * and Opus comments, ID3v2.2, odd MP4 layouts) a book here is identified
-   * by its folder or file name instead, as the helper without mutagen does.
+   * The helper reads MP4 atoms and ID3v2 frames and nothing else, and that
+   * is what this matches - title, artist and album, which is all the
+   * matching uses. A book in another format (FLAC, Ogg, Opus) is identified
+   * by its folder or file name instead, here and in the helper alike.
    * Falling back to names alone was the other option, and it would offer a
    * hand-copied book the server already has for upload - the one mistake the
    * tag match exists to prevent. */
@@ -754,7 +753,7 @@
     // No folder given is the default one, where the copy went: safeSubdir
     // says AUDIOBOOKS for nothing, as index.py does.
     data.entries[name].subdir = booksFolder(subdir);
-    await saveIndex(dev, data);
+    return saveIndex(dev, data);
   }
 
   function forgetIndex(dev, names) {
@@ -813,6 +812,12 @@
     return isPlainObject(r) && Object.keys(r).length && inFolder(r, subdir) ? r : null;
   };
 
+  /* device._item_id and _item_time: the index is the player's own file, so
+     only an id that is text and a time that is a finite number are kept. */
+  const recItemId = (rec) => (typeof rec.itemId === "string" && rec.itemId ? rec.itemId : null);
+  const recItemTime = (rec) => (typeof rec.itemUpdatedAt === "number"
+                                && Number.isFinite(rec.itemUpdatedAt) ? rec.itemUpdatedAt : 0);
+
   async function scan(dev, subdir, template, readTagsToo = true) {
     const sub = safeSubdir(subdir);
     const rootDir = await dirAt(dev, sub);
@@ -841,9 +846,9 @@
       const rec = recOf(idx, name, subdir);
       if (rec) {
         Object.assign(entry, {
-          itemId: rec.itemId === undefined ? null : rec.itemId,
+          itemId: recItemId(rec),
           title: rec.title || stem(name), author: rec.author || "",
-          series: rec.series || "", source: "index", itemUpdatedAt: rec.itemUpdatedAt || 0,
+          series: rec.series || "", source: "index", itemUpdatedAt: recItemTime(rec),
           tagged: Array.isArray(rec.files) && rec.files.length > 0
             && rec.files.filter(isPlainObject).every((f) => !!f.tags) });
       } else if (readTagsToo) {
@@ -1155,9 +1160,16 @@
       step(0, 1, "downloading");
       const r = await c.download(item.id);
       const m = DISPOSITION.exec(r.disposition);
-      const srcname = m ? m[1] : title + ".bin";
+      const srcname = m ? m[1] : "";
+      const zipped = r.contentType.toLowerCase().includes("zip")
+        || srcname.toLowerCase().endsWith(".zip");
+      if (!zipped && !AUDIO_EXT.has(suffix(srcname).toLowerCase())) {
+        // sync._download: one file that is not a book is not put on the player.
+        rep.fail(title, `the download is not an audio file (${srcname || "no name given"})`);
+        return null;
+      }
       const root = await dirAt(dev, sub, true);
-      if (r.contentType.toLowerCase().includes("zip") || srcname.toLowerCase().endsWith(".zip")) {
+      if (zipped) {
         got = await unzipBook(r.blob, root, name, rename, rep, title, step, force, haveNames,
                               was && was.kind, have);
       } else if (was && was.kind === "dir") {
@@ -1208,7 +1220,12 @@
       const h = await child(d, n);
       if (h && h.kind === "file") files.push({ name: n, size: (await h.getFile()).size });
     }
-    await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir);
+    // sync._record: the book is there, but without its record the next copy
+    // downloads it again in full, so say so.
+    if (!(await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir))) {
+      rep.note(title, "copied, but the player's index (.absh/index.json) could not be " +
+                      "written, so the next copy will download it again");
+    }
     rep.books += 1;
     return got.entry;
   }

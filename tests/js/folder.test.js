@@ -472,6 +472,26 @@ describe("the player unplugged mid-run", () => {
   });
 });
 
+describe("an index that cannot be written", () => {
+  // absh/sync.py TestIndexWrites: the book is copied, and a note says its
+  // record was lost, since the next copy downloads it again in full.
+  it("is a note on the book, not a failure", async () => {
+    const dev = new MemDir();
+    const real = dev.getDirectoryHandle.bind(dev);
+    dev.getDirectoryHandle = async (name, o) => {
+      if (name === ".absh" && o && o.create) throw new DOMException("held", "NoModificationAllowedError");
+      return real(name, o);
+    };
+    const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
+                  blob: new Blob([Buffer.from("audio")]) };
+    const rep = await F.pull({ async download() { return one; } }, dev,
+                             [{ id: "b1", title: "B", author: "Au" }], { subdir: "AUDIOBOOKS" });
+    expect([rep.books, rep.errors]).toEqual([1, []]);
+    expect(rep.notes).toEqual(["B: copied, but the player's index (.absh/index.json) could not be " +
+                               "written, so the next copy will download it again"]);
+  });
+});
+
 describe("the upload folder, as the helper's cmd_push picks it", () => {
   // The same cases as tests/python/test_host_protocol.py TestPushFolder.
   const FOLDERS = { A: [{ id: "fa1" }, { id: "fa2" }], B: [{ id: "fb1" }, { id: "fb2" }], E: [],

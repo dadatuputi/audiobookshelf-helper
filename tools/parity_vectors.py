@@ -23,8 +23,8 @@ agrees. Neither side can change alone.
 
 Everything is computed by running absh itself - sync.pull on a real temporary
 directory, device.scan on real files - never by restating a rule here. Tags
-are read with mutagen switched off: the browser can only ever match the
-built-in parsers, and the helper reports "tags: builtin" without it.
+are read by the built-in parsers, the only ones the helper has, which is
+what the browser matches.
 """
 import argparse
 import base64
@@ -36,7 +36,6 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -459,9 +458,13 @@ def pull_cases():
          "downloads": {"bk_o": {"contentType": "audio/mpeg",
                                 "disposition": "attachment; filename*=UTF-8''Caf%C3%A9.mp3",
                                 "body": B64(one)}}},
+        # One file that is not audio by its name is not a book; nor is one
+        # with no name. Neither is put on the player.
         {"name": "no disposition at all", "items": [redwall], "opts": {},
          "downloads": {"bk_r": {"contentType": "audio/mp4", "disposition": None,
                                 "body": B64(one)}}},
+        {"name": "a single file that is not audio", "items": [redwall], "opts": {},
+         "downloads": {"bk_r": single(b"<html>sign in</html>", "login.html")}},
         {"name": "template and subdir", "items": [redwall],
          "opts": {"folderTemplate": "{series}/{title} by {author}", "subdir": "../Music//Books"},
          "downloads": {"bk_r": single(one, "Redwall.M4B")}},
@@ -951,6 +954,25 @@ def device_cases():
                                            "files": [7, {"name": "x", "tags": "t"}]},
                       "Gone string.m4a": "li_g",
                   })}},
+        # An id that is not text cannot be looked up, and a time that is not
+        # a number cannot be compared; either one failed the whole status.
+        {"name": "ids and times that are not ids and times", "subdir": "AUDIOBOOKS",
+         "template": None, "readTags": False,
+         "tree": {"AUDIOBOOKS/Id a list.m4a": B64(audio(3)),
+                  "AUDIOBOOKS/Id a number.m4a": B64(audio(4)),
+                  "AUDIOBOOKS/Id empty.m4a": B64(audio(5)),
+                  "AUDIOBOOKS/Time text.m4a": B64(audio(6)),
+                  "AUDIOBOOKS/Time true.m4a": B64(audio(7)),
+                  "AUDIOBOOKS/Time a fraction.m4a": B64(audio(8)),
+                  **index_tree({
+                      "Id a list.m4a": {"itemId": ["li_r"], "title": "L"},
+                      "Id a number.m4a": {"itemId": 7, "title": "N"},
+                      "Id empty.m4a": {"itemId": "", "title": "E"},
+                      "Time text.m4a": {"itemId": "li_r", "title": "T", "itemUpdatedAt": "x"},
+                      "Time true.m4a": {"itemId": "li_h", "title": "B", "itemUpdatedAt": True},
+                      "Time a fraction.m4a": {"itemId": "li_w", "title": "F",
+                                              "itemUpdatedAt": 5.5},
+                  })}},
         {"name": "an index that is not an object", "subdir": "AUDIOBOOKS", "template": None,
          "readTags": True,
          "tree": {"AUDIOBOOKS/x.mp3": B64(audio(3)),
@@ -1051,21 +1073,20 @@ def tag_files():
 def tag_vectors():
     base = Path(tempfile.mkdtemp())
     try:
-        with mock.patch.object(tags, "mutagen", None):
-            files = []
-            for name, blob in tag_files():
-                p = base / name
-                p.write_bytes(blob)
-                got = tags.read(p)
-                files.append({"name": name, "b64": B64(blob),
-                              "out": {k: got[k] for k in ("title", "author", "album")}})
-            books = []
-            for names in (["basic.m4a"], ["album artist wins.m4a", "basic.m4a"],
-                          ["basic.m4a", "album artist wins.m4a"], ["garbage.m4a"],
-                          ["no moov.m4a", "basic.m4a"], ["empty.m4a"], []):
-                got = tags.read_book([base / n for n in names])
-                books.append({"files": names,
-                              "out": {k: got[k] for k in ("title", "author", "album")}})
+        files = []
+        for name, blob in tag_files():
+            p = base / name
+            p.write_bytes(blob)
+            got = tags.read(p)
+            files.append({"name": name, "b64": B64(blob),
+                          "out": {k: got[k] for k in ("title", "author", "album")}})
+        books = []
+        for names in (["basic.m4a"], ["album artist wins.m4a", "basic.m4a"],
+                      ["basic.m4a", "album artist wins.m4a"], ["garbage.m4a"],
+                      ["no moov.m4a", "basic.m4a"], ["empty.m4a"], []):
+            got = tags.read_book([base / n for n in names])
+            books.append({"files": names,
+                          "out": {k: got[k] for k in ("title", "author", "album")}})
         return {"files": files, "books": books}
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -1077,9 +1098,8 @@ def generate():
         committed = json.loads((OUT / "naming.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         committed = None
-    with mock.patch.object(tags, "mutagen", None):
-        return {"naming.json": naming_vectors(committed), "device.json": device_vectors(),
-                "tags.json": tag_vectors()}
+    return {"naming.json": naming_vectors(committed), "device.json": device_vectors(),
+            "tags.json": tag_vectors()}
 
 
 def dumps(obj):

@@ -388,3 +388,36 @@ describe("helperSettings", () => {
     expect(player.configured).toBe(false);
   });
 });
+
+describe("joinParts", () => {
+  /* What absh/host.py write_reply sends for a reply over the browser's 1 MB
+   * limit: slices of its JSON text, then a done that counts them. */
+  const split = (obj, size) => {
+    const text = JSON.stringify(obj);
+    const parts = [];
+    for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+    return parts;
+  };
+
+  it("puts a 5,000-book shelf back together", () => {
+    const reply = { ok: true, event: "done", rid: 3,
+                    serverOnly: Array.from({ length: 5000 }, (_, i) => ({ id: `li_${i}`, title: `A Reasonably Long Book Title "${i}" \\ é`, author: "Firstname Lastname, Other Author", narrator: "Some Narrator, Another Narrator" })) };
+    const parts = split(reply, 262144);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(ABSH.joinParts(parts, { event: "done", rid: 3, parts: parts.length })).toEqual(reply);
+  });
+
+  it("refuses a count that does not match what arrived", () => {
+    const parts = split({ ok: true, event: "done", rid: 1 }, 4);
+    expect(() => ABSH.joinParts(parts.slice(1), { event: "done", rid: 1, parts: parts.length }))
+      .toThrow(/parts/);
+  });
+
+  it("refuses parts that do not make a reply to the same request", () => {
+    expect(() => ABSH.joinParts(['{"ok": tr'], { event: "done", rid: 1, parts: 1 })).toThrow();
+    const other = split({ ok: true, event: "done", rid: 2 }, 5);
+    expect(() => ABSH.joinParts(other, { event: "done", rid: 1, parts: other.length }))
+      .toThrow(/request/);
+    expect(() => ABSH.joinParts(["[1]"], { event: "done", rid: 1, parts: 1 })).toThrow();
+  });
+});

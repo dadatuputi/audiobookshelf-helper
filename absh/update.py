@@ -57,13 +57,40 @@ class UpdateError(Exception):
     """Anything that should stop the update with a sentence the user can act on."""
 
 
-def _get(url, binary=False, timeout=30):
+# Ceilings on what is read from the feed, all into memory. Each is many times
+# what the real file is - the archive is well under 1 MB, the manifest and
+# signature a few hundred bytes, a page of fifty releases about a megabyte -
+# so they never get in the way of a genuine release, and a feed that answers
+# with gigabytes cannot take the memory of the machine with it.
+MAX_ARCHIVE = 100 * 1024 * 1024
+MAX_SIGNED = 1024 * 1024            # SHA256SUMS and SHA256SUMS.sig
+MAX_FEED = 10 * 1024 * 1024         # the release API's JSON
+
+
+def _read_capped(r, limit, what):
+    """The body of response `r`, refused if it is over `limit` bytes.
+
+    Content-Length, when sent, refuses early; the read is capped regardless,
+    because the header is the sender's claim and the body is what arrives."""
+    declared = (r.headers.get("Content-Length") or "").strip()
+    if declared.isdigit() and int(declared) > limit:
+        raise UpdateError(f"{what} is {int(declared)} bytes, over the {limit}-byte limit")
+    raw = r.read(limit + 1)
+    if len(raw) > limit:
+        raise UpdateError(f"{what} is over the {limit}-byte limit")
+    return raw
+
+
+def _get(url, binary=False, timeout=30, limit=None, what=None):
+    """GET `url`: parsed JSON, or the bytes if `binary`, at most `limit` bytes
+    (MAX_FEED unless given)."""
     req = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": f"absh/{version_mod.release()}",
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
+        raw = _read_capped(r, MAX_FEED if limit is None else limit,
+                           what or "the release feed's answer")
     return raw if binary else json.loads(raw.decode("utf-8"))
 
 
@@ -84,6 +111,17 @@ def find_release(tag=None):
         rel = _get(API + f"/repos/{REPO}/releases/tags/{tag}")
     except Exception as e:                          # network, 404, bad JSON
         raise UpdateError(f"could not reach the release feed: {e}")
+    if not isinstance(rel, dict):
+        raise UpdateError("the release feed answered with something that is not a release")
+    # Every signed release stays validly signed for good, so a feed that
+    # answers a request for one tag with another release's genuine assets
+    # would pass every check after this one - and an update to a newer tag
+    # would quietly become a downgrade. What came back has to be what was
+    # asked for.
+    if rel.get("tag_name") != tag:
+        raise UpdateError(
+            f"asked for {tag}, the release feed answered with {rel.get('tag_name') or 'no tag'}; "
+            "refusing a release that is not the one requested")
 
     assets = [a for a in rel.get("assets", [])
               if a.get("name", "").startswith(ASSET_PREFIX)
@@ -204,8 +242,10 @@ def verify_release(rel, root=None):
             "signature may not be attached yet - try again later. Releases from "
             f"before signing began can only be installed by hand from {RELEASES_PAGE}.")
     try:
-        manifest = _get(rel["manifest_url"], binary=True)
-        signature = _get(rel["signature_url"], binary=True)
+        manifest = _get(rel["manifest_url"], binary=True, limit=MAX_SIGNED,
+                        what=signing.MANIFEST_NAME)
+        signature = _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
+                         what=signing.SIGNATURE_NAME)
     except Exception as e:
         raise UpdateError(f"could not download release {tag}'s signature: {e}")
 
@@ -366,7 +406,8 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
 
     on_step(f"downloading {rel['name']}")
     try:
-        blob = _get(rel["url"], binary=True, timeout=120)
+        blob = _get(rel["url"], binary=True, timeout=120, limit=MAX_ARCHIVE,
+                    what=rel["name"])
     except Exception as e:
         raise UpdateError(f"could not download {rel['name']}: {e}")
 
