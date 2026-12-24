@@ -14,6 +14,11 @@ constant-time. Verification handles only public data, so that does not
 matter there. Signing touches the private key, and is here for the
 maintainer's own machine (tools/sign_release.py) and for tests, where the only
 observer able to time it is the person who already holds the key.
+
+RFC 8032 lets a verifier choose how to treat points outside the prime-order
+group. This one refuses a public key that is not of prime order and an R of
+small order, as libsodium does. Without that, the identity point as a key
+would accept a fixed signature for every message.
 """
 import hashlib
 
@@ -38,7 +43,7 @@ def _add(P, Q):
 
 
 def _mul(s, P):
-    Q = (0, 1, 1, 0)                       # the neutral element
+    Q = (0, 1, 1, 0)                       # the neutral element, _O
     while s > 0:
         if s & 1:
             Q = _add(Q, P)
@@ -103,6 +108,30 @@ def _expand(secret):
     return a, h[32:]
 
 
+_O = (0, 1, 1, 0)                          # the neutral element
+
+
+def _is_small_order(P):
+    # The curve's order is 8 * L, so a point is of small order (1, 2, 4 or 8)
+    # exactly when eight times it is the neutral element.
+    return _equal(_mul(8, P), _O)
+
+
+def is_valid_public_key(public):
+    """True if `public` encodes a point of the prime-order group, other than
+    the neutral element - the only keys a real private key can produce.
+
+    A key of small order lets anyone forge signatures under it, and a key with
+    a small-order component lets one signature verify under two encodings.
+    """
+    if not isinstance(public, bytes) or len(public) != 32:
+        return False
+    A = _decompress(public)
+    if A is None or _is_small_order(A):
+        return False
+    return _equal(_mul(L, A), _O)
+
+
 def public_key(secret):
     """The 32-byte public key for a 32-byte private key (the RFC's seed)."""
     a, _ = _expand(secret)
@@ -126,16 +155,18 @@ def verify(public, message, signature):
     caller's question is "did this key sign this", and garbage is a no.
     Non-canonical encodings are refused (S >= L, y >= p), which RFC 8032
     requires and which keeps one message from having two valid signatures.
+    So are a key that is not of prime order and an R of small order, which
+    the RFC leaves to the verifier (see the module docstring).
     """
     if not isinstance(public, bytes) or not isinstance(signature, bytes):
         return False
     if len(public) != 32 or len(signature) != 64:
         return False
-    A = _decompress(public)
-    if A is None:
+    if not is_valid_public_key(public):
         return False
+    A = _decompress(public)
     R = _decompress(signature[:32])
-    if R is None:
+    if R is None or _is_small_order(R):
         return False
     s = int.from_bytes(signature[32:], "little")
     if s >= L:
