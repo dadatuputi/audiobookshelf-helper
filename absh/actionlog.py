@@ -19,7 +19,6 @@ the API key or the server's address.
 import contextlib
 import json
 import logging
-import logging.handlers
 import os
 
 from . import config as config_mod
@@ -47,21 +46,55 @@ def record(action, **details):
         pass
 
 
-class _File(logging.handlers.RotatingFileHandler):
-    """Makes its folder when there is first something to write, so a run
-    that changes nothing leaves nothing behind. Where it cannot, logging
-    says so on stderr and the command still runs."""
+class _File(logging.Handler):
+    """Opens the file, appends one line and closes it again, for each line.
 
-    def _open(self):
-        os.makedirs(os.path.dirname(self.baseFilename), exist_ok=True)
-        return super()._open()
+    The standard RotatingFileHandler keeps the file open and renames it to
+    rotate. On Windows a file another process holds open cannot be renamed,
+    and the native host and the command line can both have absh.log: there
+    every line after a failed rollover was dropped. Held open by no one,
+    the file rotates when it can and is appended to when it cannot.
+
+    The folder is made when there is first something to write, so a run that
+    changes nothing leaves nothing behind. A line that cannot be written is
+    let go in silence: logging's own report of it goes to stderr, which
+    paints over the curses screen, and the action must go on regardless."""
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = os.fspath(path)
+
+    def emit(self, record):
+        try:
+            line = self.format(record) + "\n"
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            self._rotate(len(line.encode("utf-8")))
+            # \n on every system, so a line reads the same wherever it was written.
+            with open(self.path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(line)
+        except Exception:
+            self.handleError(record)
+
+    def handleError(self, record):
+        pass
+
+    def _rotate(self, adding):
+        try:
+            if os.path.getsize(self.path) + adding <= MAX_BYTES:
+                return
+            for i in range(BACKUPS - 1, 0, -1):
+                if os.path.exists(f"{self.path}.{i}"):
+                    os.replace(f"{self.path}.{i}", f"{self.path}.{i + 1}")
+            os.replace(self.path, f"{self.path}.1")
+        except OSError:
+            pass
 
 
 @contextlib.contextmanager
 def to(config_path=None):
     """Write the record to the log file for as long as this lasts."""
     path = log_path(config_path)
-    handler = _File(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8", delay=True)
+    handler = _File(path)
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s",
                                            datefmt="%Y-%m-%dT%H:%M:%S%z"))
     log.addHandler(handler)

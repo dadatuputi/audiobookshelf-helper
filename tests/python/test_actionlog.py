@@ -1,6 +1,8 @@
 """The record of what the helper changed: removals, uploads, adopted
 folders and updates of itself. Before it, nothing said afterwards which
 books a remove took off the player, or who asked."""
+import contextlib
+import io
 import os
 import shutil
 import sys
@@ -123,11 +125,50 @@ class TestActionLog(unittest.TestCase):
         self.assertIn("update failed why=", lines[0])
         self.assertIn('update installed="v1.1.0" replaced="v1.0.0"', lines[1])
 
-    def test_a_folder_that_cannot_be_made_does_not_stop_the_command(self):
+    def test_a_folder_that_cannot_be_made_does_not_stop_the_command_or_print(self):
+        # Anything on stderr paints over the curses screen, and logging's
+        # own "--- Logging error ---" report goes there.
         blocker = self.tmp / "file"
         blocker.write_text("x")
-        with mock.patch("sys.stderr"), actionlog.to(blocker / "c.json"):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), actionlog.to(blocker / "c.json"):
             actionlog.record("remove", name="a")
+        self.assertEqual(err.getvalue(), "")
+
+    def test_an_unwritable_log_does_not_stop_a_remove_or_print(self):
+        # A log folder that cannot be made stands in for any log that cannot
+        # be written, on every system: a read-only folder, a full disk.
+        (self.dev / "AUDIOBOOKS" / "a.m4a").write_bytes(b"x")
+        blocker = self.tmp / "file"
+        blocker.write_text("x")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), actionlog.to(blocker / "c.json"):
+            rep = sync.remove(["a.m4a"], self.opts)
+        self.assertEqual(rep["removed"], ["a.m4a"])
+        self.assertFalse((self.dev / "AUDIOBOOKS" / "a.m4a").exists())
+        self.assertEqual(err.getvalue(), "")
+
+    def test_it_rotates_at_the_limit(self):
+        with mock.patch.object(actionlog, "MAX_BYTES", 200), actionlog.to():
+            for i in range(30):
+                actionlog.record("remove", name=f"book {i}")
+        self.assertTrue(Path(f"{self.log}.1").exists())
+        self.assertFalse(Path(f"{self.log}.{actionlog.BACKUPS + 1}").exists())
+        self.assertLessEqual(self.log.stat().st_size, 200)
+        self.assertIn('name="book 29"', self.lines()[-1])
+
+    def test_a_rotation_that_fails_keeps_appending(self):
+        # On Windows a file another process holds open cannot be renamed:
+        # the native host holds absh.log while the command line rotates it.
+        err = io.StringIO()
+        with mock.patch.object(actionlog, "MAX_BYTES", 100), \
+                mock.patch.object(actionlog.os, "replace", side_effect=PermissionError(13, "in use")), \
+                mock.patch.object(actionlog.os, "rename", side_effect=PermissionError(13, "in use")), \
+                contextlib.redirect_stderr(err), actionlog.to():
+            for i in range(10):
+                actionlog.record("remove", name=f"book {i}")
+        self.assertEqual(len(self.lines()), 10)
+        self.assertEqual(err.getvalue(), "")
 
     def test_a_run_that_changes_nothing_makes_no_folder(self):
         with actionlog.to():
