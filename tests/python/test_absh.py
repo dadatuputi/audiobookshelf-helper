@@ -876,6 +876,21 @@ class TestPullAndMatch(DeviceBase):
         self.assertEqual(entry["title"], "Big Book")
         self.assertEqual(entry["files"], 2)
 
+    def test_hidden_files_inside_a_book_folder_are_not_its_tracks(self):
+        """macOS leaves an AppleDouble "._01.m4a" beside each file it copies
+        to a FAT card, and a stopped copy can leave its part folder. Both end
+        in an audio suffix; counted as tracks they were uploaded on push and,
+        sorting first, read for the book's tags."""
+        d = self.dev / "AUDIOBOOKS" / "Big Book"
+        (d / ".absh-part-x").mkdir(parents=True)
+        (d / "01.m4a").write_bytes(mp4("Part 1", "Some Author"))
+        (d / "._01.m4a").write_bytes(b"\x00\x05\x16\x07AppleDouble")
+        (d / ".absh-part-x" / "02.m4a").write_bytes(b"half a file")
+        entry = device_mod.scan(str(self.dev), "AUDIOBOOKS")[0]
+        self.assertEqual([Path(p).name for p in entry["paths"]], ["01.m4a"])
+        self.assertEqual((entry["files"], entry["author"]), (1, "Some Author"))
+        self.assertEqual(entry["bytes"], (d / "01.m4a").stat().st_size)
+
 
 class TestUnplugged(DeviceBase):
     """A player unplugged mid-copy: nothing half-written under a real name,

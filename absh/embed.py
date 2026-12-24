@@ -11,8 +11,10 @@ without asking the server to embed again.
 """
 import hashlib
 import json
+import unicodedata
 from pathlib import Path
 
+from . import tags as tags_mod
 from .naming import AUDIO_EXT
 
 
@@ -59,6 +61,55 @@ def digest(full):
     want = [ffmetadata(full), [(f["relPath"], f["index"]) for f in audio_files(full)]]
     raw = json.dumps(want, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha1(raw).hexdigest()[:16]
+
+
+# What a copy reads back after an embed, to see that it happened. Audiobookshelf
+# drops a failed embed from its task list in the same moment it marks it
+# failed, so asking the server cannot tell a failed embed from a finished one;
+# the files can. Only what ffmpeg writes the same way into both containers
+# Audiobookshelf gives it (MP4 for .m4b/.m4a/.mp4, ID3v2 for .mp3) and the
+# built-in reader reads back exactly: not the description or comment, which
+# are long and can hold anything, nor the year, whose frame differs between
+# ID3 versions. Each key's value is joined from a list - authors, narrators,
+# genres, series - and is compared as the set of its parts, in case the
+# server lists them in another order than the one it embedded.
+CHECKED = {"title": None, "album": None, "artist": ",", "album_artist": ",",
+           "composer": ",", "genre": ";", "grouping": ";"}
+TAGGED_EXT = {".m4b", ".m4a", ".mp4", ".mp3"}
+
+
+def _norm(s):
+    return " ".join(unicodedata.normalize("NFC", str(s)).split()).casefold()
+
+
+def _parts(s, sep):
+    if sep is None:
+        return [_norm(s)]
+    return sorted(p for p in (_norm(x) for x in str(s).split(sep)) if p)
+
+
+def unwritten(full, paths):
+    """The files among `paths` (copies of the book's audio) whose tags are not
+    what Embed Metadata writes for `full`, each with the keys that differ:
+    [(path, [key, ...])]. A file this cannot read - another format, which
+    Audiobookshelf tags in ways not checked here, or a tag stored in a form
+    the reader does not decode - is left out: no answer is not a wrong one."""
+    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED}
+    out = []
+    for path in paths:
+        if Path(path).suffix.lower() not in TAGGED_EXT:
+            continue
+        try:
+            got = tags_mod.embedded(path)
+        except (OSError, ValueError, IndexError):
+            got = None
+        if got is None:
+            continue
+        bad = [k for k, v in want.items()
+               if not any(_parts(g, CHECKED[k]) == _parts(v, CHECKED[k]) for g in got.get(k, []))]
+        if bad:
+            out.append((path, bad))
+    return out
 
 
 def _library_file_for(afs, lfs):

@@ -251,6 +251,9 @@ function renderJob() {
   box.classList.toggle("bad", !live && (failed.length > 0 || !!j.error));
   box.classList.toggle("paused", !!paused);
   $("#jobCancel").classList.toggle("hidden", !paused);
+  // Waiting for a player that may be back under another name, or for a
+  // folder Chrome cannot match: the person can say the one chosen now is it.
+  $("#jobHere").classList.toggle("hidden", !paused || paused.why === "helper");
   const left = items.length - done.length - failed.length;
   // A forced copy reads every book and writes only what differs, so it ends
   // with what it checked and changed, not a download size read as copied.
@@ -258,7 +261,8 @@ function renderJob() {
   const did = forced ? "Checked" : DID[j.op];
   const head = paused
     ? (paused.why === "helper" ? "Paused · the helper stopped"
-                               : `Paused · ${paused.player || where} disconnected`)
+       : paused.why === "folder" ? `Paused · waiting for ${paused.player || "its folder"}`
+       : `Paused · ${paused.player || where} disconnected`)
     : JOB.current
     ? `${DOING[j.op]} ${Math.min(done.length + 1, items.length)} of ${items.length} ` +
       `${j.op === "remove" ? "from" : "to"} ${where}`
@@ -279,7 +283,9 @@ function renderJob() {
   if (paused) {
     const n = `${left} ${left === 1 ? "book" : "books"} waiting`;
     sub = paused.why === "helper" ? `Carries on when the helper is back · ${n}`
-                                  : `Plug it back in to carry on · ${n}`;
+      // Another folder was chosen since it was queued; only that one will do.
+      : paused.why === "folder" ? `Choose that folder again in Settings to carry on · ${n}`
+      : `Plug it back in to carry on · ${n}`;
   } else if (JOB.current && done.length && startedAt) {
     const rate = (moved || 1) / (Date.now() - startedAt);
     const left = Math.round((total - moved) / rate / 60000);
@@ -884,6 +890,16 @@ async function load() {
   let p;
   try {
     p = await send({ type: "ping" });
+    if (!p.ok && p.updating) {
+      // Installing a new version from Settings. Asked now, it would answer
+      // only once that is done; the update itself must not be cut short.
+      status("");
+      $("#playerName").textContent = "Helper updating";
+      // Not an error, so no reason in red: just what to do.
+      setup({ title: "The helper is updating", retry: true,
+              steps: [["Wait for the update in Settings to finish, then look again."]] });
+      return;
+    }
     if (!p.ok) {
       // Not installed, and installed but failing to start, are different
       // problems. Only the second has a reason worth showing: the browser's
@@ -1019,6 +1035,13 @@ for (const b of TABS) {
     next.focus();
   });
 }
+$("#jobHere").addEventListener("click", async () => {
+  try {
+    onJob(await send({ type: "jobHere", player: playerLabel() }));
+  } catch (e) {
+    status(String(e.message || e), "err");
+  }
+});
 // A run waiting for its player can be let go: what is copied stays.
 $("#jobCancel").addEventListener("click", async () => {
   try {

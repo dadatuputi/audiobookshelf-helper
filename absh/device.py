@@ -25,11 +25,20 @@ def device_root(device_path, subdir):
     return Path(device_path) / safe_subdir(subdir)
 
 
+def hidden(rel):
+    """Whether a path inside a book folder is hidden: any part of it starts
+    with a dot. macOS writes an AppleDouble "._01.mp3" beside each file it
+    copies to a FAT card, and a stopped copy leaves its ".absh-part-" folder;
+    both end in an audio suffix, but neither is a track of the book, to count,
+    read tags from or upload. folder.js skips the same."""
+    return any(part.startswith(".") for part in Path(rel).parts)
+
+
 def _dir_stats(d):
     total = count = 0
     files = []
     for p in sorted(d.rglob("*")):
-        if p.is_file():
+        if p.is_file() and not hidden(p.relative_to(d)):
             size = p.stat().st_size
             total += size
             count += 1

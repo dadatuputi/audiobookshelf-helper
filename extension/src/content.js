@@ -695,7 +695,7 @@
     const free = !down && STATUS.free && STATUS.free.free;
     const asking = !!(GCONFIRM && GCONFIRM.key === g.key);
     const sig = JSON.stringify([GROUP.key, PLAYER, ids && ids.length, GROUP.error, !!down,
-      on.length, active.length, left.length, need, free, asking, !!JOB.paused]);
+      on.length, active.length, left.length, need, free, asking, JOB.paused]);
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.textContent = "";
@@ -714,9 +714,14 @@
     if (active.length) {
       const b = bigButton(`Copying to ${PLAYER}…`, "absh-ghost", () => {});
       b.disabled = true;
-      box.append(b, line(JOB.paused
-        ? `Paused · plug ${PLAYER} back in · ${active.length} waiting`
-        : `${on.length} of ${ids.length} on ${PLAYER}`));
+      // A paused run waits for the player it was queued for, which need not
+      // be the one this page shows now.
+      const p = JOB.paused;
+      const its = (p && p.player) || PLAYER;
+      box.append(b, line(!p ? `${on.length} of ${ids.length} on ${PLAYER}`
+        : p.why === "helper" ? `Paused · the helper stopped · ${active.length} waiting`
+        : p.why === "folder" ? `Paused · waiting for ${its} · ${active.length} waiting`
+        : `Paused · plug ${its} back in · ${active.length} waiting`));
       return;
     }
     if (!left.length) {
