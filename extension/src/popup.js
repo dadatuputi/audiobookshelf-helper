@@ -253,8 +253,9 @@ function renderJob() {
   $("#jobCancel").classList.toggle("hidden", !paused);
   // Waiting for a player that may be back under another name, or for a
   // folder Chrome cannot match: the person can say the one chosen now is it.
-  $("#jobHere").classList.toggle("hidden", !paused || paused.why === "helper" ||
-                                           paused.why === "not-a-player");
+  // A run refused because its folder is not a player can be sent to the
+  // one chosen since, too: the saved path may simply have been wrong.
+  $("#jobHere").classList.toggle("hidden", !paused || paused.why === "helper");
   // A folder the helper will not take for a player, until the person says
   // it is one. Named in full: it is the folder that gets marked.
   const adopt = $("#jobAdopt");

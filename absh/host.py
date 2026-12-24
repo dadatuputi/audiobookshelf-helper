@@ -247,9 +247,19 @@ def require_player(cfg):
 
 def _home_or_above(path):
     """Whether `path` is the home folder or one of the folders it sits in."""
-    home = _norm(Path.home())
+    home = Path.home()
+    # By identity where the filesystem can say: another name for the same
+    # folder - a macOS firmlink such as /System/Volumes/Data/Users/bob, or a
+    # bind mount - is still home, and text alone would let it through.
+    for above in (home, *home.parents):
+        try:
+            if os.path.samefile(above, os.path.expanduser(str(path))):
+                return True
+        except (OSError, ValueError):
+            pass
     here = _norm(path)
-    return home == here or home.startswith(here.rstrip(os.sep) + os.sep)
+    home_n = _norm(home)
+    return home_n == here or home_n.startswith(here.rstrip(os.sep) + os.sep)
 
 
 def _system_root(path):

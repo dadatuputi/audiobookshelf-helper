@@ -706,11 +706,9 @@
       return;
     }
     const books = (n) => `${n} book${n === 1 ? "" : "s"}`;
-    if (down) {
-      box.append(bigButton(`Copy ${g.noun} to player`, "", () => {}), line("Player not connected", true));
-      box.firstChild.disabled = true;
-      return;
-    }
+    // A run under way, or paused for its player, says so first: unplugged
+    // mid-run, the shelf is gone too, and "not connected" alone hid that the
+    // run waits to carry on.
     if (active.length) {
       const b = bigButton(`Copying to ${PLAYER}…`, "absh-ghost", () => {});
       b.disabled = true;
@@ -721,9 +719,15 @@
       box.append(b, line(!p ? `${on.length} of ${ids.length} on ${PLAYER}`
         : p.why === "helper" ? `Paused · the helper stopped · ${active.length} waiting`
         : p.why === "folder" ? `Paused · waiting for ${its} · ${active.length} waiting`
-        // Only the toolbar popup can say the folder is the player.
-        : p.why === "not-a-player" ? `Paused · is ${p.path} the player? Open the extension to say so`
+        // Only the toolbar popup can say the folder is the player. The
+        // folder's path stays out of the page, whose scripts can read it.
+        : p.why === "not-a-player" ? `Paused · open the extension to say whether this folder is the player`
         : `Paused · plug ${its} back in · ${active.length} waiting`));
+      return;
+    }
+    if (down) {
+      box.append(bigButton(`Copy ${g.noun} to player`, "", () => {}), line("Player not connected", true));
+      box.firstChild.disabled = true;
       return;
     }
     if (!left.length) {
