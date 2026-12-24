@@ -22,7 +22,7 @@ import unicodedata
 from pathlib import Path
 
 from . import atomic
-from .naming import safe_subdir
+from .naming import nfc, safe_subdir
 
 INDEX_DIR = ".absh"
 INDEX_NAME = "index.json"
@@ -124,6 +124,9 @@ def record(device_path, name, item, files, kind, source_ext="", subdir=None):
 
 def _record(device_path, name, item, files, kind, source_ext, subdir):
     data = load(device_path)
+    # Keyed composed, as names are written: the name may be the player's
+    # own, listed decomposed (naming.nfc), and the book's record composed.
+    name = nfc(name)
     rec = data.setdefault("entries", {})[name] = {
         "itemId": item.get("id"),
         "title": item.get("title") or "",
@@ -142,12 +145,23 @@ def _record(device_path, name, item, files, kind, source_ext, subdir):
     return save(device_path, data)
 
 
+def find(entries, name):
+    """The record of `name` in `entries`, by the name as given or composed
+    (naming.nfc): the player may list it decomposed."""
+    if name in entries:
+        return entries[name]
+    return next((v for k, v in entries.items() if nfc(k) == nfc(name)), None)
+
+
 def forget(device_path, names):
     """Drop entries - called after a successful delete."""
     with _LOCK:
         data = load(device_path)
         entries = data.setdefault("entries", {})
-        dropped = [n for n in names if entries.pop(n, None) is not None]
+        # The names come as the player lists them, the keys as written.
+        gone = {nfc(n) for n in names}
+        dropped = [n for n in list(entries) if nfc(n) in gone
+                   and entries.pop(n, None) is not None]
         if dropped:
             save(device_path, data)
         return dropped
@@ -172,7 +186,11 @@ def prune(device_path, present_names, seen=None, subdir=None):
     `seen` is the index's entries as they were when the caller looked at the
     device. A record that has changed since was made by a copy that ran in
     the meantime, for a book the look could not have seen, so it is kept.
+
+    The names are compared composed (naming.nfc): the player may list them
+    decomposed.
     """
+    present_names = {nfc(n) for n in present_names}
     with _LOCK:
         data = load(device_path)
         entries = data.setdefault("entries", {})
@@ -181,10 +199,10 @@ def prune(device_path, present_names, seen=None, subdir=None):
             return seen is None or seen.get(n) == entries[n]
 
         mine = [n for n in entries if in_folder(entries[n], subdir)]
-        stale = [n for n in mine if n not in present_names and unchanged(n)]
+        stale = [n for n in mine if nfc(n) not in present_names and unchanged(n)]
         for n in stale:
             entries.pop(n, None)
-        claimed = [n for n in mine if n in present_names and unchanged(n)
+        claimed = [n for n in mine if nfc(n) in present_names and unchanged(n)
                    and isinstance(entries[n], dict) and entries[n]
                    and not isinstance(entries[n].get("subdir"), str)]
         for n in claimed:

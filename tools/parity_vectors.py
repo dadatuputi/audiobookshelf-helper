@@ -34,6 +34,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -217,6 +218,11 @@ def read_index(base):
     entries = index_mod.load(str(base)).get("entries", {})
     return {k: {f: v for f, v in rec.items() if f != "syncedAt"} if isinstance(rec, dict) else rec
             for k, rec in sorted(entries.items())}
+
+
+def NFD(s):
+    """`s` decomposed, as macOS lists names on a FAT or exFAT card."""
+    return unicodedata.normalize("NFD", s)
 
 
 def index_tree(entries):
@@ -448,7 +454,27 @@ def pull_cases():
     cast = {**dale, "id": "hp_cast", "narrator": "Full Cast"}
     nobody = {**dale, "id": "hp_other", "narrator": ""}
     stone = "AUDIOBOOKS/J.K. Rowling - Philosopher's Stone"
+    war = {"id": "bk_wp", "title": "Война и мир", "author": "Лев Толстой", "series": ""}
     return [
+        # Copied before, its record composed and its name listed decomposed
+        # (NFD), as macOS lists a FAT card: it is there, not copied again.
+        {"name": "a copy listed decomposed (NFD) is the one there", "items": [war], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(300)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_wp", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 300}]}})},
+         "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
+        # Another edition holds the name, listed decomposed: this one is
+        # told apart from it, not put over it.
+        {"name": "another edition listed decomposed (NFD) keeps its name",
+         "items": [{**war, "narrator": "Reader"}], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(9)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_other", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 9}]}})},
+         "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
         {"name": "two editions of one book: neither replaces the other",
          "items": [dale, cast], "opts": {},
          "downloads": {"hp_dale": single(audio(300), "Stone.m4b"),
@@ -751,6 +777,11 @@ def remove_cases():
                    "missing.m4a", "keep.mp3"], "tree": tree},
         {"name": "no books folder at all", "names": ["anything"],
          "tree": {"other/x.mp3": B64(b"x")}},
+        # Named as the player lists it, decomposed; its record is composed.
+        {"name": "a name listed decomposed (NFD)",
+         "names": [NFD("Лев Толстой - Война и мир.m4a")],
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(10)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {"itemId": "i1"}})}},
     ]
 
 
@@ -976,6 +1007,36 @@ def device_cases():
                       "Files a list.m4a": {"itemId": "li_f", "title": "F",
                                            "files": [7, {"name": "x", "tags": "t"}]},
                       "Gone string.m4a": "li_g",
+                  })}},
+        # macOS lists names decomposed (NFD) on a FAT or exFAT card, and
+        # Chrome's folder access may too, while this tool writes and indexes
+        # them composed (NFC). Looked up as listed, every such book lost its
+        # record on each look and was copied again; a side-loaded one missed
+        # its server book by name. The names stay as listed, never renamed.
+        {"name": "names listed decomposed (NFD), indexed composed", "subdir": "AUDIOBOOKS",
+         "template": None, "readTags": False,
+         "server": [{"id": "li_wp", "title": "Война и мир", "author": "Лев Толстой",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1},
+                    {"id": "li_ak", "title": "Анна Каренина", "author": "Лев Толстой",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1},
+                    {"id": "li_gv", "title": "ガリバー旅行記", "author": "スウィフト",
+                     "series": "", "relPath": "", "numTracks": 2, "size": 1},
+                    {"id": "li_hk", "title": "채식주의자", "author": "한강",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1}],
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(5)),
+                  NFD("AUDIOBOOKS/Лев Толстой - Анна Каренина.m4a"): B64(audio(6)),
+                  NFD("AUDIOBOOKS/スウィフト - ガリバー旅行記/001 - 第一部.m4a"): B64(audio(7)),
+                  NFD("AUDIOBOOKS/한강 - 채식주의자.m4a"): B64(audio(8)),
+                  **index_tree({
+                      "Лев Толстой - Война и мир.m4a": {"itemId": "li_wp", "title": "Война и мир",
+                                                        "author": "Лев Толстой", "kind": "file",
+                                                        "subdir": "AUDIOBOOKS"},
+                      "スウィフト - ガリバー旅行記": {"itemId": "li_gv", "title": "ガリバー旅行記",
+                                                 "author": "スウィフト", "kind": "dir",
+                                                 "subdir": "AUDIOBOOKS"},
+                      "한강 - 채식주의자.m4a": {"itemId": "li_hk", "title": "채식주의자",
+                                            "author": "한강", "kind": "file",
+                                            "subdir": "AUDIOBOOKS"},
                   })}},
         # Tags in another script match their own book and no other: they
         # once all folded to nothing, and nothing matched nothing.

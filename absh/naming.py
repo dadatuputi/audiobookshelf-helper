@@ -32,6 +32,17 @@ _DEVICE = re.compile(r"(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(?=\.|$)", re.I)
 _TAG = re.compile(r" \([^()]{1,18}\)\Z")
 
 
+def nfc(name):
+    """A name as this tool writes and indexes it: composed (NFC).
+
+    macOS lists names decomposed (NFD) on a FAT or exFAT card, so "й" or a
+    kana with its dakuten comes back as two characters, and Chrome's folder
+    access may do the same. Each name read from the player is put in this
+    form before it is compared with a record's name or a new one; the file
+    itself keeps the name it has, and is reached by it."""
+    return unicodedata.normalize("NFC", name)
+
+
 def size(s):
     """How long a name is where the limit is set: in UTF-8 bytes."""
     return len(str(s).encode("utf-8", "surrogatepass"))

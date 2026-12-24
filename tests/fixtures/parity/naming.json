@@ -1130,6 +1130,189 @@
  "pull": [
   {
    "downloads": {
+    "bk_wp": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"war.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_wp",
+      "index": 1,
+      "op": "pull",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a",
+      "id": "bk_wp",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+      "total": 1
+     }
+    ],
+    "index": {
+     "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": {
+      "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "files": [
+       {
+        "name": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_wp",
+      "kind": "file",
+      "subdir": "AUDIOBOOKS",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     }
+    },
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 1,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+     "id": "bk_wp",
+     "series": "",
+     "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+    }
+   ],
+   "name": "a copy listed decomposed (NFD) is the one there",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7Ilx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MC5tNGEiOiB7Iml0ZW1JZCI6ICJia193cCIsICJ0aXRsZSI6ICJcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MCIsICJhdXRob3IiOiAiXHUwNDFiXHUwNDM1XHUwNDMyIFx1MDQyMlx1MDQzZVx1MDQzYlx1MDQ0MVx1MDQ0Mlx1MDQzZVx1MDQzOSIsICJraW5kIjogImZpbGUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MiLCAiZmlsZXMiOiBbeyJuYW1lIjogIlx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MC5tNGEiLCAic2l6ZSI6IDMwMH1dfX19",
+    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10"
+   }
+  },
+  {
+   "downloads": {
+    "bk_wp": {
+     "body": "HyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"war.m4b\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_wp",
+      "index": 1,
+      "op": "pull",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_wp",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+      "total": 1
+     },
+     {
+      "done": 1,
+      "event": "progress",
+      "file": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Reader).m4a",
+      "id": "bk_wp",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+      "total": 1
+     }
+    ],
+    "index": {
+     "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Reader).m4a": {
+      "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "bytes": 300,
+      "files": [
+       {
+        "name": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Reader).m4a",
+        "size": 300
+       }
+      ],
+      "itemId": "bk_wp",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "series": "",
+      "sourceExt": ".m4b",
+      "subdir": "AUDIOBOOKS",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     },
+     "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": {
+      "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "files": [
+       {
+        "name": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a",
+        "size": 9
+       }
+      ],
+      "itemId": "bk_other",
+      "kind": "file",
+      "subdir": "AUDIOBOOKS",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     }
+    },
+    "report": {
+     "books": 1,
+     "copied": 1,
+     "errors": [],
+     "failed": {},
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {
+      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": 9,
+      "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Reader).m4a": 300
+     }
+    }
+   },
+   "items": [
+    {
+     "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+     "id": "bk_wp",
+     "narrator": "Reader",
+     "series": "",
+     "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+    }
+   ],
+   "name": "another edition listed decomposed (NFD) keeps its name",
+   "opts": {},
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7Ilx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MC5tNGEiOiB7Iml0ZW1JZCI6ICJia19vdGhlciIsICJ0aXRsZSI6ICJcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MCIsICJhdXRob3IiOiAiXHUwNDFiXHUwNDM1XHUwNDMyIFx1MDQyMlx1MDQzZVx1MDQzYlx1MDQ0MVx1MDQ0Mlx1MDQzZVx1MDQzOSIsICJraW5kIjogImZpbGUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MiLCAiZmlsZXMiOiBbeyJuYW1lIjogIlx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MC5tNGEiLCAic2l6ZSI6IDl9XX19fQ==",
+    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": "HyYtNDtCSVBX"
+   }
+  },
+  {
+   "downloads": {
     "hp_cast": {
      "body": "2eDn7vUBCA8WHSQrMjlAR05VXGNqcXh/ho2Um6KpsLe+xczT2uHo7/YCCRAXHiUsMzpBSE9WXWRrcnmAh46VnKOqsbi/xs3U2+Lp8PcDChEYHyYtNDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fgECxIZICcuNTxDSlFYX2ZtdHuCiZCXnqWss7rByM/W3eTr8vkFDBMaISgvNj1ES1JZYGdudXyDipGYn6attLvCydDX3uXs8/oGDRQbIikwNz5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9AAHDhUcIyoxOD9GTVRbYmlwd36FjJOaoaivtr3Ey9LZ4Ofu9QEIDxYdJCsyOUBHTlVcY2pxeH+GjZSboqmwt77FzNPa4ejv9gIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuL/GzdTb4unw9wMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc4+rx+AQLEhkgJy41PENKUVhfZm10e4KJkJeepayzusHIz9bd5Ovy+Q==",
      "contentType": "audio/mp4",
@@ -5398,6 +5581,46 @@
    ],
    "tree": {
     "other/x.mp3": "eA=="
+   }
+  },
+  {
+   "expect": {
+    "events": [
+     {
+      "event": "item",
+      "op": "remove",
+      "title": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a"
+     }
+    ],
+    "index": {},
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [],
+     "failed": {},
+     "freed": 10,
+     "interrupted": [],
+     "notes": [],
+     "removed": [
+      "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a"
+     ],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [
+      "AUDIOBOOKS"
+     ],
+     "files": {}
+    }
+   },
+   "name": "a name listed decomposed (NFD)",
+   "names": [
+    "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a"
+   ],
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7Ilx1MDQxYlx1MDQzNVx1MDQzMiBcdTA0MjJcdTA0M2VcdTA0M2JcdTA0NDFcdTA0NDJcdTA0M2VcdTA0MzkgLSBcdTA0MTJcdTA0M2VcdTA0MzlcdTA0M2RcdTA0MzAgXHUwNDM4IFx1MDQzY1x1MDQzOFx1MDQ0MC5tNGEiOiB7Iml0ZW1JZCI6ICJpMSJ9fX0=",
+    "AUDIOBOOKS/\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0438\u0306 - \u0412\u043e\u0438\u0306\u043d\u0430 \u0438 \u043c\u0438\u0440.m4a": "HyYtNDtCSVBXXg=="
    }
   }
  ],

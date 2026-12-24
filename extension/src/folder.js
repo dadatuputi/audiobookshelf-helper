@@ -803,6 +803,9 @@
 
   async function recordIndexNow(dev, name, item, files, kind, srcExt, subdir) {
     const data = await loadIndex(dev);
+    // Keyed composed, as names are written: the name may be the player's
+    // own, listed decomposed, and the book's record composed.
+    name = nfc(name);
     data.entries[name] = {
       itemId: item.id === undefined ? null : item.id,
       title: item.title || "", author: item.author || "", series: item.series || "",
@@ -823,17 +826,22 @@
   async function forgetIndexNow(dev, names) {
     const data = await loadIndex(dev);
     const dropped = [];
-    for (const n of names) {
-      if (Object.prototype.hasOwnProperty.call(data.entries, n) && data.entries[n] !== null) {
-        delete data.entries[n];
-        dropped.push(n);
-      } else if (Object.prototype.hasOwnProperty.call(data.entries, n)) {
-        delete data.entries[n];
-      }
+    // The names come as the player lists them, the keys as written.
+    const gone = new Set([...names].map(nfc));
+    for (const n of Object.keys(data.entries)) {
+      if (!gone.has(nfc(n))) continue;
+      if (data.entries[n] !== null) dropped.push(n);
+      delete data.entries[n];
     }
     if (dropped.length) await saveIndex(dev, data);
     return dropped;
   }
+
+  /** naming.nfc: a name as this tool writes and indexes it, composed. macOS
+   *  lists names decomposed on a FAT or exFAT card, and Chrome's folder
+   *  access may hand them on so; each name read from the player is put in
+   *  this form before it is compared with a record's or a new one. */
+  const nfc = (name) => String(name).normalize("NFC");
 
   /** index.py prune: `present` is what the books folder `subdir` holds, so
    *  only that folder's records are judged by it - the index is the whole
@@ -843,15 +851,16 @@
    *  made by a copy the scan could not see. No `subdir` is the default
    *  folder, as everywhere else, not every folder. */
   function pruneIndex(dev, present, seen = null, subdir = null) {
+    present = new Set([...present].map(nfc));
     return indexChange(async () => {
       const data = await loadIndex(dev);
       const entries = data.entries;
       const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
         && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(entries[n])));
       const mine = Object.keys(entries).filter((n) => inFolder(entries[n], subdir));
-      const stale = mine.filter((n) => !present.has(n) && same(n));
+      const stale = mine.filter((n) => !present.has(nfc(n)) && same(n));
       for (const n of stale) delete entries[n];
-      const claimed = mine.filter((n) => present.has(n) && same(n)
+      const claimed = mine.filter((n) => present.has(nfc(n)) && same(n)
         && isPlainObject(entries[n]) && Object.keys(entries[n]).length
         && typeof entries[n].subdir !== "string");
       for (const n of claimed) entries[n].subdir = booksFolder(subdir);
@@ -864,9 +873,17 @@
    * absh/device.py. Paths are "/"-joined and relative to the device root,
    * which is what the parity fixtures record. */
 
+  /* The index keyed by each name composed: the first of two that compose
+     alike wins, as device.scan has it. */
+  const byNfc = (idx) => {
+    const m = new Map();
+    for (const [k, v] of Object.entries(idx)) if (!m.has(nfc(k))) m.set(nfc(k), v);
+    return m;
+  };
+
   const recOf = (idx, name, subdir) => {
-    if (!Object.prototype.hasOwnProperty.call(idx, name)) return null;
-    const r = idx[name];
+    if (!idx.has(nfc(name))) return null;
+    const r = idx.get(nfc(name));
     // Python's `if rec:` - an empty record is no record. Nor is one of a
     // same-named book in another books folder.
     return isPlainObject(r) && Object.keys(r).length && inFolder(r, subdir) ? r : null;
@@ -883,6 +900,7 @@
     const rootDir = await dirAt(dev, sub);
     if (!rootDir) return [];
     const idx = (await loadIndex(dev)).entries;
+    const idxNfc = byNfc(idx);
     const out = [];
     for (const [name, h] of await sortedChildren(rootDir)) {
       if (name.startsWith(".") || name === INDEX_DIR) continue;
@@ -903,7 +921,7 @@
       }
       Object.defineProperty(entry, "handles", { value: files.map((f) => f.handle) });
 
-      const rec = recOf(idx, name, subdir);
+      const rec = recOf(idxNfc, name, subdir);
       if (rec) {
         Object.assign(entry, {
           itemId: recItemId(rec),
@@ -935,7 +953,7 @@
     // longer has was deleted outside this tool. Only this folder's records:
     // the index is the whole player's. Only records as they were when this
     // looked: a copy running beside it may have added one since.
-    await pruneIndex(dev, new Set(out.map((e) => e.name)), idx, subdir);
+    await pruneIndex(dev, new Set(out.map((e) => nfc(e.name))), idx, subdir);
     return out;
   }
 
@@ -953,7 +971,7 @@
     const byKey = new Map();
     for (const i of serverItems) if (i.id) byId.set(i.id, i);
     for (const i of serverItems) {
-      const n = targetName(i, template);
+      const n = nfc(targetName(i, template));
       if (!byName.has(n)) byName.set(n, i);
       const key = normKey(i.title, i.author);
       const k = JSON.stringify(key);
@@ -967,7 +985,7 @@
       let how = null;
       if (e.itemId && byId.has(e.itemId)) { item = byId.get(e.itemId); how = "id"; }
       if (!item) {
-        const s = e.kind === "file" ? stem(e.name) : e.name;
+        const s = nfc(e.kind === "file" ? stem(e.name) : e.name);
         if (byName.has(s)) { item = byName.get(s); how = "name"; }
       }
       if (!item && (e.title || e.author)) {
@@ -1151,15 +1169,35 @@
     return String((e && e.message) || e);
   }
 
+  /** sync._listed: each name in the books folder by its composed form. */
+  async function listed(root) {
+    const m = new Map();
+    if (root) for (const [name] of await sortedChildren(root)) m.set(nfc(name), name);
+    return m;
+  }
+
+  /** index.find: a record by the name as given or composed. */
+  function findRec(entries, name) {
+    if (Object.prototype.hasOwnProperty.call(entries, name)) return entries[name];
+    const k = Object.keys(entries).find((n) => nfc(n) === nfc(name));
+    return k === undefined ? null : entries[k];
+  }
+
   async function alreadyOnDevice(dev, root, item, subdir) {
     const idx = (await loadIndex(dev)).entries;
+    const there = await listed(root);
     for (const [name, rec] of Object.entries(idx)) {
       // The key is the player's own, and the name found here is written to
       // and deleted in: one that leads out of the books folder is no place
       // of this book's.
       // A record of another books folder is of a book there, not here.
       if (!validName(name) || !inFolder(rec, subdir)) continue;
-      if (rec && rec.itemId && rec.itemId === item.id && (await child(root, name))) return name;
+      if (rec && rec.itemId && rec.itemId === item.id) {
+        if (await child(root, name)) return name;
+        // Listed decomposed where the record has it composed: the player's
+        // own name is the one the book is reached by.
+        if (there.has(nfc(name))) return there.get(nfc(name));
+      }
     }
     return null;
   }
@@ -1168,13 +1206,15 @@
   async function takenNames(dev, root, subdir) {
     const taken = new Map();
     if (!root) return taken;
+    const there = new Set();
     for (const [name, h] of await sortedChildren(root)) {
-      taken.set(h.kind === "file" ? stem(name) : name, null);
+      there.add(nfc(name));
+      taken.set(nfc(h.kind === "file" ? stem(name) : name), null);
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
       if (validName(name) && rec && inFolder(rec, subdir) && rec.itemId
-          && (await child(root, name))) {
-        taken.set(rec.kind === "file" ? stem(name) : name, rec.itemId);
+          && ((await child(root, name)) || there.has(nfc(name)))) {
+        taken.set(nfc(rec.kind === "file" ? stem(name) : name), rec.itemId);
       }
     }
     return taken;
@@ -1190,7 +1230,7 @@
 
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item, opts.subdir);
     let haveNames = [];
-    const was = have ? ((await loadIndex(dev)).entries[have] || {}) : null;
+    const was = have ? (findRec((await loadIndex(dev)).entries, have) || {}) : null;
     // Changed on the server since it was copied: fetched again and compared,
     // and only what differs is written, as a forced copy does. Skipping it
     // would leave "Update on player" doing nothing, for good.

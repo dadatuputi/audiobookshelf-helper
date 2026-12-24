@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import index as index_mod
 from . import tags as tags_mod
-from .naming import AUDIO_EXT, norm_key, safe_subdir, target_name
+from .naming import AUDIO_EXT, nfc, norm_key, safe_subdir, target_name
 
 INDEX_DIRNAME = ".absh"
 
@@ -98,6 +98,11 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         return []
 
     idx = index_mod.load(device_path).get("entries", {})
+    # By the name composed: the player may list it decomposed (naming.nfc).
+    # The first of two keys that compose alike wins, as folder.js has it.
+    by_nfc = {}
+    for k, v in idx.items():
+        by_nfc.setdefault(nfc(k), v)
     out = []
     for p in sorted(root.iterdir()):
         if p.name.startswith(".") or p.name == INDEX_DIRNAME or p.is_symlink():
@@ -118,7 +123,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         # The index is the player's own file, so anything may be in it: a
         # record that is not an object is no record, and files that are not a
         # list say nothing of tags. folder.js reads it the same way.
-        rec = idx.get(p.name)
+        rec = by_nfc.get(nfc(p.name))
         if isinstance(rec, dict) and rec and index_mod.in_folder(rec, subdir):
             files = rec.get("files") if isinstance(rec.get("files"), list) else []
             entry.update({"itemId": _item_id(rec), "title": rec.get("title") or p.stem,
@@ -144,7 +149,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
     # longer has was deleted outside this tool; stop reporting it. Only this
     # folder's records: the index is the whole player's. Only records as they
     # were when this looked: a copy running beside it may have added one since.
-    index_mod.prune(device_path, {e["name"] for e in out}, seen=idx, subdir=subdir)
+    index_mod.prune(device_path, {nfc(e["name"]) for e in out}, seen=idx, subdir=subdir)
     return out
 
 
@@ -175,7 +180,7 @@ def diff(server_items, device_entries, folder_template="{author} - {title}"):
     by_name = {}
     by_key = {}
     for i in server_items:
-        by_name.setdefault(target_name(i, folder_template), i)
+        by_name.setdefault(nfc(target_name(i, folder_template)), i)
         k = norm_key(i.get("title"), i.get("author"))
         if k is not None:
             by_key.setdefault(k, i)
@@ -189,7 +194,7 @@ def diff(server_items, device_entries, folder_template="{author} - {title}"):
         if e.get("itemId") and e["itemId"] in by_id:
             item, how = by_id[e["itemId"]], "id"
         if item is None:
-            stem = Path(e["name"]).stem if e["kind"] == "file" else e["name"]
+            stem = nfc(Path(e["name"]).stem if e["kind"] == "file" else e["name"])
             if stem in by_name:
                 item, how = by_name[stem], "name"
         if item is None and (e.get("title") or e.get("author")):
