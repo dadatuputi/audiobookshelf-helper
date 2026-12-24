@@ -1266,6 +1266,109 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* Only copies follow the player chosen now. A removal names its book as
+   * the player it was confirmed for lists it, and the same book has that
+   * name on any player: moved along, it deleted the book from the new one. */
+  test("a removal queued for the player that went away is not moved to the one chosen now",
+    async () => {
+      for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+      const other = mkdtempSync(join(tmpdir(), "absh-moved-"));
+      mkdirSync(join(other, "AUDIOBOOKS"));
+      mkdirSync(join(other, ".absh"));
+      const keep = "Same Name.m4a";
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      writeFileSync(join(env.dev, "AUDIOBOOKS", keep), "on the first player");
+      writeFileSync(join(other, "AUDIOBOOKS", keep), "on the second player");
+      const [first, second] = BOOKS;
+      DOWNLOAD_DELAY[second.id] = 4000;
+      const page = await env.ctx.newPage();
+      await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+      try {
+        await page.evaluate(async ({ books, keep }) => {
+          await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+            items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+          await chrome.runtime.sendMessage({ type: "jobAdd", op: "remove", player: "test",
+            items: [{ key: keep, ref: keep, title: "Same Name" }] });
+        }, { books: [first, second], keep });
+        await expect.poll(() => deviceFiles(env.dev).length, { timeout: 30_000 }).toBe(2);
+        rmSync(env.dev, { recursive: true, force: true });
+        await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+          .then((r) => !!(r.data && r.data.paused))), { timeout: 30_000 }).toBe(true);
+        DOWNLOAD_DELAY[second.id] = 0;
+
+        await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+        const pop = await env.ctx.newPage();
+        await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+        const here = pop.locator("#jobHere");
+        await expect(here).toBeVisible({ timeout: 20_000 });
+        await here.click();
+        // The copy went on to the new player; the removal did not.
+        await expect(pop.locator("#jobBox")).toContainText("1 failed", { timeout: 40_000 });
+        await expect(pop.locator("#jobSub")).toContainText(
+          "Same Name: not removed: it was asked for test, not the player chosen now");
+        if (process.env.ABSH_SHOTS) {
+          await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-moved-removal-dropped.png") });
+          await pop.emulateMedia({ colorScheme: "dark" });
+          await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-moved-removal-dropped-dark.png") });
+          await pop.emulateMedia({ colorScheme: "light" });
+        }
+        expect(deviceFiles(other)).toEqual([`${second.author} - ${second.title}.m4a`, keep]);
+        expect(readFileSync(join(other, "AUDIOBOOKS", keep), "utf8")).toBe("on the second player");
+        await pop.close();
+      } finally {
+        delete DOWNLOAD_DELAY[second.id];
+        mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+        await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+        await page.close();
+        rmSync(other, { recursive: true, force: true });
+      }
+    });
+
+  /* A paused run of removals alone is all dropped when sent to the player
+   * chosen now. Nothing is left to run, so the run ends there, and says so:
+   * it had ended with no summary at all, as if nothing had been asked. */
+  test("a paused run of removals alone, sent to the player chosen now, ends saying none was done",
+    async () => {
+      const other = mkdtempSync(join(tmpdir(), "absh-moved-"));
+      mkdirSync(join(other, "AUDIOBOOKS"));
+      mkdirSync(join(other, ".absh"));
+      const keep = "Same Name.m4a";
+      writeFileSync(join(other, "AUDIOBOOKS", keep), "on the second player");
+      rmSync(env.dev, { recursive: true, force: true });
+      const page = await env.ctx.newPage();
+      await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+      try {
+        await page.evaluate(async (keep) => {
+          await chrome.runtime.sendMessage({ type: "jobAdd", op: "remove", player: "test",
+            items: [{ key: keep, ref: keep, title: "Same Name" }] });
+        }, keep);
+        await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+          .then((r) => !!(r.data && r.data.paused))), { timeout: 30_000 }).toBe(true);
+
+        await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+        const pop = await env.ctx.newPage();
+        await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+        const here = pop.locator("#jobHere");
+        await expect(here).toBeVisible({ timeout: 20_000 });
+        await here.click();
+        await expect(pop.locator("#jobHead")).toHaveText("Removed 0 of 1; 1 failed", { timeout: 20_000 });
+        await expect(pop.locator("#jobSub")).toContainText(
+          "Same Name: not removed: it was asked for test, not the player chosen now");
+        const state = await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+          .then((r) => r.data));
+        expect(state.paused).toBeFalsy();
+        expect(state.last.op).toBe("remove");
+        expect(state.last.items.map((i) => i.state)).toEqual(["failed"]);
+        expect(readFileSync(join(other, "AUDIOBOOKS", keep), "utf8")).toBe("on the second player");
+        await pop.close();
+      } finally {
+        mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+        await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+        await page.close();
+        rmSync(other, { recursive: true, force: true });
+      }
+    });
+
   /* A player can mount where nothing marks it as one - an fstab line such
    * as /srv/player, a USB SSD Windows calls a fixed disk - and a release
    * install has no `absh config --device` to set it with. The run waits,

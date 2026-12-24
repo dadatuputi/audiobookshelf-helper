@@ -642,3 +642,66 @@ describe("the upload folder, as the helper's cmd_push picks it", () => {
     await expect(F.uploadFolder(c, "N", "fa2")).rejects.toThrow("no folder");
   });
 });
+
+/* The helper writes absh.log of what it changed; folder mode keeps the same
+   lines in the extension's storage, bounded, with names and never a path. */
+describe("folder mode keeps a record of what it removed and uploaded", () => {
+  const store = new Map();
+  const local = {
+    async get(defaults) {
+      const out = {};
+      for (const [k, v] of Object.entries(defaults)) out[k] = store.has(k) ? store.get(k) : v;
+      return out;
+    },
+    async set(o) { for (const [k, v] of Object.entries(o)) store.set(k, v); },
+  };
+  const book = async (dev, name) => {
+    const d = await (await dev.getDirectoryHandle("AUDIOBOOKS", { create: true }))
+      .getFileHandle(name, { create: true });
+    const w = await d.createWritable();
+    await w.write("audio");
+    await w.close();
+  };
+  const withStorage = async (fn) => {
+    const was = globalThis.browser;
+    globalThis.browser = { storage: { local } };
+    store.clear();
+    try { return await fn(); } finally { globalThis.browser = was; }
+  };
+
+  it("logs a removal, a refusal, an upload and a failed one, as absh.log does", async () => {
+    await withStorage(async () => {
+      const dev = new MemDir("PLAYER");
+      await book(dev, "A - One.m4a");
+      await book(dev, "B - Two.m4a");
+      const opts = { subdir: "AUDIOBOOKS", libraryId: "lib1", folderId: "fol1" };
+      await F.remove(dev, ["A - One.m4a", "../x"], opts);
+      const entries = await F.scan(dev, "AUDIOBOOKS", "{author} - {title}", false);
+      const ok = { async upload() { return { id: "li_new" }; } };
+      await F.push(ok, entries, opts);
+      const refused = { async upload() { throw new F.AbsError("http://abs.local said no", 403); } };
+      await F.push(refused, entries, opts);
+      const lines = (await F.loadActions()).map((l) => l.replace(/^\S+ /, ""));
+      expect(lines).toEqual([
+        'remove player="PLAYER" name="AUDIOBOOKS/A - One.m4a"',
+        'remove refused player="PLAYER" name="../x" why="refusing a name that is not a single entry"',
+        'push title="B - Two" files=["B - Two.m4b"] library="lib1" folder="fol1"',
+        'push failed title="B - Two" library="lib1" status=403',
+      ]);
+      expect((await F.loadActions())[0]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ remove /);
+    });
+  });
+
+  it("keeps only the last 200 lines", async () => {
+    await withStorage(async () => {
+      store.set("folderActions", Array.from({ length: 200 }, (_, i) => `old ${i}`));
+      const dev = new MemDir("PLAYER");
+      await book(dev, "A - One.m4a");
+      await F.remove(dev, ["A - One.m4a"], { subdir: "AUDIOBOOKS" });
+      const lines = await F.loadActions();
+      expect(lines.length).toBe(200);
+      expect(lines[0]).toBe("old 1");
+      expect(lines[199]).toMatch(/remove player="PLAYER"/);
+    });
+  });
+});

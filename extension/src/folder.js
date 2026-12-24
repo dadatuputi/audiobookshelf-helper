@@ -1890,6 +1890,48 @@
     return rep;
   }
 
+  /* ------------------------------------------------------ the record
+   * absh/actionlog.py keeps absh.log of what the helper changed. Chrome has
+   * no file of its own to write, so folder mode keeps the same lines in the
+   * extension's storage, where pages can read them (storage.local is held
+   * to the extension's own pages: background.js TRUSTED_CONTEXTS). The same
+   * actions and fields, key="value" with JSON-string values; only names -
+   * the player's folder name, book and file names, server ids - and never
+   * a path, the key or the server's address. The last ACTIONS_KEPT lines. */
+  const ACTIONS_KEY = "folderActions";
+  const ACTIONS_KEPT = 200;
+
+  /* Python's json.dumps, as actionlog writes a value: a list with ", "
+     between its items. Only strings, numbers and lists of them are logged. */
+  const jsonText = (v) => (Array.isArray(v) ? `[${v.map(jsonText).join(", ")}]` : JSON.stringify(v));
+
+  /** actionlog.record. Never throws: the record of an action going wrong
+   *  must not stop the action. */
+  async function recordActions(lines) {
+    const store = root.browser && root.browser.storage && root.browser.storage.local;
+    if (!store || !lines.length) return;
+    const at = utcNow();
+    const text = lines.map(([action, details]) => `${at} ${action} ` +
+      Object.entries(details).filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => `${k}=${jsonText(v)}`).join(" "));
+    try {
+      // One change at a time, as the index's: two at once would each keep
+      // only its own lines.
+      await indexChange(async () => {
+        const { [ACTIONS_KEY]: had } = await store.get({ [ACTIONS_KEY]: [] });
+        const all = (Array.isArray(had) ? had : []).concat(text);
+        await store.set({ [ACTIONS_KEY]: all.slice(-ACTIONS_KEPT) });
+      });
+    } catch { /* not kept, as absh.log lets a line go */ }
+  }
+
+  async function loadActions() {
+    const store = root.browser && root.browser.storage && root.browser.storage.local;
+    if (!store) return [];
+    const { [ACTIONS_KEY]: had } = await store.get({ [ACTIONS_KEY]: [] });
+    return Array.isArray(had) ? had.filter((l) => typeof l === "string") : [];
+  }
+
   async function pushEntry(c, entry, opts, rep, emit) {
     const title = entry.title || stem(entry.name);
     const author = entry.author || "";
@@ -1921,8 +1963,12 @@
     } catch (e) {
       if (!(e instanceof AbsError)) throw e;
       rep.fail(title, `upload failed - ${e.message}`);
+      // The status alone: the error's words can carry the server's address.
+      await recordActions([["push failed", { title, library: opts.libraryId, status: e.status }]]);
       return null;
     }
+    await recordActions([["push", { title, files: upload.map(([n]) => n), library: opts.libraryId,
+                                    folder: opts.folderId }]]);
     rep.uploaded += 1;
     rep.books += 1;
     return title;
@@ -1982,6 +2028,13 @@
       }
     }
     rep.book = null;
+    // Named as the player shows them, under the player's folder name, as
+    // sync.remove logs them.
+    const where = String(opts.subdir || "").replace(/^[/\\]+|[/\\]+$/g, "");
+    await recordActions([
+      ...rep.removed.map((n) => ["remove", { player: dev.name, name: where ? `${where}/${n}` : n }]),
+      ...Object.entries(rep.failed).map(([n, why]) => ["remove refused", { player: dev.name, name: n, why }]),
+    ]);
     if (rep.removed.length) await forgetIndex(dev, rep.removed);
     return rep;
   }
@@ -2263,7 +2316,7 @@
     // tags and downloads
     readTags, readBook, downloadName, audioFiles,
     // the device
-    scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex,
+    scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex, loadActions,
     client, settings, run, AbsError,
     // the stored handle
     loadHandle, saveHandle, forgetHandle, loadStamp, handleState,

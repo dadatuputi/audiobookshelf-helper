@@ -76,7 +76,14 @@
       h("div", { id: "folderUse", class: "hint" }),
       h("label", { class: "chk" },
         h("input", { type: "checkbox", id: "folderAlways" }),
-        h("span", {}, "Use this folder even when the helper is installed")));
+        h("span", {}, "Use this folder even when the helper is installed")),
+      // What folder mode changed on the player, as the helper's absh.log
+      // says what the helper changed.
+      h("details", { id: "folderLog" },
+        h("summary", { class: "hint" }, "What Chrome removed and uploaded"),
+        h("div", { class: "hint" }, "Newest first. Kept in the extension, the last 200; " +
+                                    "book names only, no paths."),
+        h("ol", { id: "folderActions", class: "log" })));
     const sec = h("section", { class: "sec", id: "sec-folder", "data-state": "off" }, head, box);
     const group = $("optional");
     group.append(sec);
@@ -189,8 +196,16 @@
       }
     }
     $("folderUse").textContent = use;
+    await showActions();
     row(st);
     return st;
+  }
+
+  async function showActions() {
+    const lines = await F.loadActions().catch(() => []);
+    const list = $("folderActions");
+    list.replaceChildren(...(lines.length ? lines.slice().reverse().map((l) => h("li", {}, l))
+      : [h("li", { class: "hint" }, "Nothing yet.")]));
   }
 
   build();
@@ -233,6 +248,10 @@
   $("folderAlways").addEventListener("change", async () => {
     await browser.storage.local.set({ folderMode: $("folderAlways").checked ? "always" : "auto" });
     await refresh();
+  });
+
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.folderActions) showActions();
   });
 
   // No event says the player arrived or left, so look again whenever the user

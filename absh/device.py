@@ -40,13 +40,75 @@ def books_subdir(device_path, subdir):
     if old == new or safe_subdir(old.as_posix()) != old:
         return subdir
     base = Path(device_path)
-    if (base / old).is_dir() and not (base / new).is_dir():
+    if _plain_dir(base, base / old) and not _plain_dir(base, base / new):
         return old.as_posix()
     return subdir
 
 
+class LinkOnPlayer(ValueError):
+    """A link on the player where the books folder, a book or one of its
+    files should be. The player is someone else's disk: a stick formatted
+    ext4, HFS+ or APFS can hold a link to anywhere on this machine, and
+    followed, remove deleted ~/Music through an AUDIOBOOKS that led to ~,
+    and pull wrote the server's bytes over a file a book's name led to."""
+
+
+# lstat does not call a Windows junction (a link to a folder that needs no
+# privilege to make) a link before Python 3.12, so the reparse tag is read as
+# well. The tag, not the reparse-point attribute: OneDrive placeholders and
+# deduplicated files carry that attribute too, and are plain files. The stat
+# module names these tags only on Windows; the values are Windows' own.
+_LINK_TAGS = (getattr(stat, "IO_REPARSE_TAG_SYMLINK", 0xA000000C),
+              getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003))
+
+
+def is_link(p):
+    """Whether `p` itself is a link of any kind, not what it leads to."""
+    try:
+        st = os.lstat(p)
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) in _LINK_TAGS
+
+
+def link_under(base, path):
+    """The first part of `path`, from folder `base` down, that is a link, as
+    a "/"-joined path from `base`; or None. `base` itself, the player's own
+    folder, is the person's choice and is not looked at: /Volumes/PLAYER or
+    a macOS /tmp is a link above it and harmless."""
+    base, path = Path(base), Path(path)
+    cur = base
+    for part in path.relative_to(base).parts:
+        cur = cur / part
+        if is_link(cur):
+            return cur.relative_to(base).as_posix()
+    return None
+
+
+def refuse_links(base, path):
+    """Raise LinkOnPlayer if any part of `path` below `base` is a link. Said
+    by its place on the player alone: the rest of the path is the person's."""
+    hit = link_under(base, path)
+    if hit is not None:
+        raise LinkOnPlayer(f"\"{hit}\" on the player is a link; it is left alone, "
+                           f"and nothing is read or written through it")
+
+
+def _plain_dir(base, p):
+    """Whether `p` is a folder reached from `base` through no link."""
+    try:
+        return link_under(base, p) is None and stat.S_ISDIR(os.lstat(p).st_mode)
+    except (OSError, ValueError):
+        return False
+
+
 def device_root(device_path, subdir):
-    return Path(device_path) / safe_subdir(subdir)
+    """The books folder on the player. Refused (LinkOnPlayer) when it, or a
+    folder on the way to it, is a link: every look, copy and removal starts
+    here, and through a link would act on whatever it leads to."""
+    root = Path(device_path) / safe_subdir(subdir)
+    refuse_links(device_path, root)
+    return root
 
 
 def hidden(rel):
@@ -74,6 +136,8 @@ def _dir_stats(d):
     through a linked folder."""
     found = []
     for top, dirs, names in os.walk(d, followlinks=False):
+        # followlinks=False still walks into a Windows junction.
+        dirs[:] = [n for n in dirs if not is_link(Path(top) / n)]
         found += [Path(top) / n for n in names]
     total = count = 0
     files = []
@@ -127,7 +191,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         by_nfc.setdefault(nfc(k), v)
     out = []
     for p in sorted(root.iterdir()):
-        if p.name.startswith(".") or p.name == INDEX_DIRNAME or p.is_symlink():
+        if p.name.startswith(".") or p.name == INDEX_DIRNAME or is_link(p):
             continue
         if p.is_dir():
             size, count, files = _dir_stats(p)
