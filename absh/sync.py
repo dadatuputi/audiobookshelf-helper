@@ -12,13 +12,15 @@ pull   server -> device   (download)
 push   device -> server   (upload, undoing the .m4a rename on the way)
 remove device            (delete, with hard containment checks)
 """
+import contextlib
 import os
-import re
 import shutil
 import tempfile
 import time
 import unicodedata
 import zipfile
+from email.message import Message
+from email.utils import collapse_rfc2231_value
 from pathlib import Path
 
 from . import config as config_mod
@@ -26,7 +28,7 @@ from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
-from .device import device_root, stale
+from .device import device_root, regular, stale
 from .naming import (AUDIO_EXT, MAX_NAME, clean, fit, free_name, out_ext, size, source_ext,
                      target_name)
 
@@ -50,19 +52,26 @@ def device_present(device_path):
     return Path(device_path).is_dir()
 
 
-def _write_whole(dst, fill):
+def _write_whole(dst, fill, wanted=None):
     """Fill `dst` under a hidden name beside it, then rename it into place.
 
     Copying straight to the real name left half a book there when the player
     was unplugged, and a file that exists is a file that is skipped next
     time - so a book stayed a chapter short for good. A rename on the same
     drive is all or nothing; the hidden file, if any, goes.
+
+    `wanted`, given the whole hidden file, says whether it is to replace
+    `dst`; if not, it goes and `dst` stays. Whether it was put in place.
     """
     part = dst.with_name(PART + dst.name)
     try:
         with open(part, "wb") as out:
             fill(out)
+        if wanted is not None and not wanted(part):
+            part.unlink()
+            return False
         os.replace(part, dst)
+        return True
     except BaseException:
         try:
             part.unlink()
@@ -206,11 +215,21 @@ def pull_book(client, item, opts, report, emit=_noop):
     if kind == "dir" and was.get("kind") == "dir":
         _drop_leftovers(root / entry_name, was, {p.name for p in written})
 
-    index_mod.record(opts["devicePath"], entry_name, item,
-                     [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
-                     kind, source_ext=src_ext, subdir=opts.get("subdir"))
+    _record(report, title, opts["devicePath"], entry_name, item,
+            [{"name": p.name, "size": p.stat().st_size} for p in written if p.exists()],
+            kind, src_ext, opts.get("subdir"))
     report["books"] += 1
     return entry_name
+
+
+def _record(report, title, device_path, entry_name, item, files, kind, src_ext, subdir):
+    """Write the book's record, and say so when it could not be: the book is
+    on the player, but without its record the next copy takes it for one
+    this tool did not copy and downloads it again in full."""
+    if not index_mod.record(device_path, entry_name, item, files, kind,
+                            source_ext=src_ext, subdir=subdir):
+        report.note(title, "copied, but the player's index (.absh/index.json) could not be "
+                           "written, so the next copy will download it again")
 
 
 def _valid_name(n):
@@ -263,6 +282,72 @@ def _put(dst, src_open, force, report):
         report["copied"] += 1
 
 
+def _download_name(disposition):
+    """The file name a Content-Disposition header gives, or None.
+
+    Read with the standard library's MIME parser, which decodes RFC 2231/5987
+    "filename*=UTF-8''..." values. When both forms are there, RFC 6266 4.3
+    says filename* wins: Audiobookshelf (through Express) puts a plain ASCII
+    fallback first, with "?" for whatever ASCII lacks."""
+    msg = Message()
+    msg["Content-Disposition"] = disposition
+    names = [v for k, v in msg.get_params([], header="content-disposition") if k == "filename"]
+    for v in names:
+        if isinstance(v, tuple):
+            return collapse_rfc2231_value(v)
+    return names[0] if names and names[0] else None
+
+
+def _download_one(r, srcname, root, name, rename, report, step, device_path, force, have,
+                  have_kind, have_names, title):
+    """Put a book that downloads as one file on the player, straight from the
+    response: kept whole in the system's temp folder first, a book of a few
+    GB filled memory where that folder is a RAM disk (Fedora, Arch), and
+    every byte was written twice. It goes under a hidden name until whole,
+    or, when it is there already and forced, only the sectors that differ
+    are written as it arrives."""
+    src_ext = Path(srcname).suffix.lower()
+    if src_ext not in AUDIO_EXT:
+        # One file that is not a book: a sign-in page from a proxy, say.
+        # Put on the player under the book's name it would be taken for
+        # the book, and never copied again.
+        report.fail(title, f"the download is not an audio file ({srcname or 'no name given'})")
+        return None
+    if not device_present(device_path):
+        raise DeviceGone()
+    ext = out_ext(srcname, rename)
+    if have_kind == "dir":
+        # One file now, in a folder of its own on the player: it stays
+        # there, as _pull_files keeps it, rather than land beside it.
+        target = root / name
+        target.mkdir(parents=True, exist_ok=True)
+        part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - size(ext))
+        dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
+                        else f"001 - {part}{ext}")
+        step(1, 1, dst.name)
+        _put(dst, lambda: contextlib.nullcontext(r), force, report)
+        return [dst], name, "dir", src_ext
+    dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    step(1, 1, dst.name)
+    if dst.exists() and not force:
+        # A file this tool did not record, under the name this book gets:
+        # the same size is taken for the book and left be, as before; any
+        # other is replaced once the download is whole.
+        had = dst.stat().st_size
+        if _write_whole(dst, lambda out: shutil.copyfileobj(r, out),
+                        wanted=lambda part: part.stat().st_size != had):
+            report["written"] += dst.stat().st_size
+            report["copied"] += 1
+        else:
+            report["skipped"] += 1
+    else:
+        # Forced, it is compared with what is there, and only what differs
+        # is written - a same-size file with the wrong bytes is put right.
+        _put(dst, lambda: contextlib.nullcontext(r), force, report)
+    return [dst], dst.name, "file", src_ext
+
+
 def _download(client, item, root, name, rename, report, step, device_path, force=False,
               have=None, have_kind=None, have_names=()):
     """Fetch over the API. One file, or a zip for a multi-file book.
@@ -281,85 +366,53 @@ def _download(client, item, root, name, rename, report, step, device_path, force
         step(0, 1, "downloading")
         with client.open_download(item["id"]) as r:
             ctype = (r.headers.get("Content-Type") or "").lower()
-            disp = r.headers.get("Content-Disposition") or ""
-            m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', disp)
-            srcname = m.group(1) if m else (title + ".bin")
+            srcname = _download_name(r.headers.get("Content-Disposition") or "") or ""
+            if "zip" not in ctype and not srcname.lower().endswith(".zip"):
+                return _download_one(r, srcname, root, name, rename, report, step, device_path,
+                                     force, have, have_kind, have_names, title)
+            # A zip is read out of order, from its directory at the end, so
+            # it is kept aside whole first. Nothing else is.
             tmp = _spool(r)
 
         if not device_present(device_path):
             raise DeviceGone()
-        if "zip" in ctype or srcname.lower().endswith(".zip"):
-            target = root / name
-            if have_kind != "file":
-                target.mkdir(parents=True, exist_ok=True)
-            written = []
-            src_ext = ""
-            with zipfile.ZipFile(tmp) as z:
-                members = [n for n in z.namelist() if Path(n).suffix.lower() in AUDIO_EXT]
-                if not members:
-                    report.fail(title, "download contained no audio files")
-                    return None
-                if have_kind == "file":
-                    # One file on the player. Still one on the server - zipped
-                    # because its folder holds a cover too - it goes over it;
-                    # more than one, and a folder made beside the file would
-                    # leave the book there twice, so as _pull_files says it.
-                    if len(members) != 1:
-                        _split_on_server(report, title, len(members))
-                        return None
-                    dst = root / have
-                    step(1, 1, dst.name)
-                    _put(dst, lambda: z.open(members[0]), force, report)
-                    return [dst], have, "file", Path(members[0]).suffix.lower()
-                keep = len(have_names) == len(members)
-                for i, member in enumerate(sorted(members), 1):
-                    src_ext = src_ext or Path(member).suffix.lower()
-                    ext = out_ext(member, rename)
-                    # Names are rebuilt from the index, never taken from the
-                    # archive, so a crafted zip cannot escape the target dir.
-                    part = fit(clean(Path(member).stem), MAX_NAME - 6 - size(ext))
-                    dst = target / (have_names[i - 1] if keep and _valid_name(have_names[i - 1])
-                                    else f"{i:03d} - {part}{ext}")
-                    step(i, len(members), dst.name)
-                    # One that exists is complete: a book cut off at file 20
-                    # carries on at 21. Forced, only what differs is written.
-                    _put(dst, lambda: z.open(member), force, report)
-                    written.append(dst)
-            return written, name, "dir", src_ext
-
-        src_ext = Path(srcname).suffix.lower()
-        ext = out_ext(srcname, rename)
-        if have_kind == "dir":
-            # One file now, in a folder of its own on the player: it stays
-            # there, as _pull_files keeps it, rather than land beside it.
-            target = root / name
+        target = root / name
+        if have_kind != "file":
             target.mkdir(parents=True, exist_ok=True)
-            part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - size(ext))
-            dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
-                            else f"001 - {part}{ext}")
-            step(1, 1, dst.name)
-            _put(dst, lambda: open(tmp, "rb"), force, report)
-            return [dst], name, "dir", src_ext
-        dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        step(1, 1, dst.name)
-        if dst.exists() and force:
-            # Forced: compared with what is there, and only what differs is
-            # written - a same-size file with the wrong bytes is put right.
-            with open(tmp, "rb") as src:
-                n = _diff_write(dst, src)
-            report["written"] += n
-            report["copied" if n else "skipped"] += 1
-        elif dst.exists() and dst.stat().st_size == tmp.stat().st_size:
-            report["skipped"] += 1
-        else:
-            # A move across drives is a copy, and a copy cut off midway would
-            # leave half a book under the real name.
-            with open(tmp, "rb") as src:
-                _write_whole(dst, lambda out: shutil.copyfileobj(src, out))
-            report["written"] += dst.stat().st_size
-            report["copied"] += 1
-        return [dst], dst.name, "file", src_ext
+        written = []
+        src_ext = ""
+        with zipfile.ZipFile(tmp) as z:
+            members = [n for n in z.namelist() if Path(n).suffix.lower() in AUDIO_EXT]
+            if not members:
+                report.fail(title, "download contained no audio files")
+                return None
+            if have_kind == "file":
+                # One file on the player. Still one on the server - zipped
+                # because its folder holds a cover too - it goes over it;
+                # more than one, and a folder made beside the file would
+                # leave the book there twice, so as _pull_files says it.
+                if len(members) != 1:
+                    _split_on_server(report, title, len(members))
+                    return None
+                dst = root / have
+                step(1, 1, dst.name)
+                _put(dst, lambda: z.open(members[0]), force, report)
+                return [dst], have, "file", Path(members[0]).suffix.lower()
+            keep = len(have_names) == len(members)
+            for i, member in enumerate(sorted(members), 1):
+                src_ext = src_ext or Path(member).suffix.lower()
+                ext = out_ext(member, rename)
+                # Names are rebuilt from the index, never taken from the
+                # archive, so a crafted zip cannot escape the target dir.
+                part = fit(clean(Path(member).stem), MAX_NAME - 6 - size(ext))
+                dst = target / (have_names[i - 1] if keep and _valid_name(have_names[i - 1])
+                                else f"{i:03d} - {part}{ext}")
+                step(i, len(members), dst.name)
+                # One that exists is complete: a book cut off at file 20
+                # carries on at 21. Forced, only what differs is written.
+                _put(dst, lambda: z.open(member), force, report)
+                written.append(dst)
+        return written, name, "dir", src_ext
 
     except DeviceGone:
         raise
@@ -411,12 +464,23 @@ def _full_item(client, item):
     return full if isinstance(full, dict) and embed.audio_files(full) else None
 
 
-def _blocks(src, size=BLOCK):
-    src.seek(0)
+def _blocks(src, size=None):
+    """`src` read in whole blocks, the last one shorter. A network stream
+    can hand over less than was asked for; a block made of what came is
+    still compared sector by sector from its start."""
+    size = size or BLOCK
     while True:
         chunk = src.read(size)
         if not chunk:
             return
+        if len(chunk) < size:
+            buf = bytearray(chunk)
+            while len(buf) < size:
+                more = src.read(size - len(buf))
+                if not more:
+                    break
+                buf += more
+            chunk = bytes(buf)
         yield chunk
 
 
@@ -433,17 +497,30 @@ def _put_changed(out, pos, data, old):
 
 
 def _diff_write(dst, src):
-    """Make `dst` equal to `src`, writing only the sectors that differ."""
+    """Make `dst` equal to `src`, writing only the sectors that differ.
+
+    `src` may be the download itself. One that drops partway has changed
+    some of the file and not the rest, and that file has the size of a
+    whole one: it is removed, so the next copy writes it again rather than
+    take it for whole."""
     written = 0
     pos = 0
-    with open(dst, "r+b") as out:
-        for block in _blocks(src):
-            out.seek(pos)
-            written += _put_changed(out, pos, block, out.read(len(block)))
-            pos += len(block)
-        out.seek(0, 2)
-        if out.tell() != pos:
-            out.truncate(pos)
+    try:
+        with open(dst, "r+b") as out:
+            for block in _blocks(src):
+                out.seek(pos)
+                written += _put_changed(out, pos, block, out.read(len(block)))
+                pos += len(block)
+            out.seek(0, 2)
+            if out.tell() != pos:
+                out.truncate(pos)
+    except BaseException:
+        if written:
+            try:
+                os.unlink(dst)
+            except OSError:
+                pass
+        raise
     return written
 
 
@@ -636,14 +713,9 @@ def _record_differs(rec, item, out_files):
             or any((rec.get(k) or "") != (item.get(k) or "") for k in ("title", "author", "series")))
 
 
-def _download_file(client, item_id, f, step_label, step, n, total):
-    step(n - 1, total, step_label)
-    with client.open_file(item_id, f["ino"]) as r:
-        return _spool(r)
-
-
 def _spool(r):
-    """Copy a download to a temp file of its own and return its path.
+    """Copy a download to a temp file of its own and return its path: for a
+    zip, which is read out of order.
 
     The caller removes it once it is on the player, but only learns its name
     from here: a download that drops partway is removed here, or it stays in
@@ -728,7 +800,6 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     out_files = []
     src_ext = ""
     changed = False
-    tmp = None
     asking = None
     try:
         for n, (f, dst) in enumerate(zip(files, dsts), 1):
@@ -750,23 +821,22 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                 continue
 
             asking = f
-            tmp = _download_file(client, item["id"], f, dst.name, step, n, len(files))
-            # Gone while it downloaded: stop, rather than make the player's
+            step(n - 1, len(files), dst.name)
+            # Gone since the last file: stop, rather than make the player's
             # folders again on this disk below.
             if not device_present(device_path):
                 raise DeviceGone()
             dst.parent.mkdir(parents=True, exist_ok=True)
-            with open(tmp, "rb") as src:
+            # Straight from the download to the player, as _download_one does.
+            with client.open_file(item["id"], f["ino"]) as src:
                 if here:
                     report["written"] += _diff_write(dst, src)
                     report["updated"] += 1
                 else:
-                    _write_whole(dst, lambda out: [out.write(b) for b in _blocks(src)])
-                    report["written"] += tmp.stat().st_size
+                    _write_whole(dst, lambda out: shutil.copyfileobj(src, out))
+                    report["written"] += dst.stat().st_size
                     report["copied"] += 1
             changed = True
-            tmp.unlink()
-            tmp = None
             record["size"] = dst.stat().st_size
             out_files.append(record)
     except DeviceGone:
@@ -785,12 +855,6 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                     "open the book there and choose Re-Scan")
         report.fail(title, why)
         return None
-    finally:
-        if tmp is not None:
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
 
     step(len(files), len(files), entry_name)
     unwritten = set()
@@ -822,8 +886,8 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     if kind == "dir" and rec:
         _drop_leftovers(root / entry_name, rec, {d.name for d in dsts})
     if changed or _record_differs(rec, item, out_files):
-        index_mod.record(device_path, entry_name, item, out_files, kind, source_ext=src_ext,
-                         subdir=opts.get("subdir"))
+        _record(report, title, device_path, entry_name, item, out_files, kind, src_ext,
+                opts.get("subdir"))
     if changed or not have:
         report["books"] += 1
     else:
@@ -871,7 +935,9 @@ def push_entry(client, entry, opts, report, emit=_noop):
         return None
 
     paths = [Path(p) for p in entry.get("paths", [])]
-    paths = [p for p in paths if p.is_file()]
+    # Only plain files: a link put there since the look could lead anywhere
+    # on this machine, and what it leads to would be uploaded.
+    paths = [p for p in paths if regular(p)]
     if not paths:
         report.fail(title, "no audio files found on the device")
         return None

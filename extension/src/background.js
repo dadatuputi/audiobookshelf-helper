@@ -51,6 +51,20 @@ function port() {
     }
     const p = PENDING.get(msg && msg.rid);
     if (!p) return;
+    // A slice of a reply too big for one message: kept until its done.
+    if (msg.event === "part") {
+      (p.parts = p.parts || []).push(msg.part);
+      return;
+    }
+    if (msg.event === "done" && msg.parts !== undefined) {
+      try {
+        msg = ABSH.joinParts(p.parts, msg);
+      } catch (e) {
+        PENDING.delete(msg.rid);
+        p.reject(e);
+        return;
+      }
+    }
     if (msg.event === "done") {
       PENDING.delete(msg.rid);
       // The host reports a refused command (device not mounted, bad name) as
@@ -118,7 +132,9 @@ function native(payload, onProgress) {
     const rid = ++RID;
     PENDING.set(rid, { resolve, reject, onProgress });
     try {
-      port().postMessage({ ...payload, rid, progress: !!onProgress });
+      // parts: this end can take a reply too big for one message in pieces.
+      // A helper that does not know the word ignores it.
+      port().postMessage({ ...payload, rid, progress: !!onProgress, parts: true });
     } catch (e) {
       PENDING.delete(rid);
       reject(e);

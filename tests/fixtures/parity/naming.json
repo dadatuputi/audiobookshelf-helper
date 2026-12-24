@@ -2092,40 +2092,18 @@
       "id": "bk_r",
       "title": "Redwall",
       "total": 1
-     },
-     {
-      "done": 1,
-      "event": "progress",
-      "file": "Brian Jacques - Redwall.bin",
-      "id": "bk_r",
-      "title": "Redwall",
-      "total": 1
      }
     ],
-    "index": {
-     "Brian Jacques - Redwall.bin": {
-      "author": "Brian Jacques",
-      "bytes": 300,
-      "files": [
-       {
-        "name": "Brian Jacques - Redwall.bin",
-        "size": 300
-       }
-      ],
-      "itemId": "bk_r",
-      "itemUpdatedAt": 0,
-      "kind": "file",
-      "series": "Redwall",
-      "sourceExt": ".bin",
-      "subdir": "AUDIOBOOKS",
-      "title": "Redwall"
-     }
-    },
+    "index": {},
     "report": {
-     "books": 1,
-     "copied": 1,
-     "errors": [],
-     "failed": {},
+     "books": 0,
+     "copied": 0,
+     "errors": [
+      "Redwall: the download is not an audio file (no name given)"
+     ],
+     "failed": {
+      "bk_r": "the download is not an audio file (no name given)"
+     },
      "freed": 0,
      "interrupted": [],
      "notes": [],
@@ -2134,12 +2112,8 @@
      "uploaded": 0
     },
     "tree": {
-     "dirs": [
-      "AUDIOBOOKS"
-     ],
-     "files": {
-      "AUDIOBOOKS/Brian Jacques - Redwall.bin": 300
-     }
+     "dirs": [],
+     "files": {}
     }
    },
    "items": [
@@ -2151,6 +2125,66 @@
     }
    ],
    "name": "no disposition at all",
+   "opts": {}
+  },
+  {
+   "downloads": {
+    "bk_r": {
+     "body": "PGh0bWw+c2lnbiBpbjwvaHRtbD4=",
+     "contentType": "audio/mp4",
+     "disposition": "attachment; filename=\"login.html\""
+    }
+   },
+   "expect": {
+    "events": [
+     {
+      "count": 1,
+      "event": "item",
+      "id": "bk_r",
+      "index": 1,
+      "op": "pull",
+      "title": "Redwall"
+     },
+     {
+      "done": 0,
+      "event": "progress",
+      "file": "downloading",
+      "id": "bk_r",
+      "title": "Redwall",
+      "total": 1
+     }
+    ],
+    "index": {},
+    "report": {
+     "books": 0,
+     "copied": 0,
+     "errors": [
+      "Redwall: the download is not an audio file (login.html)"
+     ],
+     "failed": {
+      "bk_r": "the download is not an audio file (login.html)"
+     },
+     "freed": 0,
+     "interrupted": [],
+     "notes": [],
+     "removed": [],
+     "skipped": 0,
+     "uploaded": 0
+    },
+    "tree": {
+     "dirs": [],
+     "files": {}
+    }
+   },
+   "items": [
+    {
+     "author": "Brian Jacques",
+     "id": "bk_r",
+     "series": "Redwall",
+     "title": "Redwall"
+    }
+   ],
+   "name": "a single file that is not audio",
    "opts": {}
   },
   {

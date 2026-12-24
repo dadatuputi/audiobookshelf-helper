@@ -1225,3 +1225,74 @@ class TestADroppedDownloadLeavesNoTempFile(unittest.TestCase):
         self.assertEqual(rep["copied"], 0)
         self.assertEqual(len(rep["errors"]), 1)
         self.assertEqual(list(self.spool.iterdir()), [])
+
+
+class TestDownloadsGoStraightToThePlayer(unittest.TestCase):
+    """A download used to be put whole in the system's temp folder first.
+    Where that is a RAM disk (Fedora, Arch) a book of a few GB filled
+    memory, and every byte was written twice. A single file goes straight
+    to the player now; only a zip, which has to be read out of order, is
+    kept aside first."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.dev = self.tmp / "dev"
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        self.opts = {"devicePath": str(self.dev), "subdir": "AUDIOBOOKS", "renameM4b": False,
+                     "folderTemplate": "{author} - {title}", "writeTags": False}
+        patcher = mock.patch.object(sync.tempfile, "NamedTemporaryFile",
+                                    side_effect=AssertionError("kept in the temp folder"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def book(self):
+        return self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower.m4b"
+
+    def pull(self, client, **kw):
+        rep = sync.pull(client, [ITEM], dict(self.opts, **kw))
+        self.assertEqual(rep["errors"], [])
+        return rep
+
+    def test_per_file(self):
+        s = Server({"111": book_file()})
+        self.assertEqual(self.pull(s)["copied"], 1)
+        self.assertEqual(self.book().read_bytes(), book_file())
+        s.change("111", book_file(tags="new"))
+        rep = self.pull(s)
+        self.assertEqual((rep["updated"], rep["written"]), (1, TAG_AREA))
+        self.assertEqual(self.book().read_bytes(), book_file(tags="new"))
+        self.assertEqual([p.name for p in (self.dev / "AUDIOBOOKS").iterdir()], [self.book().name])
+
+    def test_whole_book(self):
+        body = {"data": book_file()}
+
+        class Old:
+            def open_download(self, item_id, timeout=None):
+                r = Resp(body["data"])
+                r.headers = {"Content-Type": "audio/mp4",
+                             "Content-Disposition": 'attachment; filename="Mossflower.m4b"'}
+                return r
+        self.assertEqual(self.pull(Old())["copied"], 1)
+        body["data"] = book_file(tags="new")
+        rep = self.pull(Old(), force=True)
+        self.assertEqual(rep["written"], TAG_AREA)
+        self.assertEqual(self.book().read_bytes(), book_file(tags="new"))
+        self.assertEqual([p.name for p in (self.dev / "AUDIOBOOKS").iterdir()], [self.book().name])
+
+    def test_a_download_dropped_while_its_changes_are_written_leaves_no_mixed_file(self):
+        """Compared and written as it arrives, a download that drops partway
+        has changed some of the file and not the rest. Left there, that
+        file looks whole; gone, the next copy puts it right."""
+        s = Server({"111": book_file()})
+        self.pull(s)
+        new = book_file(audio=bytes(reversed(AUDIO)), tags="new")
+        s.change("111", new)
+        s.open_file = lambda item_id, ino, timeout=None: Breaks(new[:TAG_AREA * 2])
+        with mock.patch.object(sync, "BLOCK", TAG_AREA):
+            rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual(len(rep["errors"]), 1)
+        self.assertFalse(self.book().exists(), "a file part old and part new was left")
+        del s.open_file
+        self.pull(s)
+        self.assertEqual(self.book().read_bytes(), new)
