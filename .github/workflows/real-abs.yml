@@ -115,6 +115,18 @@ jobs:
           path: .abs-real/abs
           key: abs-${{ runner.os }}-${{ steps.abs.outputs.ref }}-${{ steps.abs.outputs.sha }}-${{ hashFiles('tests/real/setup.mjs') }}
 
+      # Ubuntu's ffmpeg, from the signed archive, rather than an unpinned
+      # binary from npm. setup.mjs passes these on to Audiobookshelf.
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          {
+            echo "FFMPEG_PATH=$(command -v ffmpeg)"
+            echo "FFPROBE_PATH=$(command -v ffprobe)"
+          } >> "$GITHUB_ENV"
+          ffmpeg -hide_banner -version | head -1
+
       - name: Build and seed Audiobookshelf ${{ steps.abs.outputs.ref }}
         env:
           ABS_REF: ${{ steps.abs.outputs.ref }}

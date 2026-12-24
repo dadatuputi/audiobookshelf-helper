@@ -103,17 +103,25 @@ if (V3) {
 }
 
 // Audiobookshelf downloads ffmpeg/ffprobe from GitHub releases on first run,
-// which a locked-down network blocks. These ship as npm packages instead.
-const ff = join(work, "ffbin");
-if (!existsSync(join(ff, "node_modules"))) {
-  mkdirSync(ff, { recursive: true });
-  writeFileSync(join(ff, "package.json"), '{"name":"ffbin","private":true}\n');
-  console.log("> installing ffmpeg/ffprobe");
-  run("npm", ["i", "--no-audit", "--no-fund",
-              "@ffmpeg-installer/ffmpeg", "@ffprobe-installer/ffprobe"], { cwd: ff });
+// which a locked-down network blocks, so it is given them: FFMPEG_PATH and
+// FFPROBE_PATH, the same variables Audiobookshelf itself reads. CI passes the
+// runner's apt ffmpeg there, signed by the distribution. Without them - a
+// local run - they come from npm, at exact versions so every run gets the
+// same binaries.
+let FFMPEG = process.env.FFMPEG_PATH;
+let FFPROBE = process.env.FFPROBE_PATH;
+if (!FFMPEG || !FFPROBE) {
+  const ff = join(work, "ffbin");
+  if (!existsSync(join(ff, "node_modules"))) {
+    mkdirSync(ff, { recursive: true });
+    writeFileSync(join(ff, "package.json"), '{"name":"ffbin","private":true}\n');
+    console.log("> installing ffmpeg/ffprobe");
+    run("npm", ["i", "--no-audit", "--no-fund", "--save-exact",
+                "@ffmpeg-installer/ffmpeg@1.1.0", "@ffprobe-installer/ffprobe@2.1.2"], { cwd: ff });
+  }
+  FFMPEG = join(ff, "node_modules/@ffmpeg-installer/linux-x64/ffmpeg");
+  FFPROBE = join(ff, "node_modules/@ffprobe-installer/linux-x64/ffprobe");
 }
-const FFMPEG = join(ff, "node_modules/@ffmpeg-installer/linux-x64/ffmpeg");
-const FFPROBE = join(ff, "node_modules/@ffprobe-installer/linux-x64/ffprobe");
 
 for (const d of [join(data, "config"), join(data, "metadata"),
                  join(data, "books/Brian Jacques/Redwall"),
