@@ -229,6 +229,14 @@ class _KeySafeRedirect(urllib.request.HTTPRedirectHandler):
 _open = urllib.request.build_opener(_KeySafeRedirect).open
 
 
+def _seg(value):
+    """`value` as one segment of a URL's path. quote() keeps "/" by default,
+    so an id from a library page such as "../../me" added segments of its
+    own to a request that carries the key; nothing is kept here, as
+    encodeURIComponent keeps nothing in folder.js."""
+    return urllib.parse.quote(str(value), safe="")
+
+
 class Client:
     """A thin Audiobookshelf client.
 
@@ -313,14 +321,14 @@ class Client:
 
     def library_folders(self, library_id):
         """Folders a library watches - upload needs one to put the book in."""
-        d = self._json(f"/api/libraries/{urllib.parse.quote(str(library_id))}")
+        d = self._json(f"/api/libraries/{_seg(library_id)}")
         lib = d.get("library", d)
         return [{"id": f.get("id"), "fullPath": f.get("fullPath")}
                 for f in (lib.get("folders") or [])]
 
     def items(self, library_id):
         """Every book in a library, flattened to what this tool needs."""
-        path = (f"/api/libraries/{urllib.parse.quote(str(library_id))}"
+        path = (f"/api/libraries/{_seg(library_id)}"
                 f"/items?limit=0&minified=1")
         d = self._json(path)
         return [normalize_item(it) for it in (d.get("results") or [])]
@@ -334,45 +342,43 @@ class Client:
     def group_ids(self, kind, group_id, library_id=None):
         """The library item ids a series, author, collection or playlist page
         shows, in its order. Podcast episodes in a playlist are left out."""
-        q = urllib.parse.quote
         if kind == "authors":
-            d = self._json(f"/api/authors/{q(str(group_id))}?include=items")
+            d = self._json(f"/api/authors/{_seg(group_id)}?include=items")
             return [it.get("id") for it in (d.get("libraryItems") or []) if it.get("id")]
         if kind == "series":
             enc = base64.b64encode(str(group_id).encode("utf-8")).decode("ascii")
-            d = self._json(f"/api/libraries/{q(str(library_id))}/items?limit=0&minified=1"
-                           f"&filter={kind}.{q(enc, safe='')}")
+            d = self._json(f"/api/libraries/{_seg(library_id)}/items?limit=0&minified=1"
+                           f"&filter={kind}.{_seg(enc)}")
             return [it.get("id") for it in (d.get("results") or []) if it.get("id")]
         if kind == "collection":
-            d = self._json(f"/api/collections/{q(str(group_id))}")
+            d = self._json(f"/api/collections/{_seg(group_id)}")
             return [b.get("id") for b in (d.get("books") or []) if b.get("id")]
         if kind == "playlist":
-            d = self._json(f"/api/playlists/{q(str(group_id))}")
+            d = self._json(f"/api/playlists/{_seg(group_id)}")
             return [i.get("libraryItemId") for i in (d.get("items") or [])
                     if i.get("libraryItemId") and not i.get("episodeId")]
         raise AbsError(f"unknown kind of group: {kind}")
 
     def open_download(self, item_id, timeout=DOWNLOAD_TIMEOUT):
         """Open the download stream for an item. Caller closes it."""
-        return self._request(f"/api/items/{urllib.parse.quote(str(item_id))}/download",
+        return self._request(f"/api/items/{_seg(item_id)}/download",
                              timeout=timeout)
 
     def item(self, item_id):
         """One library item in full: every audio file with its inode, size
         and modification time, and the metadata Audiobookshelf would embed."""
-        return self._json(f"/api/items/{urllib.parse.quote(str(item_id))}?expanded=1")
+        return self._json(f"/api/items/{_seg(item_id)}?expanded=1")
 
     def open_file(self, item_id, ino, timeout=DOWNLOAD_TIMEOUT):
         """Open the download stream for one file of an item, by its inode."""
-        q = urllib.parse.quote
-        return self._request(f"/api/items/{q(str(item_id))}/file/{q(str(ino))}/download",
+        return self._request(f"/api/items/{_seg(item_id)}/file/{_seg(ino)}/download",
                              timeout=timeout)
 
     def embed_metadata(self, item_id):
         """Start Audiobookshelf's own Embed Metadata on a book: it writes the
         book's details, cover and chapters into its files in the library.
         Admins only. It runs as a task; see embedding()."""
-        with self._request(f"/api/tools/item/{urllib.parse.quote(str(item_id))}/embed-metadata",
+        with self._request(f"/api/tools/item/{_seg(item_id)}/embed-metadata",
                            data=b"", method="POST"):
             pass
 
