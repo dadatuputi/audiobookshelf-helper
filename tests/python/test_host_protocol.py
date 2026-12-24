@@ -373,6 +373,42 @@ class TestProgressOptIn(unittest.TestCase):
         self.assertEqual(cfg["subdir"], "AUDIOBOOKS")
 
 
+class TestKeyStaysWithItsServer(unittest.TestCase):
+    """The stored API key belongs to the stored server. A request that names
+    another server and no key must not have the stored one sent there."""
+
+    def setUp(self):
+        from unittest import mock
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        cfg = self.tmp / "config.json"
+        cfg.write_text(json.dumps({"absUrl": "http://abs.home:13378", "apiKey": "secret"}))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ABSH_")}
+        env["ABSH_CONFIG"] = str(cfg)
+        p = mock.patch.dict(os.environ, env, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_another_server_without_a_key_gets_no_key(self):
+        cfg = H.settings({"cmd": "libraries", "absUrl": "http://elsewhere.example", "apiKey": ""})
+        self.assertEqual(cfg["absUrl"], "http://elsewhere.example")
+        self.assertEqual(cfg["apiKey"], "")
+
+    def test_and_so_is_refused_before_anything_is_sent(self):
+        out = H.handle({"cmd": "libraries", "absUrl": "http://elsewhere.example"})
+        self.assertFalse(out["ok"])
+        self.assertIn("apiKey", out["error"])
+
+    def test_the_stored_server_keeps_its_key(self):
+        self.assertEqual(H.settings({"cmd": "ping"})["apiKey"], "secret")
+        cfg = H.settings({"cmd": "ping", "absUrl": "http://abs.home:13378/", "apiKey": ""})
+        self.assertEqual(cfg["apiKey"], "secret")
+
+    def test_a_key_sent_with_the_request_is_used(self):
+        cfg = H.settings({"cmd": "ping", "absUrl": "http://elsewhere.example", "apiKey": "theirs"})
+        self.assertEqual(cfg["apiKey"], "theirs")
+
+
 class TestCopyAgain(unittest.TestCase):
     """The extension's Force copy sends force; a plain pull does not."""
 

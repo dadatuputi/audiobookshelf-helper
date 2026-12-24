@@ -81,10 +81,24 @@ def write_msg(obj, stream=None):
 
 
 # ------------------------------------------------------------------ helpers
+def _same_server(a, b):
+    return str(a or "").strip().rstrip("/") == str(b or "").strip().rstrip("/")
+
+
 def settings(msg):
-    """Request settings win; the config file fills the gaps."""
+    """Request settings win; the config file fills the gaps.
+
+    Except the API key, which belongs to the server it was stored with. A
+    request naming another server and no key of its own would otherwise send
+    the stored key to whatever server it named. It gets no key, and is
+    refused as not configured.
+    """
     supplied = {k: msg[k] for k in config_mod.DEFAULTS if k in msg and msg[k] not in (None, "")}
-    return config_mod.load(supplied)
+    stored = config_mod.load()
+    cfg = config_mod.load(supplied)
+    if "apiKey" not in supplied and not _same_server(cfg["absUrl"], stored["absUrl"]):
+        cfg["apiKey"] = ""
+    return cfg
 
 
 def client_for(cfg):
