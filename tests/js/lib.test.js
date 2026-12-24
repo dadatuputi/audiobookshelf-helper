@@ -78,6 +78,33 @@ describe("originPattern", () => {
   });
 });
 
+describe("staleGrants", () => {
+  const held = ["http://a/*", "http://a:13378/*", "https://a/*", "*://a/*",
+                "http://b/*", "*://*/*", "<all_urls>", "http://*.a/*"];
+  it("gives back every grant for the old host, whatever its port", () => {
+    expect(ABSH.staleGrants(held, "http://a:13378/abs", "https://b.example"))
+      .toEqual(["http://a/*", "http://a:13378/*", "*://a/*"]);
+  });
+  it("keeps one the new server is covered by", () => {
+    // http to https on the same host: *://a/* is what https://a runs on.
+    expect(ABSH.staleGrants(held, "http://a", "https://a:8443"))
+      .toEqual(["http://a/*", "http://a:13378/*"]);
+    // A grant for one port does not cover another.
+    expect(ABSH.staleGrants(["http://a:1/*", "http://a/*"], "http://a:1", "http://a:2"))
+      .toEqual(["http://a:1/*"]);
+  });
+  it("matches hosts exactly, with IPv6 and case alike", () => {
+    expect(ABSH.staleGrants(["http://[::1]/*", "http://[::1]:9/*", "http://aa/*"],
+                            "http://[::1]:9", "http://x")).toEqual(["http://[::1]/*", "http://[::1]:9/*"]);
+    expect(ABSH.staleGrants(["http://media.local/*"], "http://MEDIA.local", "")).toEqual(["http://media.local/*"]);
+  });
+  it("gives back nothing for an old URL that was never usable", () => {
+    expect(ABSH.staleGrants(held, "", "http://a")).toEqual([]);
+    expect(ABSH.staleGrants(held, "not a url", "http://a")).toEqual([]);
+    expect(ABSH.staleGrants(undefined, "http://a", "http://b")).toEqual([]);
+  });
+});
+
 describe("libraryPattern", () => {
   // Audiobookshelf is commonly reached through a reverse proxy that puts it
   // under a path. The browser URL then carries that prefix whether or not the

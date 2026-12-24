@@ -1302,34 +1302,32 @@ if (browser.runtime.onStartup) {
   browser.runtime.onStartup.addListener(() => { syncContentScript(); });
 }
 /* Access is for the server in use, not every server ever typed in. When the
- * URL moves to another host, the grant for the old one is given back, so
- * the extension stops holding access to a server it no longer talks to.
- * syncContentScript then unregisters the page scripts it no longer wants.
+ * URL moves to another host, every grant held for the old one is given back
+ * (ABSH.staleGrants), so the extension stops holding access to a server it
+ * no longer talks to. syncContentScript then unregisters the page scripts it
+ * no longer wants.
  *
- * The same scheme and host keep their grant whatever the path or port: a
+ * Every grant, not only the one the old URL names: one asked for when the
+ * server was at http://media.local and one for http://media.local:13378
+ * are the same server's, and the other used to stay for good.
+ *
+ * The same scheme and host keep their grants whatever the path or port: a
  * pattern with no port covers every port in Chrome, and Firefox's patterns
  * have no ports at all, so http://media.local/* may be the very grant that
- * http://media.local:13378 runs on. And if the new server is covered at all
- * but not by a grant of its own, the old pattern is what covers it, so that
- * stays too. */
+ * http://media.local:13378 runs on. Likewise a grant of the old host's that
+ * covers the new URL as well stays. */
 async function serverMoved({ oldValue, newValue }) {
   const parse = (u) => {
-    try { return u ? { pattern: ABSH.originPattern(u), url: new URL(ABSH.baseUrl(u)) } : null; }
-    catch { return null; }
+    try { return u ? new URL(ABSH.baseUrl(u)) : null; } catch { return null; }
   };
   const was = parse(oldValue);
   const now = parse(newValue);
-  if (was && !(now && now.url.protocol === was.url.protocol &&
-               now.url.hostname === was.url.hostname)) {
-    let keep = false;
-    if (now) {
-      try {
-        const covered = await browser.permissions.contains({ origins: [now.pattern] });
-        const own = ((await browser.permissions.getAll()).origins || []).includes(now.pattern);
-        keep = covered && !own;
-      } catch { keep = true; }
-    }
-    if (!keep) await browser.permissions.remove({ origins: [was.pattern] }).catch(() => {});
+  if (was && !(now && now.protocol === was.protocol && now.hostname === was.hostname)) {
+    try {
+      const held = (await browser.permissions.getAll()).origins || [];
+      const stale = ABSH.staleGrants(held, oldValue, newValue);
+      if (stale.length) await browser.permissions.remove({ origins: stale });
+    } catch { /* nothing to give back, or the browser would not: keep going */ }
   }
   await syncContentScript();
 }

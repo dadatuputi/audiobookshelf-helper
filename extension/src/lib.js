@@ -43,6 +43,38 @@
     return `${u.protocol}//${u.host}/*`;
   }
 
+  /** The grants held for the server the URL has just moved away from.
+   *
+   *  Every origin with the old server's scheme and host, whatever its port:
+   *  a grant made for http://a:13378 and one made for http://a are both that
+   *  server's, and only giving back the one the current URL names left the
+   *  other in place for good. One that also covers the new URL is kept,
+   *  since that is what the new server runs on: a pattern with no port
+   *  covers every port in Chrome, and a "*" scheme covers http and https.
+   *  Patterns for no one host (every host, <all_urls>, a wildcard
+   *  subdomain) are never this server's grant and are left alone. */
+  function staleGrants(origins, oldUrl, newUrl) {
+    const url = (u) => { try { return u ? new URL(baseUrl(u)) : null; } catch { return null; } };
+    const was = url(oldUrl);
+    const now = url(newUrl);
+    if (!was) return [];
+    const pattern = (p) => {
+      const m = /^(\*|https?):\/\/([^/*]+)\/\*$/i.exec(String(p || ""));
+      if (!m) return null;
+      const scheme = m[1].toLowerCase();
+      try {
+        const u = new URL(`${scheme === "*" ? "http" : scheme}://${m[2]}/`);
+        return { scheme, hostname: u.hostname, port: u.port };
+      } catch { return null; }
+    };
+    const scheme = (g, u) => g.scheme === "*" ? /^https?:$/.test(u.protocol) : `${g.scheme}:` === u.protocol;
+    const covers = (g, u) => scheme(g, u) && g.hostname === u.hostname && (!g.port || g.port === u.port);
+    return (origins || []).filter((p) => {
+      const g = pattern(p);
+      return g && scheme(g, was) && g.hostname === was.hostname && !(now && covers(g, now));
+    });
+  }
+
   /** Whether the API key would cross the network unencrypted: plain http to
    *  any host but this computer. Not refused - a server on the home network,
    *  reached as http://media.local, is the usual setup - but worth saying,
@@ -340,7 +372,7 @@
     return reply;
   }
 
-  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
+  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
                 updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;
