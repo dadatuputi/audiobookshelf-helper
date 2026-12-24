@@ -432,9 +432,7 @@ def cmd_doctor(args, cfg):
     """Check every moving part and say which one is broken."""
     ok = True
     print(f"config      {config_mod.config_path(args.config)}")
-    print(f"tags        {tags_mod.available()}"
-          + ("" if tags_mod.available() == "mutagen" else
-             "  (pip install mutagen for better coverage)"))
+    print(f"tags        {tags_mod.available()}")
 
     if cfg.get("devicePath"):
         mounted = Path(cfg["devicePath"]).is_dir()

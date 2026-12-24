@@ -4,21 +4,18 @@ Needed because a book that is on the device but not on the server has no
 library item to describe it - the only thing that knows what it is, is the file
 itself.
 
-mutagen is used when it is importable, because it handles the long tail. It is
-optional on purpose: the native messaging host is launched by the browser with
-whatever Python is on PATH, and must not fail because a package is missing. The
-fallback below parses just the handful of fields this tool needs, straight out
-of the MP4 atom tree and the ID3v2 frame list.
+The readers below parse just the handful of fields this tool needs, straight
+out of the MP4 atom tree and the ID3v2 frame list. They are the only ones, on
+purpose. mutagen used to be used when it happened to be installed, so a book
+was matched one way on one machine, another on the next, and a third in
+Chrome's folder mode, which can only ever have these. The native messaging
+host is also launched with whatever Python is on PATH, and stays standard
+library only.
 """
 import os
 import re
 import struct
 from pathlib import Path
-
-try:  # pragma: no cover - presence depends on the environment
-    import mutagen
-except Exception:  # pragma: no cover
-    mutagen = None
 
 EMPTY = {"title": "", "author": "", "album": "", "series": "", "track": 0, "duration": 0.0}
 
@@ -254,10 +251,10 @@ def _id3_txxx(payload):
 
 def embedded(path):
     """The text tags an embed checks, {ffmpeg's name: [values]}, read from the
-    file's own header with the built-in readers (never mutagen, whose answer
-    could differ with its version). None when this file cannot be read that
-    way: not an MP4 or an MP3 by its content, or a tag stored in a form this
-    does not decode - then nothing can be said about what was embedded."""
+    file's own header with the built-in readers. None when this file cannot
+    be read that way: not an MP4 or an MP3 by its content, or a tag stored in
+    a form this does not decode - then nothing can be said about what was
+    embedded."""
     path = Path(path)
     out = {}
     with open(path, "rb") as f:
@@ -306,40 +303,9 @@ def embedded(path):
 
 
 # --------------------------------------------------------------------- API
-def _read_mutagen(path):
-    f = mutagen.File(str(path), easy=True)
-    if f is None:
-        return None
-    def first(*keys):
-        for k in keys:
-            v = f.tags.get(k) if f.tags else None
-            if v:
-                return str(v[0]).strip()
-        return ""
-    out = dict(EMPTY)
-    out["title"] = first("title")
-    out["author"] = first("albumartist", "artist", "composer")
-    out["album"] = first("album")
-    track = first("tracknumber")
-    m = re.match(r"\s*(\d+)", track or "")
-    out["track"] = int(m.group(1)) if m else 0
-    try:
-        out["duration"] = float(getattr(f.info, "length", 0) or 0)
-    except Exception:
-        out["duration"] = 0.0
-    return out
-
-
 def read(path):
     """Best-effort tags for one file. Never raises - a bad file is just blank."""
     path = Path(path)
-    if mutagen is not None:
-        try:
-            got = _read_mutagen(path)
-            if got and (got["title"] or got["author"]):
-                return got
-        except Exception:
-            pass  # fall through to the built-in parsers
     try:
         suffix = path.suffix.lower()
         if suffix in (".m4a", ".m4b", ".mp4", ".m4p"):
@@ -371,5 +337,6 @@ def read_book(files):
 
 
 def available():
-    """Which tag reader is in play - surfaced by `absh status` and the host."""
-    return "mutagen" if mutagen is not None else "builtin"
+    """Which tag reader is in play - surfaced by `absh doctor` and the host,
+    whose answer the extension expects. Always the built-in one now."""
+    return "builtin"

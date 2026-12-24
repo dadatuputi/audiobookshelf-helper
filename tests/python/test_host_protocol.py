@@ -661,3 +661,182 @@ class TestPushFolder(unittest.TestCase):
     def test_a_library_whose_folders_have_no_ids_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no folder"):
             self.run_push({"libraryId": "N"})
+
+
+class TestMalformedFrames(unittest.TestCase):
+    """What the browser would never send, but a pipe can carry: a frame that is
+    not a request, or a length no request has. Either is treated as a broken
+    connection - one error, then the host ends - rather than a thread dying
+    and leaving the host waiting for work that will never come."""
+
+    def test_a_frame_that_is_not_an_object_is_malformed(self):
+        for body in ([1, 2], "ping", 3, None):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                H.read_msg(io.BytesIO(frame([body])))
+
+    def test_a_length_over_the_cap_is_refused_before_reading_it(self):
+        read = []
+
+        class Counting(io.BytesIO):
+            def read(self, n=-1):
+                read.append(n)
+                return super().read(n)
+
+        stream = Counting(struct.pack("<I", H.MAX_REQUEST + 1) + b"{}")
+        with self.assertRaises(ValueError):
+            H.read_msg(stream)
+        self.assertEqual(read, [4], "nothing past the length is read")
+
+    def _host(self, raw):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = dict(os.environ, ABSH_CONFIG=str(tmp / "none.json"))
+        p = subprocess.run([sys.executable, str(HOST_SCRIPT)], input=raw,
+                           capture_output=True, timeout=30, env=env)
+        return p, unframe(p.stdout)
+
+    def test_a_non_object_frame_ends_the_host_instead_of_hanging_it(self):
+        # The ping after it is never read: the stream is not to be trusted
+        # past a frame that made no sense.
+        p, replies = self._host(frame([[1, 2], {"cmd": "ping"}]))
+        self.assertEqual(p.returncode, 0, p.stderr.decode()[:600])
+        self.assertEqual(len(replies), 1)
+        self.assertFalse(replies[0]["ok"])
+        self.assertIn("malformed", replies[0]["error"])
+
+    def test_an_absurd_length_ends_the_host_instead_of_buffering_it(self):
+        p, replies = self._host(struct.pack("<I", 0xFFFFFFF0) + b"{}")
+        self.assertEqual(p.returncode, 0, p.stderr.decode()[:600])
+        self.assertEqual(len(replies), 1)
+        self.assertIn("malformed", replies[0]["error"])
+
+    def test_json_nested_past_the_parser_is_malformed_too(self):
+        body = b"[" * 200000
+        p, replies = self._host(struct.pack("<I", len(body)) + body)
+        self.assertEqual(p.returncode, 0, p.stderr.decode()[:600])
+        self.assertIn("malformed", replies[0]["error"])
+
+
+class TestReplySize(unittest.TestCase):
+    """Chrome and Firefox both drop a message from the helper over 1 MB and
+    close the port with it. A library of a few thousand books makes a status
+    reply that big, so such a reply crosses in parts when the request says it
+    can take them, and is refused in words when it cannot."""
+
+    def test_write_msg_refuses_rather_than_sends_an_oversize_frame(self):
+        buf = io.BytesIO()
+        with self.assertRaises(H.ReplyTooLarge):
+            H.write_msg({"x": "a" * H.MAX_REPLY}, buf)
+        self.assertEqual(buf.getvalue(), b"", "nothing half-written")
+
+    def test_a_reply_that_fits_goes_as_one_frame_either_way(self):
+        for parts in (True, False):
+            buf = io.BytesIO()
+            H.write_reply({"ok": True, "event": "done", "rid": 4}, 4, parts, buf)
+            self.assertEqual(unframe(buf.getvalue()), [{"ok": True, "event": "done", "rid": 4}])
+
+    def test_a_big_reply_crosses_in_parts_that_each_fit(self):
+        reply = {"ok": True, "event": "done", "rid": 9,
+                 "rows": ["é\"\\ " * 50 + str(i) for i in range(5000)]}
+        buf = io.BytesIO()
+        H.write_reply(reply, 9, True, buf)
+        raw, frames, i = buf.getvalue(), [], 0
+        while i < len(raw):
+            n = struct.unpack("<I", raw[i:i + 4])[0]
+            self.assertLessEqual(n, H.MAX_REPLY)
+            frames.append(json.loads(raw[i + 4:i + 4 + n]))
+            i += 4 + n
+        *parts, done = frames
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(f["event"] == "part" and f["rid"] == 9 for f in parts))
+        self.assertEqual(done, {"event": "done", "rid": 9, "parts": len(parts)})
+        self.assertEqual(json.loads("".join(f["part"] for f in parts)), reply)
+
+    def test_a_big_reply_to_a_caller_that_cannot_take_parts_is_a_refusal(self):
+        buf = io.BytesIO()
+        H.write_reply({"ok": True, "event": "done", "rid": 2, "x": "a" * H.MAX_REPLY},
+                      2, False, buf)
+        [r] = unframe(buf.getvalue())
+        self.assertEqual((r["ok"], r["event"], r["rid"]), (False, "done", 2))
+        self.assertIn("1 MB", r["error"])
+
+
+class TestBigLibrary(unittest.TestCase):
+    """5,000 books, through the real host, against a stand-in server."""
+
+    N = 5000
+
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        n = cls.N
+
+        class Abs(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if "/items" in self.path:
+                    body = {"results": [{
+                        "id": f"li_{i:05d}", "relPath": f"Author {i}/Book {i}", "size": 123456789,
+                        "media": {"numTracks": 12, "duration": 45678.9, "metadata": {
+                            "title": f"A Reasonably Long Book Title, Number {i}",
+                            "subtitle": "Being the Further Adventures of Somebody",
+                            "authorName": "Firstname Lastname, Other Author",
+                            "narratorName": "Some Narrator, Another Narrator",
+                            "seriesName": f"A Series Name #{i % 7}",
+                            "publishedYear": "2001"}}} for i in range(n)]}
+                else:
+                    body = {"libraries": [{"id": "lib1", "name": "Books", "mediaType": "book"}]}
+                raw = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), Abs)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.tmp = Path(tempfile.mkdtemp())
+        (cls.tmp / "dev" / "AUDIOBOOKS").mkdir(parents=True)
+        cls.env = dict(os.environ, ABSH_CONFIG=str(cls.tmp / "none.json"))
+        cls.req = {"cmd": "status", "readTags": False, "libraryId": "lib1",
+                   "absUrl": f"http://127.0.0.1:{cls.srv.server_address[1]}",
+                   "apiKey": "k", "devicePath": str(cls.tmp / "dev")}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def run_host(self, msgs):
+        p = subprocess.run([sys.executable, str(HOST_SCRIPT)], input=frame(msgs),
+                           capture_output=True, timeout=120, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stderr.decode()[:600])
+        raw, out, i = p.stdout, [], 0
+        while i < len(raw):
+            n = struct.unpack("<I", raw[i:i + 4])[0]
+            self.assertLessEqual(n, H.MAX_REPLY, "a frame the browser would drop")
+            out.append(json.loads(raw[i + 4:i + 4 + n]))
+            i += 4 + n
+        return out
+
+    def test_the_whole_shelf_arrives_in_parts(self):
+        frames = self.run_host([{**self.req, "rid": 1, "parts": True}])
+        parts = [f for f in frames if f.get("event") == "part"]
+        [done] = [f for f in frames if f.get("event") == "done"]
+        self.assertEqual(done["parts"], len(parts))
+        text = "".join(f["part"] for f in parts)
+        self.assertGreater(len(text), H.MAX_REPLY, "big enough to need parts")
+        reply = json.loads(text)
+        self.assertTrue(reply["ok"], reply.get("error"))
+        self.assertEqual(len(reply["serverOnly"]), self.N)
+        self.assertEqual(reply["rid"], 1)
+
+    def test_an_older_extension_hears_why_and_the_helper_carries_on(self):
+        frames = self.run_host([{**self.req, "rid": 1}, {"cmd": "ping", "rid": 2}])
+        by_rid = {f["rid"]: f for f in frames}
+        self.assertFalse(by_rid[1]["ok"])
+        self.assertIn("1 MB", by_rid[1]["error"])
+        self.assertTrue(by_rid[2]["ok"])

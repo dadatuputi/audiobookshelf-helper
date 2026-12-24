@@ -21,6 +21,7 @@ import time
 import unicodedata
 from pathlib import Path
 
+from . import atomic
 from .naming import safe_subdir
 
 INDEX_DIR = ".absh"
@@ -56,7 +57,10 @@ def load(device_path):
 
 def save(device_path, data):
     """Write atomically: a half-written index on a yanked USB stick is worse
-    than no index, because it would silently orphan every book on it."""
+    than no index, because it would silently orphan every book on it.
+
+    Whether it was written: the caller says so when it was not, since a lost
+    record means the book is copied again in full next time."""
     p = index_path(device_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     data = {"version": VERSION, "updatedAt": _now(), "entries": data.get("entries", {})}
@@ -66,7 +70,7 @@ def save(device_path, data):
             json.dump(data, fh, indent=1, sort_keys=True)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, p)
+        atomic.replace(tmp, p)
     except OSError:
         # FAT32 on a cheap player can refuse things; never let bookkeeping
         # break an otherwise successful copy.
@@ -113,7 +117,7 @@ def in_folder(rec, subdir):
 
 def record(device_path, name, item, files, kind, source_ext="", subdir=None):
     """Note that `name` on the device is library item `item`, in the books
-    folder `subdir`."""
+    folder `subdir`. Whether the index was written."""
     with _LOCK:
         return _record(device_path, name, item, files, kind, source_ext, subdir)
 
@@ -135,8 +139,7 @@ def _record(device_path, name, item, files, kind, source_ext, subdir):
     # No folder given is the default one, where the copy went: safe_subdir
     # says AUDIOBOOKS for nothing, as folder.js does.
     rec["subdir"] = books_folder(subdir)
-    save(device_path, data)
-    return data
+    return save(device_path, data)
 
 
 def forget(device_path, names):
