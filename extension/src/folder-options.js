@@ -65,9 +65,6 @@
                       "“Allow on every visit” when you allow access, choose it and " +
                       "access lasts."),
           h("li", {}, "Free space: Chrome doesn't say how much room is left on the player."),
-          h("li", {}, "Some tags: books that are only on the player are recognised from MP3 " +
-                      "and M4A/M4B tags, or by their names. The helper with the optional " +
-                      "mutagen package also reads FLAC, Ogg and Opus tags."),
           h("li", {}, "The absh command line and full-screen picker, which come with the " +
                       "helper."))),
       h("div", { class: "actions" },

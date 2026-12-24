@@ -63,10 +63,8 @@ but leaves the key in your shell history and in the process list.
 works without anyone remembering whether this OS mounts it under `/Volumes`,
 `/media/you` or `/run/media/you`.
 
-`pip install mutagen` is optional and improves tag reading on unusual files;
-everything works without it. On Windows, `absh tui` additionally needs
-`pip install windows-curses` — Python does not ship curses there. Every other
-command works without it.
+On Windows, `absh tui` needs `pip install windows-curses` — Python does not
+ship curses there. Every other command works without it.
 
 ### Plus the extension
 
@@ -162,8 +160,6 @@ What you give up:
   to Options, where one click restores it. If Chrome offers *Allow on every
   visit* when you do, choosing it makes access last.
 - **Free space**, which Chrome doesn't report for a folder.
-- **Some tags.** Books only on the player are recognised from MP3 and
-  M4A/M4B tags or their names - what the helper does without `mutagen`.
 - **The command line and the TUI**, which are the helper.
 
 The helper always wins when it is installed and answering, unless you tick
@@ -637,7 +633,7 @@ absh/             THE ENGINE - stdlib only, so the browser can always launch it
   abs_api.py      Audiobookshelf client: libraries, items, download, upload
   device.py       scans the device; produces the three-way diff
   devices.py      finds mounted volumes and ranks them
-  tags.py         embedded metadata; mutagen if present, MP4/ID3 parsers if not
+  tags.py         embedded metadata: MP4 and ID3 readers, stdlib only
   index.py        the sidecar .absh/index.json written on the device
   naming.py       on-device naming, shared by every operation
   sync.py         pull, push, remove
