@@ -13,6 +13,7 @@ push   device -> server   (upload, undoing the .m4a rename on the way)
 remove device            (delete, with hard containment checks)
 """
 import contextlib
+import errno
 import os
 import shutil
 import stat
@@ -317,6 +318,19 @@ def _download_name(disposition):
     return names[0] if names and names[0] else None
 
 
+def _room_for(r, folder):
+    """Fail as a full player does when the response says it is bigger than
+    the room left, before any of it is written: filled up and then thrown
+    away, a book too big took minutes to fail and left the player full
+    meanwhile. With no length given, the copy finds out as it goes."""
+    try:
+        need = int(r.headers.get("Content-Length") or "")
+    except (AttributeError, TypeError, ValueError):
+        return
+    if need > shutil.disk_usage(str(folder)).free:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
 def _download_one(r, srcname, root, name, rename, report, step, device_path, mount, force, have,
                   have_kind, have_names, title):
     """Put a book that downloads as one file on the player, straight from the
@@ -344,11 +358,17 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
                         else f"001 - {part}{ext}")
         step(1, 1, dst.name)
+        if not (dst.exists() and force):
+            _room_for(r, target)
         _put(dst, lambda: contextlib.nullcontext(r), force, report)
         return [dst], name, "dir", src_ext
     dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
     dst.parent.mkdir(parents=True, exist_ok=True)
     step(1, 1, dst.name)
+    # Forced over a file that is there, only what differs is written in
+    # place, and that needs no room; anything else is written whole beside it.
+    if not (dst.exists() and force):
+        _room_for(r, dst.parent)
     if dst.exists() and not force:
         # A file this tool did not record, under the name this book gets:
         # the same size is taken for the book and left be, as before; any
