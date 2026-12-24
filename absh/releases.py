@@ -94,7 +94,9 @@ def _get_json(url, timeout=15):
         "User-Agent": f"absh/{version_mod.release()}",
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        # Capped like every other read from the feed (update.MAX_FEED).
+        raw = update_mod._read_capped(r, update_mod.MAX_FEED, "the release feed's answer")
+    return json.loads(raw.decode("utf-8"))
 
 
 def latest(installed):
