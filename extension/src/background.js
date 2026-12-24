@@ -1302,15 +1302,34 @@ if (browser.runtime.onStartup) {
   browser.runtime.onStartup.addListener(() => { syncContentScript(); });
 }
 /* Access is for the server in use, not every server ever typed in. When the
- * URL moves to another origin, the grant for the old one is given back, so
+ * URL moves to another host, the grant for the old one is given back, so
  * the extension stops holding access to a server it no longer talks to.
  * syncContentScript then unregisters the page scripts it no longer wants.
- * The same origin under another path keeps its grant: it is one permission. */
+ *
+ * The same scheme and host keep their grant whatever the path or port: a
+ * pattern with no port covers every port in Chrome, and Firefox's patterns
+ * have no ports at all, so http://media.local/* may be the very grant that
+ * http://media.local:13378 runs on. And if the new server is covered at all
+ * but not by a grant of its own, the old pattern is what covers it, so that
+ * stays too. */
 async function serverMoved({ oldValue, newValue }) {
-  const origin = (u) => { try { return u ? ABSH.originPattern(u) : null; } catch { return null; } };
-  const was = origin(oldValue);
-  if (was && was !== origin(newValue)) {
-    await browser.permissions.remove({ origins: [was] }).catch(() => {});
+  const parse = (u) => {
+    try { return u ? { pattern: ABSH.originPattern(u), url: new URL(ABSH.baseUrl(u)) } : null; }
+    catch { return null; }
+  };
+  const was = parse(oldValue);
+  const now = parse(newValue);
+  if (was && !(now && now.url.protocol === was.url.protocol &&
+               now.url.hostname === was.url.hostname)) {
+    let keep = false;
+    if (now) {
+      try {
+        const covered = await browser.permissions.contains({ origins: [now.pattern] });
+        const own = ((await browser.permissions.getAll()).origins || []).includes(now.pattern);
+        keep = covered && !own;
+      } catch { keep = true; }
+    }
+    if (!keep) await browser.permissions.remove({ origins: [was.pattern] }).catch(() => {});
   }
   await syncContentScript();
 }

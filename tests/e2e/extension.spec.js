@@ -1865,6 +1865,38 @@ test.describe("when the server URL changes", () => {
     await expect.poll(state).toEqual({ origins: [], scripts: [] });
     await page.close();
   });
+
+  /* A pattern with no port covers every port in Chrome, and Firefox's match
+   * patterns have no ports at all. So a grant for http://127.0.0.1/* is the
+   * one a server at http://127.0.0.1:<port> runs on, and adding a port, or
+   * changing it, must not give it back. */
+  test("the same host with a port added or changed keeps the grant", async () => {
+    const { dev } = makeLibrary();
+    const portless = "http://127.0.0.1/*";
+    const ctx2 = await launch(makeProfile(portless));
+    try {
+      await (await configure(ctx2, { absUrl: "http://127.0.0.1/abs", dev })).close();
+      const page = await optionsPage(ctx2);
+      const state = () => page.evaluate(async () => ({
+        origins: (await chrome.permissions.getAll()).origins,
+        scripts: (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.matches[0]),
+      }));
+      await expect.poll(state).toEqual({ origins: [portless],
+        scripts: ["http://127.0.0.1/abs/*", "http://127.0.0.1/abs/*"] });
+
+      // A port added.
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), absUrl);
+      await expect.poll(state).toEqual({ origins: [portless], scripts: [`${absUrl}/*`, `${absUrl}/*`] });
+
+      // The port changed.
+      const moved = absUrl.replace(`:${srv.address().port}`, ":13999");
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), moved);
+      await expect.poll(state).toEqual({ origins: [portless], scripts: [`${moved}/*`, `${moved}/*`] });
+      await page.close();
+    } finally {
+      await ctx2.close();
+    }
+  });
 });
 
 /* Plain http to a server on another machine is allowed - home networks are
