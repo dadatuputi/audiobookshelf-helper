@@ -778,8 +778,9 @@ async function addJob(op, items, player, writeTags, force = false, libraryId = "
     ...(op === "pull" && typeof writeTags === "boolean" ? { writeTags } : {}),
     // Force copy: books already on the player, checked file by file.
     ...(op === "pull" && force ? { force: true } : {}),
-    // The library the page showed: its ids mean nothing in another one.
-    ...(op === "pull" && libraryId ? { libraryId: String(libraryId) } : {}),
+    // The library the page showed: its ids mean nothing in another one, and
+    // an upload from that page is for that library.
+    ...(op !== "remove" && libraryId ? { libraryId: String(libraryId) } : {}),
     items: items.map((i) => ({ key: i.key, ref: i.ref, title: i.title || i.ref,
                               bytes: Number(i.bytes) || 0, state: "waiting", done: 0, total: 0,
                               // The room it takes on the player, when that is not its size.
@@ -790,7 +791,8 @@ async function addJob(op, items, player, writeTags, force = false, libraryId = "
   JOBS.seen = false;
   changed();
   runJobs();
-  return snapshot();
+  // Which job this was, so a library page can say how it went.
+  return { ...snapshot(), added: job.id };
 }
 
 async function runJobs() {
@@ -824,7 +826,8 @@ async function runJobs() {
     const msg = job.op === "pull" ? { type: "pull", ids: refs, ...(job.force ? { force: true } : {}),
                                           ...(job.libraryId ? { libraryId: job.libraryId } : {}),
                                           ...tagsArg(job.writeTags), ...jobWhere(job) }
-      : { type: job.op, names: refs, ...jobWhere(job) };
+      : { type: job.op, names: refs, ...(job.op === "push" && job.libraryId ? { libraryId: job.libraryId } : {}),
+          ...jobWhere(job) };
     let left = new Set();
     try {
       const r = await route(msg, onProgress);

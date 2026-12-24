@@ -169,6 +169,12 @@ function startAbs() {
         return rep.end('<!doctype html><html><body><div id="page-wrapper"><div class="row">' +
                        '<h1>Both</h1><button>Play All</button></div></div></body></html>');
       }
+      // A book's page: Play, and the row it sits in, which is where ours go.
+      if (req.url.startsWith("/item/")) {
+        rep.writeHead(200, { "Content-Type": "text/html" });
+        return rep.end('<!doctype html><html><body><div class="row">' +
+                       '<button class="abs-btn bg-success">Play</button></div></body></html>');
+      }
       if (req.url.startsWith("/library/")) {
         rep.writeHead(200, { "Content-Type": "text/html" });
         // The page fetches its own items, as Audiobookshelf does. That call is
@@ -1259,6 +1265,32 @@ test.describe("a job's failures", () => {
       items: BOOKS.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
     expect(got).toEqual({ bk1: ["failed", "not in this library"], bk2: ["done", ""] });
     expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
+  });
+
+  /* Removed from a book's own page, a book goes through the queue like one
+   * removed in the popup: in turn behind a running copy, paused with it, and
+   * told to the popup and the toolbar icon. */
+  test("a removal from a book's page is queued, and the page shows how it went", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    await run({ op: "pull", items: [{ key: "bk2", ref: "bk2", title: "Holes", bytes: 2048 }] });
+    expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
+    const page = await env.ctx.newPage();
+    try {
+      await page.goto(`${env.absUrl}/item/bk2`);
+      const box = page.locator("#absh-item");
+      await box.locator("button", { hasText: "Remove from" }).click({ timeout: 20_000 });
+      await box.locator("button", { hasText: "Yes, remove" }).click();
+      await expect(box.locator("button", { hasText: "Copy to" })).toBeVisible({ timeout: 20_000 });
+      expect(deviceFiles(env.dev)).toEqual([]);
+      const opts = await env.ctx.newPage();
+      await opts.goto(`chrome-extension://${EXT_ID}/options.html`);
+      const { data } = await opts.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }));
+      await opts.close();
+      expect(data.last).toMatchObject({ op: "remove",
+        items: [{ ref: "Louis Sachar - Holes.m4a", state: "done" }] });
+    } finally {
+      await page.close();
+    }
   });
 
   /* Both backends read no ids as "the whole library", so a job that names no

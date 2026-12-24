@@ -50,6 +50,7 @@
   function setJob(job) {
     const was = running(JOB);
     JOB = job;
+    settleEnds();
     scheduleRender();
     if (was && !running(job)) loadStatus();
     if (running(job) && !asking) {
@@ -67,7 +68,6 @@
   let TITLES = null;
   let STATUS = null;          // last known device status
   let refreshTimer = null;
-  let busy = false;
 
   /* Audiobookshelf v3 replaced the Vue client with a React one, and nothing
      on the page kept its name. Each place this file attaches is looked up
@@ -452,16 +452,29 @@
     }
   }
 
-  async function act(btn, msg, verb) {
-    if (busy) return;
-    busy = true;
+  /* Remove and Upload go through the copy queue, as the popup's do: in turn
+     behind a running copy rather than beside it (in Chrome's folder mode two
+     at once would both rewrite the player's index), paused with it when the
+     player goes, and told to the popup, the toolbar icon and the
+     notifications. The button says it is working until its job is done, and
+     a failure is said here, as before. */
+  async function act(btn, op, entry, verb) {
+    if (btn.disabled) return;
     const was = btn.textContent;
     btn.textContent = "···";
     btn.disabled = true;
     btn.title = verb + "…";
     try {
-      const r = await send(msg);
-      if (r.errors && r.errors.length) note(r.errors[0], true);
+      const item = { key: entry.name, ref: entry.name, title: entry.title || entry.name,
+                     bytes: Number(entry.bytes) || 0 };
+      const ask = { type: "jobAdd", op, player: PLAYER, items: [item] };
+      const snap = await send(op === "push" ? withLibrary(ask) : ask);
+      const ended = jobEnd(snap && snap.added);
+      setJob(snap);
+      const job = await ended;
+      const failed = job && job.items.find((i) => i.state === "failed");
+      const why = job && (job.error || (failed && (failed.error || `${item.title}: failed`)));
+      if (why) note(why, true);
       await loadStatus();
       // Still here when nothing changed, as after an error: the panel and the
       // book's box are rebuilt only when what they say changes.
@@ -473,8 +486,21 @@
       note(String(e.message || e), true);
       btn.textContent = was;
       btn.disabled = false;
-    } finally {
-      busy = false;
+    }
+  }
+
+  /* Waiting for one job to leave the queue: its end, or null when the page
+     cannot tell how it went - it paused, or ended unseen behind another. */
+  const ENDS = new Map();                // job id -> resolve
+  function jobEnd(id) {
+    if (id == null) return Promise.resolve(null);
+    return new Promise((resolve) => ENDS.set(id, resolve));
+  }
+  function settleEnds() {
+    for (const [id, resolve] of ENDS) {
+      if ([JOB.current, ...(JOB.queue || [])].some((j) => j && j.id === id)) continue;
+      ENDS.delete(id);
+      resolve(JOB.last && JOB.last.id === id ? JOB.last : null);
     }
   }
 
@@ -533,7 +559,7 @@
       actions.append(
         bigButton(`Yes, remove`, "absh-danger", (b) => {
           unconfirm(false);
-          act(b, { type: "remove", names: [here.name] }, "removing");
+          act(b, "remove", here, "removing");
         }),
         keep);
       el.append(actions, line(`Remove from ${PLAYER}? The library keeps it.`));
@@ -828,7 +854,7 @@
         const keep = button("Keep", "Keep it on the player", "absh-keep", () => unpanelConfirm());
         const yes = button("Yes, remove", "Delete it from the player", "absh-danger absh-sure", (b) => {
           unpanelConfirm(false);
-          act(b, { type: "remove", names: [e.name] }, "removing");
+          act(b, "remove", e, "removing");
         });
         keep.setAttribute("aria-describedby", a.id);
         yes.setAttribute("aria-describedby", a.id);
@@ -848,7 +874,7 @@
         del.setAttribute("aria-label", `Delete ${e.title || e.name} from ${PLAYER}`);
         row.append(meta,
           button("Upload", "Add this book to Audiobookshelf", "absh-primary",
-            (b) => act(b, withLibrary({ type: "push", names: [e.name] }), "uploading")),
+            (b) => act(b, "push", e, "uploading")),
           del);
         if (PFOCUS === e.name) focusX = del;
       }
