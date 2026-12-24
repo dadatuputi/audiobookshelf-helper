@@ -249,7 +249,10 @@ read it, so give it as little as it needs and an end date:
 - **Make it for a regular user, not an admin.** An admin creates the key in
   Settings → API Keys and picks the user it acts as. A regular user who can
   see the library you sync and may download (Audiobookshelf's default for a
-  new user) is enough to list, copy and match books.
+  new user) is enough to list, copy and match books. Two of that user's
+  defaults are off: tick **Can upload** if you put books from the player
+  back on the server (push), and **Can access explicit content** if your
+  library has books marked explicit, or Audiobookshelf leaves them out.
 - **Set it to expire.** Audiobookshelf v2.26.0 and newer let a key expire; a
   key with no expiry works until someone deletes it. When it runs out,
   Audiobookshelf answers 401 and the helper says to check the API key; make
@@ -257,7 +260,7 @@ read it, so give it as little as it needs and an end date:
 - **An admin's key only for Embed Metadata.** The optional server-side
   embed ([Tags](#tags), below) runs a tool only an admin may run.
   If you want it, use an admin's key with an expiry; if not, a regular user's
-  key loses nothing else.
+  key with the two permissions above loses nothing else.
 
 Sources: the v2.26.0 release notes
 (https://github.com/advplyr/audiobookshelf/releases/tag/v2.26.0, "API Keys
