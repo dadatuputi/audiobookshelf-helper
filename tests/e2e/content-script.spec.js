@@ -252,14 +252,16 @@ test.describe("content script behaviour", () => {
         onMessage: { addListener() {} },
       } };
     }, error);
-    await page.goto("https://abs.test/item/li_1");
+    // Served under a path, as many reverse-proxied servers are.
+    await page.goto("https://abs.test/audiobookshelf/item/li_1");
     await page.addScriptTag({ content: readFileSync(contentJs, "utf8") });
     return page.locator("#absh-item");
   };
 
   for (const error of [
     "Audiobookshelf /api/me responded 401 - check the API key",
-    "cannot reach Audiobookshelf at https://abs.example.com:13378/audiobookshelf",
+    "cannot reach Audiobookshelf at https://abs.test/audiobookshelf",
+    "GET https://abs.test/audiobookshelf/api/items/li_1 responded 500",
     "cannot reach Audiobookshelf at http://192.168.1.20:13378 (timed out)",
   ]) {
     test(`an error with no local path is shown: ${error.slice(0, 40)}`, async ({ page }) => {
@@ -273,8 +275,17 @@ test.describe("content script behaviour", () => {
     ["device not mounted at E:\\AUDIOBOOKS", "AUDIOBOOKS"],
     ["Audiobookshelf /api/../../Users/ann responded 404", "Users/ann"],
     ["cannot reach http://abs.test/x?dir=/home/bob/player", "/home/bob"],
+    // Joined onto an address, a path is still a path: one after the API's
+    // own, or one after the server's that is not the page's own path.
+    ["copy failed: http://h/api/items/x:/Users/ann/Music", "Users/ann"],
+    ["upload to http://h/abs/Volumes/MUSICSD failed", "MUSICSD"],
+    ["copy failed: https://abs.test/audiobookshelf/api/items/x:/Users/ann/Music", "Users/ann"],
+    ["copy failed: https://abs.test/audiobookshelf/api/items/x,/Users/ann/Music", "Users/ann"],
+    ["upload to https://abs.test/audiobookshelf/Volumes/MUSICSD failed", "MUSICSD"],
+    ["upload to https://abs.test/Volumes/MUSICSD failed", "MUSICSD"],
+    ["upload to https://abs.test/audiobookshelf/MUSICSD/.. failed", "MUSICSD"],
   ]) {
-    test(`an error naming a local path stays off the page: ${secret}`, async ({ page }) => {
+    test(`an error naming a local path stays off the page: ${error}`, async ({ page }) => {
       await expect(await itemError(page, error)).toContainText("open the extension to see why");
       expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(secret);
     });

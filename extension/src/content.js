@@ -60,13 +60,32 @@
    * A web address, or one of Audiobookshelf's own /api/ paths, is not a
    * folder, and testing for any slash hid the errors worth reading: a wrong
    * API key, a server that does not answer. Those are set aside before the
-   * test, so any slash left over - file://, a path, a ".." - still hides it. */
-  // Up to its query: a query, or a backslash, could carry a path of its own.
-  const WEB_ADDRESS = /\bhttps?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>\\?#]*)?/gi;
+   * test, so any slash left over - file://, a path, a ".." - still hides it.
+   *
+   * But a path can be joined onto an address too ("upload to
+   * http://h/abs/Volumes/PLAYER"), and no pattern can tell a server's own
+   * path from a folder's. So an address is set aside only when it says
+   * nothing this page does not: no path at all, or this page's own server
+   * under a path this page is itself at, with an /api/ path after it at
+   * most. Any other address stays in, and its slashes hide the text. */
+  // Up to its query, or a ":" or "," after the host: a query, a backslash or
+  // what follows such a mark could carry a path of its own.
+  const WEB_ADDRESS = /\bhttps?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>\\?#:,]*)?/gi;
   const API_PATH = /(^|[\s"'(])\/api(?:\/[\w-]+)+(?=$|[\s"'),.:;])/g;
+  const pageOwn = (addr) => {
+    let u;
+    try { u = new URL(addr); } catch { return false; }
+    // As written, not as URL resolves it: "/abs/Volumes/.." is /abs to URL,
+    // and would be set aside with "Volumes" in it.
+    const path = addr.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/\/+$/, "");
+    if (!path) return true;
+    if (u.origin !== location.origin) return false;
+    const base = path.replace(/\/api(?:\/[\w-]+)*$/, "");
+    return !base || location.pathname === base || location.pathname.startsWith(base + "/");
+  };
   const onPage = (text) => {
     const t = String(text || "");
-    const rest = t.replace(WEB_ADDRESS, "").replace(API_PATH, "$1");
+    const rest = t.replace(WEB_ADDRESS, (a) => pageOwn(a) ? "" : a).replace(API_PATH, "$1");
     return /[\\/]/.test(rest) ? "open the extension to see why" : t;
   };
 
