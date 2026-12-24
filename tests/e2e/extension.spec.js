@@ -1057,6 +1057,31 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* The helper refusing is the helper answering. Its "device not mounted at
+   * <path>" was read as the helper having stopped when the path had
+   * "helper" in it, as CI's checkout of audiobookshelf-helper does. */
+  test("a player gone before the run starts waits for the player, whatever its path says", async () => {
+    const base = mkdtempSync(join(tmpdir(), "absh-"));
+    const gone = join(base, "audiobookshelf-helper", "device");
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), gone);
+      await page.evaluate(async (b) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "device",
+          items: [{ key: b.id, ref: b.id, title: b.title, bytes: 2048 }] });
+      }, BOOKS[0]);
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => r.data && r.data.paused && r.data.paused.why)), { timeout: 30_000 })
+        .toBe("player");
+      await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobCancel" }));
+    } finally {
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   /* The player it waits for can come back under another drive letter or
    * mount; waiting only for the old path, the run could only be cancelled. */
   test("a paused run goes to the player chosen now when asked", async () => {

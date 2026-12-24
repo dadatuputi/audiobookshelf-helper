@@ -56,7 +56,12 @@ function port() {
       // The host reports a refused command (device not mounted, bad name) as
       // ok:false rather than by failing. Turning that into a rejection here is
       // what stops the popup treating "device not mounted" as an empty shelf.
-      if (msg.ok === false) p.reject(new Error(msg.error || "native helper refused the request"));
+      if (msg.ok === false) {
+        // Marked: the helper is up and answered, whatever its words say.
+        const e = new Error(msg.error || "native helper refused the request");
+        e.refused = true;
+        p.reject(e);
+      }
       else p.resolve(msg);
     } else if (p.onProgress) {
       p.onProgress(msg);
@@ -861,7 +866,11 @@ async function runJobs() {
         job.error = why;
         for (const it of todo) if (it.state !== "done") it.state = "failed";
       } else {
-        const helper = !other && /helper|native|quit as soon|disconnect|exited|answer/i.test(why);
+        // A refusal is the helper answering, so never the helper having
+        // stopped, whatever its words: "device not mounted at
+        // .../audiobookshelf-helper/device" names the helper in its path.
+        const helper = !other && !(e && e.refused) &&
+          /helper|native|quit as soon|disconnect|exited|answer/i.test(why);
         JOBS.paused = { why: other ? "folder" : helper ? "helper" : "player", player: job.player,
                         since: Date.now(), error: why };
         for (const it of todo) if (it.state !== "done") { it.state = "waiting"; left.add(it.ref); }
