@@ -43,8 +43,11 @@ def index_path(device_path):
 
 
 def load(device_path):
-    """Read the index, tolerating anything - a device is removable media."""
+    """Read the index, tolerating anything - a device is removable media.
+    One reached through a link is no index of this player's: it is not read."""
     p = index_path(device_path)
+    if _linked(device_path, p):
+        return {"version": VERSION, "entries": {}}
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -62,7 +65,14 @@ def save(device_path, data):
     Whether it was written: the caller says so when it was not, since a lost
     record means the book is copied again in full next time."""
     p = index_path(device_path)
-    p.parent.mkdir(parents=True, exist_ok=True)
+    # Through a link, the index and the temp file beside it would be written
+    # wherever the link leads, off the player.
+    if _linked(device_path, p):
+        return False
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
     data = {"version": VERSION, "updatedAt": _now(), "entries": data.get("entries", {})}
     fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".index-", suffix=".tmp")
     try:
@@ -80,6 +90,12 @@ def save(device_path, data):
             pass
         return False
     return True
+
+
+def _linked(device_path, p):
+    # device.py imports this module, so its link test is taken when needed.
+    from .device import link_under
+    return link_under(device_path, p) is not None
 
 
 def _now():

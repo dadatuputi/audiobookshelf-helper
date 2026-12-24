@@ -1097,6 +1097,130 @@ class TestLinksOnThePlayer(DeviceBase):
         self.assertEqual(entries[0]["files"], 1)
 
 
+def _link(link, target):
+    """Make `link` lead to `target`, or skip: Windows lets an account make a
+    symlink only with Developer Mode on or as an administrator, and os.symlink
+    raises there otherwise. Where it can be made, the test must hold."""
+    if not hasattr(os, "symlink"):
+        raise unittest.SkipTest("this Python has no os.symlink")
+    try:
+        os.symlink(target, link, target_is_directory=Path(target).is_dir())
+    except (OSError, NotImplementedError) as e:
+        raise unittest.SkipTest(f"this account may not make symlinks here ({e})")
+
+
+class FileByFileClient(FakeClient):
+    """Serves a book's files one at a time, as pull does with the full item."""
+
+    def item(self, item_id):
+        it = next(i for i in ITEMS if i["id"] == item_id)
+        return {"id": item_id, "media": {"metadata": {"title": it["title"]}, "audioFiles": [
+            {"index": 1, "ino": "1", "metadata": {"filename": "a.mp3", "relPath": "a.mp3",
+                                                  "size": 9, "mtimeMs": 1}}]}}
+
+    def open_file(self, item_id, ino, timeout=None):
+        return FakeResponse(b"AUDIODATA")
+
+
+class TestLinksOutOfThePlayer(DeviceBase):
+    """A link on the player is never followed off it, wherever it stands:
+    the books folder, a book's folder, a book's file, or .absh. A stick
+    formatted ext4, HFS+ or APFS can hold one. Followed, an AUDIOBOOKS that
+    led to ~ had remove delete ~/Music, and a book's name that led to a file
+    elsewhere had pull write the server's bytes over it."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.tmp / "home"
+        (self.home / "Music").mkdir(parents=True)
+        self.song = self.home / "Music" / "song.mp3"
+        self.song.write_bytes(b"x" * 10)
+        self.outside = self.tmp / "outside.txt"
+        self.outside.write_bytes(b"SECRET-CONFIG-FILE-CONTENTS")
+        self.opts = dict(self.opts, writeTags="never")
+
+    def link_books_folder(self):
+        shutil.rmtree(self.dev / "AUDIOBOOKS")
+        _link(self.dev / "AUDIOBOOKS", self.home)
+
+    def test_a_linked_books_folder_is_neither_listed_nor_removed_from(self):
+        self.link_books_folder()
+        with self.assertRaises(device_mod.LinkOnPlayer) as cm:
+            device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertIn('"AUDIOBOOKS"', str(cm.exception))
+        self.assertNotIn(str(self.tmp), str(cm.exception))
+        with self.assertRaises(device_mod.LinkOnPlayer):
+            sync.remove(["Music"], self.opts)
+        self.assertTrue(self.song.exists())
+
+    def test_a_linked_books_folder_is_not_copied_into(self):
+        self.link_books_folder()
+        for client in (self.client, FileByFileClient()):
+            with self.assertRaises(device_mod.LinkOnPlayer):
+                sync.pull(client, [ITEMS[0]], self.opts)
+        self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["Music"])
+
+    def test_the_player_list_does_not_count_a_linked_books_folder(self):
+        self.link_books_folder()
+        info = devices_mod.describe(self.dev)
+        self.assertEqual((info["hasSubdir"], info["books"]), (False, 0))
+
+    def test_a_books_folder_below_a_linked_folder_is_refused(self):
+        _link(self.dev / "Player", self.home)
+        with self.assertRaises(device_mod.LinkOnPlayer) as cm:
+            sync.remove(["song.mp3"], dict(self.opts, subdir="Player/Music"))
+        self.assertIn('"Player"', str(cm.exception))
+        self.assertTrue(self.song.exists())
+
+    def test_an_earlier_books_folder_that_is_a_link_is_not_taken(self):
+        _link(self.dev / "Lydbker", self.home)
+        self.assertEqual(device_mod.books_subdir(str(self.dev), "Lydbøker"), "Lydbøker")
+
+    def test_a_linked_book_file_is_not_written_through(self):
+        _link(self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall.mp3", self.outside)
+        rep = sync.pull(FileByFileClient(), [ITEMS[0]], self.opts)
+        self.assertEqual(self.outside.read_bytes(), b"SECRET-CONFIG-FILE-CONTENTS")
+        self.assertEqual((rep["copied"], rep["updated"]), (0, 0))
+        self.assertIn("is a link", rep["errors"][0])
+
+    def test_a_linked_book_file_is_not_written_through_when_forced(self):
+        # The whole-book download, forced: only the sectors that differ are
+        # written, in place, and that opened the link's target.
+        _link(self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall.m4a", self.outside)
+        rep = sync.pull(self.client, [ITEMS[0]], dict(self.opts, force=True))
+        self.assertEqual(self.outside.read_bytes(), b"SECRET-CONFIG-FILE-CONTENTS")
+        self.assertIn("is a link", rep["errors"][0])
+
+    def test_a_linked_book_folder_is_not_copied_into(self):
+        two = {"id": "li_1", "media": {"metadata": {"title": "Redwall"}, "audioFiles": [
+            {"index": i, "ino": str(i), "metadata": {"filename": f"{i}.mp3", "relPath": f"{i}.mp3",
+                                                     "size": 9, "mtimeMs": 1}}
+            for i in (1, 2)]}}
+
+        class TwoFiles(FileByFileClient):
+            def item(self, item_id):
+                return two
+        _link(self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall", self.home / "Music")
+        rep = sync.pull(TwoFiles(), [ITEMS[0]], self.opts)
+        self.assertIn("is a link", rep["errors"][0])
+        self.assertEqual(sorted(p.name for p in (self.home / "Music").iterdir()), ["song.mp3"])
+        # Nor removed: the link alone would go, but it is refused all the same.
+        rep = sync.remove(["Brian Jacques - Redwall"], self.opts)
+        self.assertEqual(rep["removed"], [])
+        self.assertTrue(self.song.exists())
+
+    def test_a_linked_index_folder_is_neither_read_nor_written(self):
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "index.json").write_text(json.dumps(
+            {"entries": {"Brian Jacques - Redwall.m4a": {"itemId": "li_1"}}}))
+        _link(self.dev / ".absh", elsewhere)
+        self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
+        self.assertFalse(index_mod.record(str(self.dev), "X", {"id": "li_9"}, [], "file"))
+        self.assertEqual(sorted(p.name for p in elsewhere.iterdir()), ["index.json"])
+        self.assertNotIn("X", (elsewhere / "index.json").read_text())
+
+
 class TestUnplugged(DeviceBase):
     """A player unplugged mid-copy: nothing half-written under a real name,
     the rest of the run reported rather than failed, and a cut-off book
