@@ -2,19 +2,23 @@ name: Pin release-signing key
 
 # Run this once, after adding the RELEASE_SIGNING_KEY secret (Settings >
 # Secrets and variables > Actions; make the value with
-# `openssl rand -base64 32`). It works out the key's public half and commits
-# it to absh/release_keys.py, which is what every installed helper checks a
-# release's signature against. Running it again is harmless: if the key is
-# already pinned there is nothing to commit.
+# `openssl rand -base64 32`). It works out the key's public half and opens a
+# pull request adding it to absh/release_keys.py, which is what every
+# installed helper checks a release's signature against. That file is the
+# trust anchor, so it changes only through a reviewed, merged PR - never by
+# this workflow pushing to main. Running it again is harmless: if the key is
+# already pinned there is nothing to propose.
 #
-# The release workflow will not tag a release until this has run, because a
-# helper that pins no key - or the wrong one - can never update itself.
+# The release workflow will not tag a release until that PR is merged,
+# because a helper that pins no key - or the wrong one - can never update
+# itself.
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write        # push the proposal branch
+  pull-requests: write   # open the PR
 
 concurrency:
   group: pin-signing-key
@@ -24,8 +28,11 @@ jobs:
   pin:
     name: pin the key
     runs-on: ubuntu-latest
+    # Same environment as the release job that signs: the key can be held
+    # there, behind its protection rules, instead of as a repository secret.
+    environment: release
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 # zizmor: ignore[artipacked] this job pushes
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -35,15 +42,27 @@ jobs:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: python3 tools/sign_release.py pin
 
-      - name: Commit it
+      - name: Propose it as a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet -- absh/release_keys.py; then
-            echo "The key is already pinned; nothing to commit."
+            echo "The key is already pinned; nothing to propose."
             exit 0
           fi
+          BRANCH="pin-signing-key/$GITHUB_RUN_ID"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
           git add absh/release_keys.py
           git commit -m "Pin the release-signing key held by GitHub Actions" \
             -m "Its public half, worked out from the RELEASE_SIGNING_KEY secret by the Pin release-signing key workflow. Helpers installed from releases after this check signatures against it."
-          git push
+          git push origin "$BRANCH"
+          BODY="Adds the public half of the RELEASE_SIGNING_KEY secret to absh/release_keys.py, the keys installed helpers trust. Worked out by run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Merge only if you added or rotated that secret."
+          # Opening the PR needs "Allow GitHub Actions to create and approve
+          # pull requests" (Settings > Actions > General). Without it the
+          # branch is still pushed; open the PR from the link instead.
+          if ! gh pr create --base "$GITHUB_REF_NAME" --head "$BRANCH" \
+                 --title "Pin the release-signing key" --body "$BODY"; then
+            echo "::warning title=Pin release-signing key::Pushed $BRANCH but could not open the PR. Open it here: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...$BRANCH"
+          fi

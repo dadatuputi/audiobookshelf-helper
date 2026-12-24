@@ -12,7 +12,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
+  # Security lint of the workflows themselves (zizmor): token permissions,
+  # credential persistence, injection, cache poisoning, unpinned actions.
+  # Settings in .github/zizmor.yml; version and hashes in .github/ci-tools/.
+  workflow-lint:
+    name: workflow lint (zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes -r .github/ci-tools/zizmor.txt
+      - name: zizmor
+        env:
+          # Online audits (known-vulnerable or impostor action commits)
+          # read public repositories with this run's read-only token.
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --format=github .github/workflows
+
   # The native host is the component that touches the filesystem, so it is
   # tested on every OS it ships to, across the Python versions those OSes
   # realistically carry.
@@ -47,6 +72,8 @@ jobs:
             label: "3.9, 3.11, 3.13"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python }}
@@ -88,6 +115,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -135,6 +164,8 @@ jobs:
         node: ["20", "22"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: ${{ matrix.node }}
@@ -151,6 +182,8 @@ jobs:
         browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -217,6 +250,8 @@ jobs:
     needs: [native, extension-lint, extension-unit, e2e, real-server]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"

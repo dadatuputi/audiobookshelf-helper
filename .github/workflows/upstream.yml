@@ -15,21 +15,23 @@ on:
     - cron: "17 6 * * *"      # daily, early; a release is tested within a day
   workflow_dispatch:
 
-permissions:
-  contents: write
-  issues: write
-  actions: write
+# Nothing by default; each job asks for what it uses.
+permissions: {}
 
 jobs:
   check:
     name: look for a newer Audiobookshelf
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       newer: ${{ steps.check.outputs.newer }}
       latest: ${{ steps.check.outputs.latest }}
       pinned: ${{ steps.check.outputs.pinned }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -49,6 +51,8 @@ jobs:
     name: full suite against the newer release
     needs: check
     if: needs.check.outputs.newer == 'true'
+    permissions:
+      contents: read
     uses: ./.github/workflows/real-abs.yml
     with:
       abs_ref: ${{ needs.check.outputs.latest }}
@@ -58,8 +62,11 @@ jobs:
     needs: [check, test]
     if: needs.test.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # push the new pin
+      actions: write    # start CI on it
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 # zizmor: ignore[artipacked] this job pushes
       - name: Support it, and run CI on it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,6 +90,8 @@ jobs:
     needs: [check, test]
     if: always() && needs.check.outputs.newer == 'true' && needs.test.result == 'failure'
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
     steps:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:

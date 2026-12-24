@@ -674,7 +674,16 @@ Once, before the first signed release:
 2. Add it as a repository secret named `RELEASE_SIGNING_KEY` (Settings →
    Secrets and variables → Actions → New repository secret).
 3. Run the **Pin release-signing key** workflow from the Actions tab. It
-   commits the key's public half to `absh/release_keys.py`.
+   opens a pull request adding the key's public half to
+   `absh/release_keys.py`; review and merge it. (If Actions may not open
+   pull requests in this repository, the run pushes the branch and links to
+   where to open it.)
+
+The jobs that read the key run in the `release` environment, so the key can
+be kept there (Settings → Environments → release) rather than as a
+repository secret, with a deployment rule allowing only `v*` tags and
+`main` (the pin workflow and dry runs run from `main`) and, if wanted, a
+required reviewer.
 
 A tag build stops before building anything if the secret is missing or its key
 is not pinned, because a helper released without a trusted key can never

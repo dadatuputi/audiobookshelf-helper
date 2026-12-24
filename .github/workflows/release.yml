@@ -22,25 +22,34 @@ on:
         type: boolean
         default: true
 
+# Read by default; the jobs that publish to the release ask for write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Nothing ships without the full suite passing on the exact commit.
   verify:
     name: verify
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci.yml
 
   package:
     name: package
     needs: verify
     runs-on: ubuntu-latest
+    # The only job that reads RELEASE_SIGNING_KEY. In the "release"
+    # environment the key can be held as an environment secret, released
+    # only to the runs its protection rules allow (README: Signing the helper).
+    environment: release
     outputs:
       semver: ${{ steps.v.outputs.semver }}
       prerelease: ${{ steps.v.outputs.prerelease }}
       firefox_version: ${{ steps.v.outputs.firefox }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -109,7 +118,7 @@ jobs:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           if ! python3 tools/sign_release.py pin --check; then
-            echo "::error title=Release signing::This release could not be signed with a key installed helpers trust. Add the RELEASE_SIGNING_KEY secret if it is missing, then run the \"Pin release-signing key\" workflow, and tag again. The lines above say which step is needed."
+            echo "::error title=Release signing::This release could not be signed with a key installed helpers trust. Add the RELEASE_SIGNING_KEY secret if it is missing, then run the \"Pin release-signing key\" workflow, merge the pull request it opens, and tag again. The lines above say which step is needed."
             exit 1
           fi
 
@@ -144,8 +153,12 @@ jobs:
     name: github release
     needs: package
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: release-artifacts
@@ -248,6 +261,8 @@ jobs:
     # signing takes minutes and creating a release takes seconds.
     needs: [package, github-release]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     # What signing did, for verify-release: whether an xpi belongs on the
     # release depends on it, and only this job knows.
     outputs:
@@ -255,6 +270,8 @@ jobs:
       channel: ${{ steps.sign.outputs.channel }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -279,7 +296,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "20"
-          cache: npm
+          package-manager-cache: false
+          # No npm cache here: a release builds from the lockfile alone, not
+          # from a cache any earlier run could have written.
       - run: npm ci --no-audit --no-fund
 
       - name: Rebuild the Firefox bundle at the release version
@@ -388,6 +407,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -436,6 +457,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
