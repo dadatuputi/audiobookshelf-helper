@@ -1,0 +1,6 @@
+# zizmor (workflow security lint) runs in CI; see the workflow-lint job.
+rules:
+  # Suggests "$/path" for local reusable workflows instead of "./path".
+  # Kept as "./" until GitHub documents that syntax.
+  self-repository:
+    disable: true
