@@ -1145,6 +1145,17 @@ class TestMultiFileDownload(DeviceBase):
         self.assertEqual([p.name for p in (self.dev / "AUDIOBOOKS").iterdir()],
                          ["Brian Jacques - Redwall.m4a"])
 
+    def test_a_single_file_that_is_not_audio_fails_the_book(self):
+        for disp in ('attachment; filename="notes.txt"', "attachment", ""):
+            client = FakeClient()
+            client.open_download = lambda item_id, timeout=None, d=disp: FakeResponse(
+                b"<html>sign in</html>", {"Content-Type": "text/html", "Content-Disposition": d})
+            rep = sync.pull(client, [ITEMS[0]], self.opts)
+            self.assertEqual((rep["copied"], rep["books"]), (0, 0), disp)
+            self.assertIn("not an audio file", rep["errors"][0])
+            self.assertEqual(list((self.dev / "AUDIOBOOKS").iterdir()), [])
+            self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
+
     def test_a_download_failure_is_reported_not_raised(self):
         class Broken(FakeClient):
             def open_download(self, item_id, timeout=None):

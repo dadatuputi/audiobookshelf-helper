@@ -459,9 +459,13 @@ def pull_cases():
          "downloads": {"bk_o": {"contentType": "audio/mpeg",
                                 "disposition": "attachment; filename*=UTF-8''Caf%C3%A9.mp3",
                                 "body": B64(one)}}},
+        # One file that is not audio by its name is not a book; nor is one
+        # with no name. Neither is put on the player.
         {"name": "no disposition at all", "items": [redwall], "opts": {},
          "downloads": {"bk_r": {"contentType": "audio/mp4", "disposition": None,
                                 "body": B64(one)}}},
+        {"name": "a single file that is not audio", "items": [redwall], "opts": {},
+         "downloads": {"bk_r": single(b"<html>sign in</html>", "login.html")}},
         {"name": "template and subdir", "items": [redwall],
          "opts": {"folderTemplate": "{series}/{title} by {author}", "subdir": "../Music//Books"},
          "downloads": {"bk_r": single(one, "Redwall.M4B")}},

@@ -307,7 +307,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
         step(0, 1, "downloading")
         with client.open_download(item["id"]) as r:
             ctype = (r.headers.get("Content-Type") or "").lower()
-            srcname = _download_name(r.headers.get("Content-Disposition") or "") or (title + ".bin")
+            srcname = _download_name(r.headers.get("Content-Disposition") or "") or ""
             tmp = _spool(r)
 
         if not device_present(device_path):
@@ -352,6 +352,12 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             return written, name, "dir", src_ext
 
         src_ext = Path(srcname).suffix.lower()
+        if src_ext not in AUDIO_EXT:
+            # One file that is not a book: a sign-in page from a proxy, say.
+            # Put on the player under the book's name it would be taken for
+            # the book, and never copied again.
+            report.fail(title, f"the download is not an audio file ({srcname or 'no name given'})")
+            return None
         ext = out_ext(srcname, rename)
         if have_kind == "dir":
             # One file now, in a folder of its own on the player: it stays

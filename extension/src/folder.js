@@ -1161,9 +1161,16 @@
       step(0, 1, "downloading");
       const r = await c.download(item.id);
       const m = DISPOSITION.exec(r.disposition);
-      const srcname = m ? m[1] : title + ".bin";
+      const srcname = m ? m[1] : "";
+      const zipped = r.contentType.toLowerCase().includes("zip")
+        || srcname.toLowerCase().endsWith(".zip");
+      if (!zipped && !AUDIO_EXT.has(suffix(srcname).toLowerCase())) {
+        // sync._download: one file that is not a book is not put on the player.
+        rep.fail(title, `the download is not an audio file (${srcname || "no name given"})`);
+        return null;
+      }
       const root = await dirAt(dev, sub, true);
-      if (r.contentType.toLowerCase().includes("zip") || srcname.toLowerCase().endsWith(".zip")) {
+      if (zipped) {
         got = await unzipBook(r.blob, root, name, rename, rep, title, step, force, haveNames,
                               was && was.kind, have);
       } else if (was && was.kind === "dir") {
