@@ -251,6 +251,9 @@ function renderJob() {
   box.classList.toggle("bad", !live && (failed.length > 0 || !!j.error));
   box.classList.toggle("paused", !!paused);
   $("#jobCancel").classList.toggle("hidden", !paused);
+  // Waiting for a player that may be back under another name, or for a
+  // folder Chrome cannot match: the person can say the one chosen now is it.
+  $("#jobHere").classList.toggle("hidden", !paused || paused.why === "helper");
   const left = items.length - done.length - failed.length;
   // A forced copy reads every book and writes only what differs, so it ends
   // with what it checked and changed, not a download size read as copied.
@@ -1032,6 +1035,13 @@ for (const b of TABS) {
     next.focus();
   });
 }
+$("#jobHere").addEventListener("click", async () => {
+  try {
+    onJob(await send({ type: "jobHere" }));
+  } catch (e) {
+    status(String(e.message || e), "err");
+  }
+});
 // A run waiting for its player can be let go: what is copied stays.
 $("#jobCancel").addEventListener("click", async () => {
   try {

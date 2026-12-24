@@ -1534,7 +1534,11 @@
 
   const STAMP = "stamp";
   const loadHandle = () => tx("readonly", (s) => s.get(KEY)).then((h) => h || null);
-  const forgetHandle = () => tx("readwrite", (s) => { s.delete(STAMP); return s.delete(KEY); });
+  // Remembered before it goes, so choosing it again gives back its stamp.
+  const forgetHandle = async () => {
+    await seenNow().catch(() => {});
+    return tx("readwrite", (s) => { s.delete(STAMP); return s.delete(KEY); });
+  };
 
   /** Which folder is chosen, as a string a queued copy can keep: a handle
    *  does not survive being saved with the queue, and only one is stored, so
@@ -1546,14 +1550,23 @@
   const SEEN_KEEP = 8;
   const loadStamp = () => tx("readonly", (s) => s.get(STAMP)).then((v) => v || "");
 
-  async function saveHandle(h) {
+  /** The folders remembered, the one chosen before stamps were kept among
+   *  them with its "" - stored, so forgetting it does not lose that. */
+  async function seenNow() {
     const seen = await tx("readonly", (s) => s.get(SEEN)).then((v) => (Array.isArray(v) ? v : []))
       .catch(() => []);
-    // The folder chosen before stamps were remembered keeps its "".
     if (!seen.length) {
       const old = await loadHandle().catch(() => null);
-      if (old) seen.push({ handle: old, stamp: await loadStamp().catch(() => "") });
+      if (old) {
+        seen.push({ handle: old, stamp: await loadStamp().catch(() => "") });
+        await tx("readwrite", (s) => s.put(seen, SEEN));
+      }
     }
+    return seen;
+  }
+
+  async function saveHandle(h) {
+    const seen = await seenNow().catch(() => []);
     let hit = null;
     for (const e of seen) {
       try {

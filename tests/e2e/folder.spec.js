@@ -603,6 +603,8 @@ test.describe("without the helper, the folder backend does what the helper does"
       }));
       const stamp = () => page.evaluate(() => ABSH_FOLDER.loadStamp());
       expect(await stamp()).toBe("");
+      // Forgotten before any other is chosen, then chosen again.
+      await page.evaluate(() => ABSH_FOLDER.forgetHandle());
       await useOpfsFolder(page, "player-legacy");
       expect(await stamp()).toBe("");
       await useOpfsFolder(page, "player-other");

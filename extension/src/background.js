@@ -584,6 +584,7 @@ async function route(msg, onProgress) {
       return { ok: true, data: await tagsAsk() };
     case "jobState":  return { ok: true, data: snapshot() };
     case "jobCancel": return { ok: true, data: cancelPaused() };
+    case "jobHere":   return { ok: true, data: await retargetPaused() };
     case "jobSeen":
       JOBS.seen = true;
       badge();
@@ -989,6 +990,24 @@ const RESTORED = Promise.resolve(browser.storage.local.get({ jobsSaved: null }))
     if (JOBS.paused) { tryResume(); watchForReturn(); } else runJobs();
   })
   .catch(() => {});
+
+/* A paused run can be sent to the player chosen now instead: the one it
+ * waits for may be back under another drive letter or mount, or picked again
+ * as a folder Chrome cannot tell is the same. Only on the person's word - a
+ * player chosen since is no reason by itself. What was queued for another
+ * player keeps waiting for that one. */
+async function retargetPaused() {
+  if (!JOBS.paused || JOBS.current || !JOBS.queue.length) return snapshot();
+  const was = JSON.stringify(JOBS.queue[0].target || null);
+  const now = await targetNow();
+  if (!JOBS.paused || JOBS.current) return snapshot();
+  JOBS.queue = JOBS.queue.map((j) => (JSON.stringify(j.target || null) === was
+    ? { ...j, target: now } : j));
+  JOBS.paused = null;
+  changed();
+  runJobs();
+  return snapshot();
+}
 
 /* A paused run can be let go: what is copied stays, what waits is dropped. */
 function cancelPaused() {

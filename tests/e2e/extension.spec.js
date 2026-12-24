@@ -1057,6 +1057,53 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* The player it waits for can come back under another drive letter or
+   * mount; waiting only for the old path, the run could only be cancelled. */
+  test("a paused run goes to the player chosen now when asked", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    const other = mkdtempSync(join(tmpdir(), "absh-moved-"));
+    mkdirSync(join(other, "AUDIOBOOKS"));
+    const [first, second] = BOOKS;
+    DOWNLOAD_DELAY[second.id] = 4000;
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      await page.evaluate(async (books) => {
+        await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "test",
+          items: books.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
+      }, [first, second]);
+      await expect.poll(() => deviceFiles(env.dev).length, { timeout: 30_000 }).toBe(1);
+      rmSync(env.dev, { recursive: true, force: true });
+      await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+        .then((r) => !!(r.data && r.data.paused))), { timeout: 30_000 }).toBe(true);
+      DOWNLOAD_DELAY[second.id] = 0;
+
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), other);
+      const pop = await env.ctx.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#jobHead")).toHaveText("Paused · test disconnected", { timeout: 20_000 });
+      const here = pop.locator("#jobHere");
+      await expect(here).toBeVisible();
+      if (process.env.ABSH_SHOTS) {
+        await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-use-chosen.png") });
+        await pop.emulateMedia({ colorScheme: "dark" });
+        await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-use-chosen-dark.png") });
+        await pop.emulateMedia({ colorScheme: "light" });
+      }
+      await here.click();
+      await expect(pop.locator("#jobBox")).toContainText("Copied 2 to", { timeout: 40_000 });
+      expect(deviceFiles(other)).toEqual([`${second.author} - ${second.title}.m4a`]);
+      await expect(here).toBeHidden();
+      await pop.close();
+    } finally {
+      delete DOWNLOAD_DELAY[second.id];
+      mkdirSync(join(env.dev, "AUDIOBOOKS"), { recursive: true });
+      await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+      await page.close();
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   test("books queued one at a time are counted as one run, not each as 1 of N", async () => {
     // Clicking cover after cover queues one job per book. The footer counted
     // only what was running and waiting, so a finished book left the count:
