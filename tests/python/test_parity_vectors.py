@@ -68,7 +68,22 @@ class TestParityVectors(unittest.TestCase):
         n = self.fresh["naming.json"]
         clean = {c["in"]: c["out"] for c in n["clean"]}
         self.assertEqual(clean["x\x7fy"], "x\x7fy")           # DEL is not reserved
-        self.assertEqual(clean["日本語"], "Untitled")          # nothing ASCII survives
+        self.assertEqual(clean["///"], "Untitled")             # nothing survives
+        # Other scripts are kept; accents on Latin letters still fold.
+        self.assertEqual(clean["日本語"], "日本語")
+        self.assertEqual(clean["Crème - Война и мир"], "Creme - Война и мир")
+        self.assertEqual(clean["😀日本😀"], "日本")
+        # A name is cut by UTF-8 bytes, which a port counting UTF-16 misses.
+        fit = {(c["in"], c["n"]): c["out"] for c in n["fit"]}
+        self.assertEqual(fit[("😀" * 30, 10)], "😀😀")
+        # A title with nothing left is no key: it would match every other.
+        keys = {(c["title"], c["author"]): c["out"] for c in n["normKey"]}
+        self.assertIsNone(keys[("", "")])
+        self.assertNotEqual(keys[("Анна Каренина", "Лев Толстой")],
+                            keys[("Война и мир", "Лев Толстой")])
+        two = next(c for c in self.fresh["device.json"]["cases"]
+                   if c["name"] == "two books by one author in another script")["expect"]
+        self.assertEqual(two["both"], [{"itemId": "li_ak", "matchedBy": "tags", "name": "rip2.m4a"}])
         # Templates substitute in order, so a placeholder inside a value is
         # itself replaced.
         tn = {(json.dumps(c["book"], sort_keys=True), c["template"]): c["out"]
@@ -97,7 +112,7 @@ class TestParityVectors(unittest.TestCase):
         self.assertEqual({k: v["itemId"] for k, v in stale.items()}, {f"{stone}.m4a": "hp_cast"})
         free = {(c["item"].get("narrator"), json.dumps(c["taken"], sort_keys=True)): c["out"]
                 for c in n["freeName"]}
-        self.assertEqual(free[("日本語", '{"A - B": "1"}')], "A - B (2)")
+        self.assertEqual(free[("日本語", '{"A - B": "1"}')], "A - B (日本語)")
         self.assertEqual(free[("Full Cast", '{"a - b": "1"}')], "A - B (Full Cast)")
         # Paths sort part by part, not as strings: "Disc 1/01" before "Disc 1.m4a".
         mixed = self.fresh["device.json"]["cases"][0]["expect"]["scan"]

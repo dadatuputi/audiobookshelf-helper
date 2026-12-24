@@ -49,48 +49,93 @@
     return s.slice(a, b);
   }
 
-  /** unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode() */
-  function asciiFold(s) {
-    return String(s).normalize("NFKD").replace(/[^\x00-\x7f]/g, "");
+  /** naming.size: how long a name is where the limit is set, in UTF-8
+   *  bytes. A lone surrogate counts 3, as Python's surrogatepass does. */
+  function size(s) {
+    let n = 0;
+    for (const c of String(s)) {
+      const u = c.codePointAt(0);
+      n += u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
+    }
+    return n;
+  }
+
+  const MARK = /^\p{M}$/u;
+  const LETTER = /^[\p{L}\p{N}]$/u;
+
+  /** naming.letters: accented Latin folded to ASCII, other scripts kept with
+   *  their marks, punctuation and symbols outside ASCII dropped. */
+  function letters(s) {
+    let out = "";
+    let marks = false;
+    for (const c of String(s).normalize("NFKD")) {
+      if (c < "\x80") {
+        out += c;
+        marks = false;
+      } else if (MARK.test(c)) {
+        if (marks) out += c;
+      } else if (LETTER.test(c)) {
+        out += c;
+        marks = true;
+      } else {
+        marks = false;
+      }
+    }
+    return out.normalize("NFC");
+  }
+
+  /** naming._head: the longest start within `n` bytes, not ending between a
+   *  letter and a mark of it. Works in code points, as Python's str does. */
+  function head(s, n) {
+    const cs = Array.from(s);
+    let end = 0;
+    let used = 0;
+    for (const c of cs) {
+      used += size(c);
+      if (used > n) break;
+      end++;
+    }
+    while (end > 0 && end < cs.length && MARK.test(cs[end])) end--;
+    return cs.slice(0, end).join("");
   }
 
   function clean(s) {
-    s = asciiFold(s || "").replace(RESERVED, "");
+    s = letters(s || "").replace(RESERVED, "");
     return pyStrip(s.replace(PY_WS_RUN, " ")) || "Untitled";
   }
 
-  /* naming.MAX_NAME: Rockbox and Windows Explorer open nothing whose full path
-   * passes 260 characters. */
+  /* naming.MAX_NAME: Rockbox opens nothing whose full path passes 260 bytes of
+   * UTF-8, Windows Explorer nothing past 260 characters. Counted in bytes. */
   const MAX_NAME = 80;
 
   /* naming._TAG: "(Full Cast)" at the end of a name is often all that tells
    * two editions apart. */
   const TAG = / \([^()]{1,18}\)$/;
 
-  /** naming.fit: cut to at most `n` characters, at a " - " or a space near
-   *  the end, never leaving a "(" open, and keeping a short closing tag. */
+  /** naming.fit: cut to at most `n` bytes, at a " - " or a space near the
+   *  end, never leaving a "(" open, and keeping a short closing tag. */
   function fit(s, n = MAX_NAME) {
-    if (s.length <= n) return s;
+    if (size(s) <= n) return s;
     const half = Math.floor(n / 2);
     const tag = s.match(TAG);
-    if (tag && tag[0].length <= Math.floor(n / 4)) {
-      return fit(s.slice(0, tag.index), n - tag[0].length) + tag[0];
+    if (tag && size(tag[0]) <= Math.floor(n / 4)) {
+      return fit(s.slice(0, tag.index), n - size(tag[0])) + tag[0];
     }
-    let cut = s.slice(0, n);
+    let cut = head(s, n);
     for (const sep of [" - ", " "]) {
       const at = cut.lastIndexOf(sep);
-      if (at >= half) {
+      if (at >= 0 && size(cut.slice(0, at)) >= half) {
         cut = cut.slice(0, at);
         break;
       }
     }
     const count = (c) => cut.split(c).length - 1;
-    if (count("(") > count(")") && cut.lastIndexOf("(") >= half) {
+    if (count("(") > count(")") && size(cut.slice(0, cut.lastIndexOf("("))) >= half) {
       cut = cut.slice(0, cut.lastIndexOf("("));
     }
     let end = cut.length;
     while (end > 0 && " -,.".includes(cut[end - 1])) end--;
-    return cut.slice(0, end) || s.slice(0, n);
+    return cut.slice(0, end) || head(s, n);
   }
 
   /* pathlib, POSIX flavour: the name is the last part once empty and "."
@@ -145,7 +190,7 @@
     const author = book.author ? String(book.author) : "";
     let name = render(author);
     // naming.target_name: a name too long keeps the first author.
-    if (name.length > MAX_NAME && author.includes(",")) name = render(author.split(",")[0]);
+    if (size(name) > MAX_NAME && author.includes(",")) name = render(author.split(",")[0]);
     return fit(name);
   }
 
@@ -160,7 +205,7 @@
     let narrator = item.narrator ? clean(item.narrator) : "";
     if (narrator === "Untitled") narrator = "";        // nothing survived clean()
     // The name is cut to leave room for what tells it apart, so that stays.
-    const withTail = (tail) => fit(name, MAX_NAME - tail.length) + tail;
+    const withTail = (tail) => fit(name, MAX_NAME - size(tail)) + tail;
     const tries = [];
     if (narrator && !name.toLowerCase().includes(narrator.toLowerCase())) {
       tries.push(withTail(` (${fit(narrator, 30)})`));
@@ -174,17 +219,20 @@
   }
 
   function fold(s) {
-    s = asciiFold(s || "").toLowerCase();
+    s = letters(s || "").toLowerCase();
     s = pyStrip(s);
     s = s.replace(new RegExp(`,[${PY_WS}]*(the|a|an)[${PY_WS}]*$`), "");
-    s = s.replace(/[^a-z0-9 ]+/g, " ");
+    // Anything letters() kept beyond ASCII is a letter, a digit or a mark.
+    s = s.replace(/[^a-z0-9 \u0080-\u{10ffff}]+/gu, " ");
     s = pyStrip(s.replace(PY_WS_RUN, " "));
     s = s.replace(/^(the|a|an) /, "");
     return s.replace(new RegExp(`[${PY_WS}]+(the|a|an)$`), "");
   }
 
+  /** naming.norm_key: null when nothing of the title is left to match on. */
   function normKey(title, author) {
-    return [fold(title), fold(author).replace(/ /g, "")];
+    const t = fold(title);
+    return t ? [t, fold(author).replace(/ /g, "")] : null;
   }
 
   /** absh/abs_api.py normalize_item. */
@@ -890,8 +938,9 @@
     for (const i of serverItems) {
       const n = targetName(i, template);
       if (!byName.has(n)) byName.set(n, i);
-      const k = JSON.stringify(normKey(i.title, i.author));
-      if (!byKey.has(k)) byKey.set(k, i);
+      const key = normKey(i.title, i.author);
+      const k = JSON.stringify(key);
+      if (key && !byKey.has(k)) byKey.set(k, i);
     }
     const both = [];
     const deviceOnly = [];
@@ -905,8 +954,9 @@
         if (byName.has(s)) { item = byName.get(s); how = "name"; }
       }
       if (!item && (e.title || e.author)) {
-        const k = JSON.stringify(normKey(e.title, e.author));
-        if (byKey.has(k)) { item = byKey.get(k); how = "tags"; }
+        const key = normKey(e.title, e.author);
+        const k = JSON.stringify(key);
+        if (key && byKey.has(k)) { item = byKey.get(k); how = "tags"; }
       }
       if (item) {
         matched.add(item.id);
@@ -1167,7 +1217,7 @@
         const ext = outExt(srcname, rename);
         const target = await root.getDirectoryHandle(name, { create: true });
         const dstName = haveNames.length === 1 && validName(haveNames[0]) ? haveNames[0]
-          : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - ext.length)}${ext}`;
+          : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - size(ext))}${ext}`;
         step(1, 1, dstName);
         await putBlob(target, dstName, r.blob, force, rep);
         got = { written: [[target, dstName]], entry: name, kind: "dir", srcExt };
@@ -1333,7 +1383,7 @@
       // cannot reach outside the book's folder.
       const ext = outExt(member, rename);
       const dst = haveNames.length === members.length && validName(haveNames[i]) ? haveNames[i]
-        : `${String(i + 1).padStart(3, "0")} - ${fit(clean(stem(member)), MAX_NAME - 6 - ext.length)}${ext}`;
+        : `${String(i + 1).padStart(3, "0")} - ${fit(clean(stem(member)), MAX_NAME - 6 - size(ext))}${ext}`;
       step(i + 1, members.length, dst);
       const there = await child(target, dst);
       if (there && force) {
@@ -1771,7 +1821,7 @@
 
   const api = {
     // naming
-    AUDIO_EXT, MAX_NAME, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, targetName, freeName,
+    AUDIO_EXT, MAX_NAME, size, letters, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, targetName, freeName,
     normKey, normalizeItem, pyStrip, cmpCodePoints, cmpParts,
     // tags and zip
     readTags, readBook, zipEntries, zipMemberStream,

@@ -27,7 +27,8 @@ from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
 from .device import device_root, stale
-from .naming import AUDIO_EXT, MAX_NAME, clean, fit, free_name, out_ext, source_ext, target_name
+from .naming import (AUDIO_EXT, MAX_NAME, clean, fit, free_name, out_ext, size, source_ext,
+                     target_name)
 
 
 def _noop(_ev):
@@ -316,7 +317,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
                     ext = out_ext(member, rename)
                     # Names are rebuilt from the index, never taken from the
                     # archive, so a crafted zip cannot escape the target dir.
-                    part = fit(clean(Path(member).stem), MAX_NAME - 6 - len(ext))
+                    part = fit(clean(Path(member).stem), MAX_NAME - 6 - size(ext))
                     dst = target / (have_names[i - 1] if keep and _valid_name(have_names[i - 1])
                                     else f"{i:03d} - {part}{ext}")
                     step(i, len(members), dst.name)
@@ -333,7 +334,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
             # there, as _pull_files keeps it, rather than land beside it.
             target = root / name
             target.mkdir(parents=True, exist_ok=True)
-            part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - len(ext))
+            part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - size(ext))
             dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
                             else f"001 - {part}{ext}")
             step(1, 1, dst.name)
@@ -510,7 +511,7 @@ def _layout(entry_name, files, root, rename, kind, have_names=None):
     out = []
     for i, f in enumerate(files, 1):
         ext = out_ext(f["filename"], rename)
-        part = fit(clean(Path(f["relPath"]).stem), MAX_NAME - 6 - len(ext))
+        part = fit(clean(Path(f["relPath"]).stem), MAX_NAME - 6 - size(ext))
         out.append(target / f"{i:03d} - {part}{ext}")
     return out
 

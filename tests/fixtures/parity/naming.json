@@ -34,7 +34,7 @@
   },
   {
    "in": "\u00c6r\u00f8sk\u00f8bing",
-   "out": "rskbing"
+   "out": "\u00c6r\u00f8sk\u00f8bing"
   },
   {
    "in": "\ufb01ligree \ufb00",
@@ -46,7 +46,7 @@
   },
   {
    "in": "\u65e5\u672c\u8a9e",
-   "out": "Untitled"
+   "out": "\u65e5\u672c\u8a9e"
   },
   {
    "in": "Cr\u00e8me br\u00fbl\u00e9e \u2013 a novel",
@@ -78,7 +78,7 @@
   },
   {
    "in": "\u00c6sop",
-   "out": "sop"
+   "out": "\u00c6sop"
   },
   {
    "in": "L'Engle",
@@ -103,6 +103,50 @@
   {
    "in": "\ufb00\u0301",
    "out": "ff"
+  },
+  {
+   "in": "\u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430",
+   "out": "\u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430"
+  },
+  {
+   "in": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee",
+   "out": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee"
+  },
+  {
+   "in": "\u1f38\u03bb\u03b9\u03ac\u03c2",
+   "out": "\u1f38\u03bb\u03b9\u03ac\u03c2"
+  },
+  {
+   "in": "\u0939\u093f\u0928\u094d\u0926\u0940",
+   "out": "\u0939\u093f\u0928\u094d\u0926\u0940"
+  },
+  {
+   "in": "\ud55c\uad6d\uc5b4",
+   "out": "\ud55c\uad6d\uc5b4"
+  },
+  {
+   "in": "Jo Nesb\u00f8",
+   "out": "Jo Nesb\u00f8"
+  },
+  {
+   "in": "Stra\u00dfe",
+   "out": "Stra\u00dfe"
+  },
+  {
+   "in": "Cr\u00e8me - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+   "out": "Creme - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+  },
+  {
+   "in": "\u00dcn\u00efcode \u65e5\u672c \u2013 \u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac",
+   "out": "Unicode \u65e5\u672c \u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac"
+  },
+  {
+   "in": "\uff76\uff80\uff76\uff85",
+   "out": "\u30ab\u30bf\u30ab\u30ca"
+  },
+  {
+   "in": "\ud83d\ude00\u65e5\u672c\ud83d\ude00",
+   "out": "\u65e5\u672c"
   }
  ],
  "fit": [
@@ -205,6 +249,31 @@
    "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (Full Cast)",
    "n": 80,
    "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (Full Cast)"
+  },
+  {
+   "in": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee ",
+   "n": 80,
+   "out": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee"
+  },
+  {
+   "in": "a\u0915\u093f",
+   "n": 4,
+   "out": "a"
+  },
+  {
+   "in": "a\u0915\u093fb",
+   "n": 7,
+   "out": "a\u0915\u093f"
+  },
+  {
+   "in": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+   "n": 10,
+   "out": "\ud83d\ude00\ud83d\ude00"
+  },
+  {
+   "in": "\u65e5\u672c\u8a9e (Full Cast)",
+   "n": 20,
+   "out": "\u65e5\u672c\u8a9e"
   }
  ],
  "freeName": [
@@ -323,7 +392,7 @@
     "narrator": "F\u00fcl\u0142: C\u00e4st?"
    },
    "name": "A - B",
-   "out": "A - B (Ful Cast)",
+   "out": "A - B (Ful\u0142 Cast)",
    "taken": {
     "A - B": "1"
    }
@@ -334,7 +403,7 @@
     "narrator": "\u65e5\u672c\u8a9e"
    },
    "name": "A - B",
-   "out": "A - B (2)",
+   "out": "A - B (\u65e5\u672c\u8a9e)",
    "taken": {
     "A - B": "1"
    }
@@ -439,10 +508,7 @@
   },
   {
    "author": "",
-   "out": [
-    "",
-    ""
-   ],
+   "out": null,
    "title": ""
   },
   {
@@ -473,7 +539,7 @@
    "author": "\u00c6r\u00f8",
    "out": [
     "creme brulee",
-    "r"
+    "\u00e6r\u00f8"
    ],
    "title": "Cr\u00e8me Br\u00fbl\u00e9e"
   },
@@ -503,10 +569,7 @@
   },
   {
    "author": null,
-   "out": [
-    "",
-    ""
-   ],
+   "out": null,
    "title": null
   },
   {
@@ -524,6 +587,51 @@
     "a"
    ],
    "title": "A, an"
+  },
+  {
+   "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+   "out": [
+    "\u0430\u043d\u043d\u0430 \u043a\u0430\u0440\u0435\u043d\u0438\u043d\u0430",
+    "\u043b\u0435\u0432\u0442\u043e\u043b\u0441\u0442\u043e\u0439"
+   ],
+   "title": "\u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430"
+  },
+  {
+   "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+   "out": [
+    "\u0432\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440",
+    "\u043b\u0435\u0432\u0442\u043e\u043b\u0441\u0442\u043e\u0439"
+   ],
+   "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+  },
+  {
+   "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+   "out": [
+    "\u0430\u043d\u043d\u0430 \u043a\u0430\u0440\u0435\u043d\u0438\u043d\u0430",
+    "\u043b\u0435\u0432\u0442\u043e\u043b\u0441\u0442\u043e\u0439"
+   ],
+   "title": "\u0430\u043d\u043d\u0430  \u043a\u0430\u0440\u0435\u043d\u0438\u043d\u0430"
+  },
+  {
+   "author": "\u6751\u4e0a\u6625\u6a39",
+   "out": [
+    "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee",
+    "\u6751\u4e0a\u6625\u6a39"
+   ],
+   "title": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee"
+  },
+  {
+   "author": "Somebody",
+   "out": null,
+   "title": "!!!"
+  },
+  {
+   "author": "\u1f4d\u03bc\u03b7\u03c1\u03bf\u03c2",
+   "out": [
+    "\u1f30\u03bb\u03b9\u03ac\u03c2",
+    "\u1f45\u03bc\u03b7\u03c1\u03bf\u03c2"
+   ],
+   "title": "\u1f38\u03bb\u03b9\u03ac\u03c2, The"
   }
  ],
  "normalizeItem": [
@@ -5275,7 +5383,7 @@
   {
    "in": "\u65e5\u672c",
    "out": [
-    "AUDIOBOOKS"
+    "\u65e5\u672c"
    ]
   },
   {
@@ -5463,7 +5571,7 @@
     "author": "\u65e5\u672c",
     "title": "\u672c"
    },
-   "out": "Untitled",
+   "out": "\u65e5\u672c - \u672c",
    "template": null
   },
   {
@@ -5580,6 +5688,31 @@
    },
    "out": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT Ann",
    "template": "{title} {author}"
+  },
+  {
+   "book": {
+    "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+    "title": "\u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430"
+   },
+   "out": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439 - \u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430",
+   "template": null
+  },
+  {
+   "book": {
+    "author": "\u6751\u4e0a\u6625\u6a39",
+    "title": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee "
+   },
+   "out": "\u6751\u4e0a\u6625\u6a39 - \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee \u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee",
+   "template": null
+  },
+  {
+   "book": {
+    "author": "Pema Ch\u00f6dr\u00f6n",
+    "series": "\u0421\u0435\u0440\u0438\u044f",
+    "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Full Cast)"
+   },
+   "out": "Pema Chodron - \u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440 (Full Cast) - \u0421\u0435\u0440\u0438\u044f",
+   "template": "{author} - {title} - {series}"
   }
  ]
 }

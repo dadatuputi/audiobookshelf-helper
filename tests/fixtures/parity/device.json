@@ -1002,6 +1002,98 @@
   },
   {
    "expect": {
+    "both": [
+     {
+      "itemId": "li_ak",
+      "matchedBy": "tags",
+      "name": "rip2.m4a"
+     }
+    ],
+    "deviceOnly": [
+     "rip1.m4a",
+     "rip3.m4a"
+    ],
+    "index": {},
+    "scan": [
+     {
+      "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "bytes": 141,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "rip1.m4a",
+      "paths": [
+       "AUDIOBOOKS/rip1.m4a"
+      ],
+      "series": "",
+      "source": "tags",
+      "title": "\u0412\u043e\u0439\u043d\u0430 \u0438 \u043c\u0438\u0440"
+     },
+     {
+      "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+      "bytes": 146,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "rip2.m4a",
+      "paths": [
+       "AUDIOBOOKS/rip2.m4a"
+      ],
+      "series": "",
+      "source": "tags",
+      "title": "\u0430\u043d\u043d\u0430 \u043a\u0430\u0440\u0435\u043d\u0438\u043d\u0430"
+     },
+     {
+      "author": "\u6751\u4e0a\u6625\u6a39",
+      "bytes": 115,
+      "files": 1,
+      "itemId": null,
+      "kind": "file",
+      "name": "rip3.m4a",
+      "paths": [
+       "AUDIOBOOKS/rip3.m4a"
+      ],
+      "series": "",
+      "source": "tags",
+      "title": "..."
+     }
+    ],
+    "serverOnly": [
+     "li_nw"
+    ]
+   },
+   "name": "two books by one author in another script",
+   "readTags": true,
+   "server": [
+    {
+     "author": "\u041b\u0435\u0432 \u0422\u043e\u043b\u0441\u0442\u043e\u0439",
+     "id": "li_ak",
+     "numTracks": 1,
+     "relPath": "",
+     "series": "",
+     "size": 1,
+     "title": "\u0410\u043d\u043d\u0430 \u041a\u0430\u0440\u0435\u043d\u0438\u043d\u0430"
+    },
+    {
+     "author": "\u6751\u4e0a\u6625\u6a39",
+     "id": "li_nw",
+     "numTracks": 1,
+     "relPath": "",
+     "series": "",
+     "size": 1,
+     "title": "\u30ce\u30eb\u30a6\u30a7\u30a4\u306e\u68ee"
+    }
+   ],
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    "AUDIOBOOKS/rip1.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAH1tb292AAAAdXVkdGEAAABtbWV0YQAAAAAAAABhaWxzdAAAACypbmFtAAAAJGRhdGEAAAABAAAAANCS0L7QudC90LAg0Lgg0LzQuNGAAAAALWFBUlQAAAAlZGF0YQAAAAEAAAAA0JvQtdCyINCi0L7Qu9GB0YLQvtC5",
+    "AUDIOBOOKS/rip2.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAIJtb292AAAAenVkdGEAAABybWV0YQAAAAAAAABmaWxzdAAAADGpbmFtAAAAKWRhdGEAAAABAAAAANCw0L3QvdCwINC60LDRgNC10L3QuNC90LAAAAAtYUFSVAAAACVkYXRhAAAAAQAAAADQm9C10LIg0KLQvtC70YHRgtC+0Lk=",
+    "AUDIOBOOKS/rip3.m4a": "AAAAEGZ0eXBNNEEgAAAAAAAAAGNtb292AAAAW3VkdGEAAABTbWV0YQAAAAAAAABHaWxzdAAAABupbmFtAAAAE2RhdGEAAAABAAAAAC4uLgAAACRhQVJUAAAAHGRhdGEAAAABAAAAAOadkeS4iuaYpeaouQ=="
+   }
+  },
+  {
+   "expect": {
     "both": [],
     "deviceOnly": [
      "x.mp3"

@@ -539,7 +539,10 @@ left alone rather than showing badges that might be wrong.
 
 - Multi-file books copy as `001 - …`, `002 - …` so they sort correctly; disc
   subfolders are flattened in order.
-- Names are transliterated to ASCII and stripped of `<>:"/\|?*`.
+- Names keep their letters: accents come off Latin letters (Chödrön is
+  Chodron), other scripts such as Cyrillic, Greek or Japanese stay as they
+  are, and `<>:"/\|?*` and punctuation outside ASCII are dropped. A name is
+  cut at 80 bytes of UTF-8, the unit Rockbox's 260-byte path limit counts in.
 - Some older players (SanDisk Clip+ and Clip Zip among them) need
   **Settings → USB Mode → MSC** before they mount as a drive at all.
 - Firefox and Chrome disagree on exactly two manifest keys, so `build.py` emits

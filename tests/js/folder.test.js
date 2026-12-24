@@ -96,7 +96,7 @@ describe("remove deletes what sync.remove deletes, and refuses what it refuses",
 
 describe("scan and classification match device.scan and device.diff", () => {
   it.each(DEVICE.cases.map((c) => [c.name, c]))("%s", async (_, c) => {
-    expect(await P.device(F, new MemDir(), c, DEVICE.server)).toEqual(c.expect);
+    expect(await P.device(F, new MemDir(), c, c.server || DEVICE.server)).toEqual(c.expect);
   });
 });
 

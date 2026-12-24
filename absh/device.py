@@ -137,7 +137,9 @@ def diff(server_items, device_entries, folder_template="{author} - {title}"):
     by_key = {}
     for i in server_items:
         by_name.setdefault(target_name(i, folder_template), i)
-        by_key.setdefault(norm_key(i.get("title"), i.get("author")), i)
+        k = norm_key(i.get("title"), i.get("author"))
+        if k is not None:
+            by_key.setdefault(k, i)
 
     both, device_only = [], []
     matched_ids = set()
@@ -153,7 +155,7 @@ def diff(server_items, device_entries, folder_template="{author} - {title}"):
                 item, how = by_name[stem], "name"
         if item is None and (e.get("title") or e.get("author")):
             k = norm_key(e.get("title"), e.get("author"))
-            if k in by_key:
+            if k is not None and k in by_key:
                 item, how = by_key[k], "tags"
         if item is not None:
             matched_ids.add(item["id"])

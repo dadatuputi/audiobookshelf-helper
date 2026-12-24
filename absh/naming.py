@@ -13,44 +13,94 @@ AUDIO_EXT = {".m4b", ".m4a", ".mp3", ".flac", ".wav", ".ogg", ".opus"}
 # The device is usually FAT32 and the player's firmware is usually fussy.
 _RESERVED = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
-# Rockbox opens nothing whose full path passes 260 characters, and neither does
-# Windows Explorer; a book's folder and the part inside it once came to 268.
-# Two names this long leave the books folder ample room under that.
+# Rockbox opens nothing whose full path passes 260 bytes, and Windows Explorer
+# nothing past 260 characters; a book's folder and the part inside it once
+# came to 268. Two names this long leave the books folder ample room under that.
+# The cap is in UTF-8 bytes because that is how Rockbox counts: it keeps a
+# path as UTF-8 in a 260-byte buffer (MAX_PATH, firmware/include/fs_defines.h).
+# Windows and FAT count UTF-16 units, never more than UTF-8 bytes, so the one
+# cap holds for both. An ASCII name is one byte a character, as before.
 MAX_NAME = 80
 
 # "(Full Cast)" at the end of a name is often all that tells two editions apart.
 _TAG = re.compile(r" \([^()]{1,18}\)\Z")
 
 
+def size(s):
+    """How long a name is where the limit is set: in UTF-8 bytes."""
+    return len(str(s).encode("utf-8", "surrogatepass"))
+
+
+def letters(s):
+    """`s` with accented Latin folded to plain ASCII and other scripts kept.
+
+    NFKD splits an accented letter into its base and its marks. A mark on an
+    ASCII base is dropped, so "Chödrön" is "Chodron" as it always was; a
+    letter or digit that has no ASCII form - Cyrillic, Greek, Japanese, "ø" -
+    is kept with its marks, where it used to be dropped and leave a title with
+    nothing in it. Punctuation and symbols outside ASCII still go: curly
+    quotes, dashes and emoji are in names already on players. FAT and exFAT
+    store long names as UTF-16, and Rockbox reads them as UTF-8."""
+    out = []
+    marks = False          # whether a mark here belongs to a letter kept
+    for c in unicodedata.normalize("NFKD", str(s or "")):
+        kind = unicodedata.category(c)[0]
+        if c < "\x80":
+            out.append(c)
+            marks = False
+        elif kind == "M":
+            if marks:
+                out.append(c)
+        elif kind in "LN":
+            out.append(c)
+            marks = True
+        else:
+            marks = False
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _head(s, n):
+    """The longest start of `s` within `n` bytes, not ending between a letter
+    and a mark of it."""
+    end = used = 0
+    for c in s:
+        used += size(c)
+        if used > n:
+            break
+        end += 1
+    while 0 < end < len(s) and unicodedata.category(s[end])[0] == "M":
+        end -= 1
+    return s[:end]
+
+
 def clean(s):
-    """ASCII-ish, filesystem-safe. Simple player firmware dislikes exotic
-    characters, and FAT32 forbids several outright."""
-    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
-    s = _RESERVED.sub("", s)
+    """Filesystem-safe. FAT32 forbids several characters outright, and simple
+    player firmware dislikes exotic ones: see letters()."""
+    s = _RESERVED.sub("", letters(s))
     return re.sub(r"\s+", " ", s).strip() or "Untitled"
 
 
 def fit(s, n=MAX_NAME):
-    """`s` cut to at most `n` characters.
+    """`s` cut to at most `n` bytes of UTF-8 (see MAX_NAME).
 
     The cut falls at a " - " near the end if there is one, else at a space,
     and never leaves a "(" open. A short tag closing the name, such as
     "(Full Cast)", is kept: the cut is made before it instead.
     """
-    if len(s) <= n:
+    if size(s) <= n:
         return s
     tag = _TAG.search(s)
-    if tag and len(tag.group()) <= n // 4:
-        return fit(s[:tag.start()], n - len(tag.group())) + tag.group()
-    cut = s[:n]
+    if tag and size(tag.group()) <= n // 4:
+        return fit(s[:tag.start()], n - size(tag.group())) + tag.group()
+    cut = _head(s, n)
     for sep in (" - ", " "):
         at = cut.rfind(sep)
-        if at >= n // 2:
+        if at >= 0 and size(cut[:at]) >= n // 2:
             cut = cut[:at]
             break
-    if cut.count("(") > cut.count(")") and cut.rfind("(") >= n // 2:
+    if cut.count("(") > cut.count(")") and size(cut[:cut.rfind("(")]) >= n // 2:
         cut = cut[:cut.rfind("(")]
-    return cut.rstrip(" -,.") or s[:n]
+    return cut.rstrip(" -,.") or _head(s, n)
 
 
 def human(n):
@@ -105,7 +155,7 @@ def target_name(book, folder_template="{author} - {title}"):
     name = render(author)
     # Co-authors, editors and illustrators can fill a name on their own, and
     # the cut would then take the title: a name too long keeps the first author.
-    if len(name) > MAX_NAME and "," in author:
+    if size(name) > MAX_NAME and "," in author:
         name = render(author.split(",")[0])
     return fit(name)
 
@@ -128,13 +178,13 @@ def free_name(name, item, taken):
     taken = {k.lower(): v for k, v in taken.items()}
     if taken.get(name.lower(), me) in (me, None):
         return name
-    # clean() says "Untitled" when nothing survives it - a narrator written
-    # in another script - and that tells two editions apart no better than a number.
+    # clean() says "Untitled" when nothing survives it - a narrator of only
+    # punctuation - and that tells two editions apart no better than a number.
     narrator = clean(item.get("narrator")) if item.get("narrator") else ""
     if narrator == "Untitled":
         narrator = ""
     # The name is cut to leave room for what tells it apart, so that stays.
-    with_tail = lambda tail: fit(name, MAX_NAME - len(tail)) + tail   # noqa: E731
+    with_tail = lambda tail: fit(name, MAX_NAME - size(tail)) + tail   # noqa: E731
     tries = []
     if narrator and narrator.lower() not in name.lower():
         tries.append(with_tail(f" ({fit(narrator, 30)})"))
@@ -146,13 +196,13 @@ def free_name(name, item, taken):
 
 
 def _fold(s):
-    """Lowercase, ASCII, punctuation-free, articles dropped."""
-    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
-    s = s.lower().strip()
+    """Lowercase, accents off Latin letters, punctuation-free, articles dropped."""
+    s = letters(s).lower().strip()
     # Drop a trailing article *before* punctuation goes, so the comma in
     # "Hobbit, The" is still there to anchor on.
     s = re.sub(r",\s*(the|a|an)\s*$", "", s)
-    s = re.sub(r"[^a-z0-9 ]+", " ", s)
+    # Anything letters() kept beyond ASCII is a letter, a digit or a mark.
+    s = re.sub(r"[^a-z0-9 \x80-\U0010ffff]+", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"^(the|a|an) ", "", s)
     return re.sub(r"\s+(the|a|an)$", "", s)
@@ -167,5 +217,9 @@ def norm_key(title, author=""):
     The author half drops spaces entirely: initials and apostrophes are written
     every which way ("J.R.R. Tolkien", "JRR Tolkien", "L'Engle", "LEngle") and
     the author is only ever a tie-breaker alongside the title anyway.
+
+    None when nothing of the title is left to match on: a key of "" would
+    pair every such book with every other.
     """
-    return (_fold(title), _fold(author).replace(" ", ""))
+    t = _fold(title)
+    return (t, _fold(author).replace(" ", "")) if t else None

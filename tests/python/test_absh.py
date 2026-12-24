@@ -105,6 +105,44 @@ class TestNaming(unittest.TestCase):
         for junk in ("", "///", None):
             self.assertEqual(naming.clean(junk), "Untitled")
 
+    def test_other_scripts_are_kept(self):
+        """Folding to ASCII used to leave nothing of a Russian or Japanese
+        title, and every such book was called Untitled."""
+        self.assertEqual(naming.clean("Анна Каренина"), "Анна Каренина")
+        self.assertEqual(naming.clean("ノルウェイの森"), "ノルウェイの森")
+        self.assertEqual(naming.clean("Ἰλιάς"), "Ἰλιάς")
+        self.assertEqual(naming.clean("हिन्दी"), "हिन्दी")
+        self.assertEqual(naming.clean("Crème - Война и мир"), "Creme - Война и мир")
+        self.assertEqual(naming.target_name({"author": "Лев Толстой", "title": "Анна Каренина"}),
+                         "Лев Толстой - Анна Каренина")
+
+    def test_a_cap_counts_utf8_bytes_as_rockbox_does(self):
+        """Rockbox holds a path in a 260-byte UTF-8 buffer: 80 Japanese
+        characters would be 240 bytes, and two of them no path at all."""
+        name = naming.target_name({"author": "村上春樹", "title": "ノルウェイの森 " * 20})
+        self.assertLessEqual(len(name.encode("utf-8")), naming.MAX_NAME)
+        self.assertTrue(name.startswith("村上春樹 - ノルウェイの森"))
+        # A cut never splits a letter from the mark that belongs to it.
+        self.assertEqual(naming.fit("aकि", 4), "a")
+        self.assertEqual(naming.fit("aकिb", 7), "aकि")
+
+    def test_books_in_other_scripts_do_not_match_each_other_by_tags(self):
+        self.assertIsNone(naming.norm_key("", ""))
+        self.assertIsNone(naming.norm_key("!!!", "Somebody"))
+        self.assertNotEqual(naming.norm_key("Анна Каренина", "Лев Толстой"),
+                            naming.norm_key("Война и мир", "Лев Толстой"))
+        self.assertEqual(naming.norm_key("Анна Каренина", "Лев Толстой"),
+                         naming.norm_key("анна  каренина", "Лев  Толстой"))
+        server = [{"id": "li_1", "title": "Анна Каренина", "author": "Лев Толстой"}]
+        side_loaded = [{"name": "rip", "kind": "dir", "title": "ノルウェイの森",
+                        "author": "村上春樹"},
+                       {"name": "rip2", "kind": "dir", "title": "Война и мир",
+                        "author": "Лев Толстой"},
+                       {"name": "rip3", "kind": "dir", "title": "...", "author": "?"}]
+        d = device_mod.diff(server, side_loaded)
+        self.assertEqual(d["both"], [])
+        self.assertEqual([e["name"] for e in d["deviceOnly"]], ["rip", "rip2", "rip3"])
+
     def test_rename_round_trip(self):
         """The whole premise: .m4b out, .m4a on the device, .m4b back."""
         self.assertEqual(naming.out_ext("Book.m4b", True), ".m4a")

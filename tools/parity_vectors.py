@@ -280,6 +280,9 @@ CLEAN = [
     "Ｆｕｌｌｗｉｄｔｈ", "日本語", "Crème brûlée – a novel", "x\x7fy",
     "über alles", "A B", "😀 emoji", "İstanbul", "naïve café", "Æsop",
     "L'Engle", "1/2 · 3", "\x1cfile\x1fsep", "trailing dot.", "..", "ﬀ́",
+    # Other scripts are kept, accents on Latin letters still fold away.
+    "Анна Каренина", "ノルウェイの森", "Ἰλιάς", "हिन्दी", "한국어", "Jo Nesbø", "Straße",
+    "Crème - Война и мир", "Ünïcode 日本 – ελληνικά", "ｶﾀｶﾅ", "😀日本😀",
 ]
 
 BOOKS = [
@@ -325,6 +328,11 @@ BOOKS = [
     ({"author": "Ann, Bob", "title": "Short"}, None),
     ({"author": "Ann, Bob", "title": "x" * 100}, None),
     ({"author": "Ann, Bob", "title": "T" * 76}, "{title} {author}"),
+    # Other scripts: kept, and cut by UTF-8 bytes, as Rockbox counts.
+    ({"author": "Лев Толстой", "title": "Анна Каренина"}, None),
+    ({"author": "村上春樹", "title": "ノルウェイの森 " * 20}, None),
+    ({"author": "Pema Chödrön", "title": "Война и мир (Full Cast)", "series": "Серия"},
+     "{author} - {title} - {series}"),
 ]
 
 SUBDIRS = ["AUDIOBOOKS", "", None, "../../etc", "../..", "/etc/passwd", "Music\\Books",
@@ -345,7 +353,11 @@ KEYS = [("The Hobbit", "J.R.R. Tolkien"), ("Hobbit, The", "JRR Tolkien"),
         ("A", "An"), ("", ""), ("The A Team", "B. A."), ("An Ant", "Anne, The"),
         ("Tolkien, J.R.R.", "x"), ("Crème Brûlée", "Ærø"), ("  The  End  ", None),
         ("War and Peace, the", "Tolstoy, Leo"), ("the  ", "the"), (None, None),
-        ("Title — Subtitle", "Ün Ïcode"), ("A, an", "a")]
+        ("Title — Subtitle", "Ün Ïcode"), ("A, an", "a"),
+        # One author, two books: two keys. A title with nothing left has none.
+        ("Анна Каренина", "Лев Толстой"), ("Война и мир", "Лев Толстой"),
+        ("анна  каренина", "Лев Толстой"), ("ノルウェイの森", "村上春樹"),
+        ("!!!", "Somebody"), ("Ἰλιάς, The", "Ὅμηρος")]
 
 ITEMS = [
     {"id": "li_1", "relPath": "Brian Jacques/Redwall", "size": 100,
@@ -403,7 +415,10 @@ FIT = [("short", 80), ("x" * 80, 80), ("x" * 81, 80), ("ab cd ef", 5), ("abcdef 
        ("abc def ghi (Full Cast)", 12),
        ("one two three four (tag)", 20),
        ("one two three (tag)\n", 12),
-       ("x" * 90 + " (Full Cast)", 80)]
+       ("x" * 90 + " (Full Cast)", 80),
+       # Bytes, not characters; never inside a character or before its mark.
+       ("ノルウェイの森 " * 20, 80), ("aकि", 4), ("aकिb", 7), ("😀" * 30, 10),
+       ("日本語 (Full Cast)", 20)]
 
 
 def pull_cases():
@@ -793,8 +808,8 @@ def naming_vectors(committed=None):
         "outExt": [{"in": s, "rename": r, "out": naming.out_ext(s, r)} for s, r in EXTS],
         "sourceExt": [{"in": s, "out": naming.source_ext(s)}
                       for s in ("X.m4a", "X.M4A", "X.mp3", "X.m4b", "noext", "a/b.M4a")],
-        "normKey": [{"title": t, "author": a, "out": list(naming.norm_key(t, a))}
-                    for t, a in KEYS],
+        "normKey": [{"title": t, "author": a, "out": key and list(key)}
+                    for t, a, key in ((t, a, naming.norm_key(t, a)) for t, a in KEYS)],
         "normalizeItem": [{"in": it, "out": normalize_item(it)} for it in ITEMS],
         "freeName": [{"name": n, "item": i, "taken": t, "out": naming.free_name(n, i, t)}
                      for n, i, t in FREE],
@@ -951,6 +966,20 @@ def device_cases():
                                            "files": [7, {"name": "x", "tags": "t"}]},
                       "Gone string.m4a": "li_g",
                   })}},
+        # Tags in another script match their own book and no other: they
+        # once all folded to nothing, and nothing matched nothing.
+        {"name": "two books by one author in another script", "subdir": "AUDIOBOOKS",
+         "template": None, "readTags": True,
+         "server": [{"id": "li_ak", "title": "Анна Каренина", "author": "Лев Толстой",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1},
+                    {"id": "li_nw", "title": "ノルウェイの森", "author": "村上春樹",
+                     "series": "", "relPath": "", "numTracks": 1, "size": 1}],
+         "tree": {"AUDIOBOOKS/rip1.m4a": B64(mp4({b"\xa9nam": "Война и мир",
+                                                   b"aART": "Лев Толстой"})),
+                  "AUDIOBOOKS/rip2.m4a": B64(mp4({b"\xa9nam": "анна каренина",
+                                                   b"aART": "Лев Толстой"})),
+                  "AUDIOBOOKS/rip3.m4a": B64(mp4({b"\xa9nam": "...",
+                                                   b"aART": "村上春樹"}))}},
         {"name": "an index that is not an object", "subdir": "AUDIOBOOKS", "template": None,
          "readTags": True,
          "tree": {"AUDIOBOOKS/x.mp3": B64(audio(3)),
@@ -968,7 +997,7 @@ def run_device(case):
         view = [{**{k: v for k, v in e.items() if k != "paths"},
                  "paths": [Path(p).relative_to(base).as_posix() for p in e["paths"]]}
                 for e in entries]
-        d = device_mod.diff(SERVER, entries, template)
+        d = device_mod.diff(case.get("server", SERVER), entries, template)
         return {
             "scan": view,
             "both": [{"name": b["name"], "itemId": b["itemId"], "matchedBy": b["matchedBy"]}
