@@ -58,6 +58,18 @@
              /^127\.\d+\.\d+\.\d+$/.test(h));
   }
 
+  /** The pages the in-page UI is registered for: everything the server
+   *  serves, and only that. Host permissions are per origin (a match
+   *  pattern's path is ignored for them), but a content script's matches
+   *  keep their path, so a server reverse-proxied under
+   *  https://host/audiobookshelf gets https://host/audiobookshelf/* rather
+   *  than every page on that host. At the root it is the whole origin. */
+  function scriptPattern(absUrl) {
+    const origin = originPattern(absUrl).replace(/\/\*$/, "");
+    const base = new URL(baseUrl(absUrl)).pathname.replace(/\/+$/, "");
+    return `${origin}${base}/*`;
+  }
+
   /** Where the toolbar button belongs: the library pages of that one server.
    *
    *  The path matters. Audiobookshelf is very often reverse-proxied under a
@@ -328,7 +340,7 @@
     return reply;
   }
 
-  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix, keyInClear,
+  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
                 updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;

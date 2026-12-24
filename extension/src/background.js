@@ -198,13 +198,17 @@ async function hasHostPermission(absUrl) {
  * script is only matched against the address a page loaded at. Matching
  * <server>/library/* left nothing on the page for anyone who came in through
  * the home page - which is everyone. The script decides for itself what is on
- * the page, and does nothing where there is nothing for it. */
+ * the page, and does nothing where there is nothing for it.
+ *
+ * The whole server, though, and not the whole host: a server under a path
+ * (https://host/audiobookshelf) gets that path, so other sites behind the
+ * same reverse proxy never run the script. */
 async function syncContentScript() {
   if (!browser.scripting || !browser.scripting.registerContentScripts) return;
   const c = await cfg();
   let pattern = null;
   try {
-    pattern = c.absUrl ? ABSH.originPattern(c.absUrl) : null;
+    pattern = c.absUrl ? ABSH.scriptPattern(c.absUrl) : null;
   } catch {
     pattern = null;
   }
@@ -1112,7 +1116,7 @@ async function refreshStatus() {
 async function tellPages(msg) {
   const { absUrl } = await cfg();
   let pattern;
-  try { pattern = ABSH.originPattern(absUrl); } catch { return; }
+  try { pattern = ABSH.scriptPattern(absUrl); } catch { return; }
   const tabs = await browser.tabs.query({ url: pattern }).catch(() => []);
   const prefix = pattern.replace(/\*$/, "");
   for (const tab of tabs) {
@@ -1234,7 +1238,7 @@ async function injectFallback(tabId, url) {
   const c = await cfg();
   let prefix = null;
   try {
-    prefix = c.absUrl ? ABSH.originPattern(c.absUrl).replace(/\*$/, "") : null;
+    prefix = c.absUrl ? ABSH.scriptPattern(c.absUrl).replace(/\*$/, "") : null;
   } catch {
     return;
   }

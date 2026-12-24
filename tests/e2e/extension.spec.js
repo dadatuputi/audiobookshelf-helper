@@ -697,9 +697,10 @@ test.describe("full loop in a real browser", () => {
     expect(scripts).toHaveLength(2);
     // The whole server, not just /library/*: Audiobookshelf changes pages
     // without loading them, so a library reached from its home page never
-    // matched, and got nothing.
+    // matched, and got nothing. But only the server: it is served under
+    // /audiobookshelf here, and the rest of that host is not its.
     for (const sc of scripts) {
-      expect(sc.matches).toEqual([`${new URL(env.absUrl).origin}/*`]);
+      expect(sc.matches).toEqual([`${env.absUrl}/*`]);
     }
     expect(scripts.find((sc) => sc.world === "MAIN").js).toEqual(["page-hook.js"]);
     await page.close();

@@ -8,7 +8,8 @@
  * library does not have appear in a panel of their own, with an upload
  * button.
  *
- * Registered for the whole server (see background.js syncContentScript):
+ * Registered for the whole server, under its path if it has one (see
+ * background.js syncContentScript):
  * Audiobookshelf changes pages without loading them, so this decides what is
  * on the page every time the page changes, and does nothing where there is
  * nothing for it.

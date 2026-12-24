@@ -446,3 +446,21 @@ describe("keyInClear", () => {
     }
   });
 });
+
+describe("scriptPattern", () => {
+  // Host permissions are per origin, but the in-page UI only needs the pages
+  // Audiobookshelf itself serves: a server under a path gets that path.
+  it("keeps the path the server is reached under", () => {
+    expect(ABSH.scriptPattern("https://h/audiobookshelf/")).toBe("https://h/audiobookshelf/*");
+    expect(ABSH.scriptPattern("https://h/media/abs")).toBe("https://h/media/abs/*");
+  });
+
+  it("is the whole origin for a server at the root", () => {
+    expect(ABSH.scriptPattern("http://h:13378")).toBe("http://h:13378/*");
+    expect(ABSH.scriptPattern("http://h:13378/")).toBe("http://h:13378/*");
+  });
+
+  it("refuses what is not http or https", () => {
+    expect(() => ABSH.scriptPattern("file:///x")).toThrow();
+  });
+});
