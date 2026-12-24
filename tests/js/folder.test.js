@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MemDir, unplug } from "./memfs.js";
+import { MemDir, MemFile, unplug } from "./memfs.js";
 import "./parity-runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -235,6 +235,42 @@ describe("where the browser differs on purpose", () => {
     const again = await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
     // The part already there has no record, so it is fetched again too.
     expect([again.copied, again.updated, again.errors]).toEqual([1, 1, []]);
+  });
+
+  it("a file that cannot be opened for writing leaves its download cancelled", async () => {
+    // A download left open holds its connection to the server until it is
+    // collected; one per refused file would pile up over a library.
+    const watched = () => {
+      const s = { cancelled: 0 };
+      s.body = new ReadableStream({
+        pull(c) { c.enqueue(new Uint8Array(4)); },
+        cancel() { s.cancelled += 1; },
+      }, { highWaterMark: 0 });
+      return s;
+    };
+    const serve = (bodies) => ({
+      async download() {
+        const s = watched();
+        bodies.push(s);
+        return { contentType: "audio/mpeg", disposition: 'attachment; filename="Book.mp3"', body: s.body };
+      },
+    });
+    const dev = new MemDir();
+    await F.pull(single("aaaa"), dev, [book], opts);
+    const real = MemFile.prototype.createWritable;
+    MemFile.prototype.createWritable = async function () {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    try {
+      // Written over (force) and written new (another book).
+      const bodies = [];
+      const forced = await F.pull(serve(bodies), dev, [book], { ...opts, force: true });
+      const fresh = await F.pull(serve(bodies), dev, [{ ...book, id: "c", title: "Other" }], opts);
+      expect([forced.errors.length, fresh.errors.length]).toEqual([1, 1]);
+      expect(bodies.map((s) => s.cancelled)).toEqual([1, 1]);
+    } finally {
+      MemFile.prototype.createWritable = real;
+    }
   });
 
   it("a whole-book download that is a zip is not opened, nor read", async () => {

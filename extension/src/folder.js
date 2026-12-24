@@ -1223,6 +1223,8 @@
 
   const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+  const drop = (body) => (body ? body.cancel().catch(() => {}) : null);
+
   /** One download into file handle `fh`, as it arrives. Nothing shows under
    *  the file's name until it is all in: createWritable fills a hidden copy
    *  beside the file and swaps it in on close, the browser's own form of
@@ -1230,7 +1232,15 @@
    *  (the file there now), it is compared as it goes; `keep(size, same)`
    *  then says whether to swap the new bytes in. Its answer, and the size. */
   async function streamInto(fh, body, old = null, keep = null) {
-    const w = await fh.createWritable();
+    let w;
+    try {
+      w = await fh.createWritable();
+    } catch (e) {
+      // Not read, so cancelled here: left open, it holds its connection to
+      // the server until it is collected.
+      await drop(body);
+      throw e;
+    }
     const reader = body.getReader();
     let size = 0;
     let same = !!old;
@@ -1263,11 +1273,16 @@
   /** A new file, filled from `body`: there whole or not at all. */
   async function streamNew(dir, name, body) {
     let got;
-    await createWhole(dir, name, async (fh) => { got = await streamInto(fh, body); });
+    try {
+      await createWhole(dir, name, async (fh) => { got = await streamInto(fh, body); });
+    } catch (e) {
+      // The file may not have been made at all; a body streamInto has
+      // already cancelled is locked, and this does nothing.
+      await drop(body);
+      throw e;
+    }
     return got.size;
   }
-
-  const drop = (body) => (body ? body.cancel().catch(() => {}) : null);
 
   /** sync._put: one file of a book onto the player. Whole when it is not
    *  there; when forced, compared as it arrives and put in place only if
