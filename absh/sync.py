@@ -13,12 +13,13 @@ push   device -> server   (upload, undoing the .m4a rename on the way)
 remove device            (delete, with hard containment checks)
 """
 import os
-import re
 import shutil
 import tempfile
 import time
 import unicodedata
 import zipfile
+from email.message import Message
+from email.utils import collapse_rfc2231_value
 from pathlib import Path
 
 from . import config as config_mod
@@ -272,6 +273,22 @@ def _put(dst, src_open, force, report):
         report["copied"] += 1
 
 
+def _download_name(disposition):
+    """The file name a Content-Disposition header gives, or None.
+
+    Read with the standard library's MIME parser, which decodes RFC 2231/5987
+    "filename*=UTF-8''..." values. When both forms are there, RFC 6266 4.3
+    says filename* wins: Audiobookshelf (through Express) puts a plain ASCII
+    fallback first, with "?" for whatever ASCII lacks."""
+    msg = Message()
+    msg["Content-Disposition"] = disposition
+    names = [v for k, v in msg.get_params([], header="content-disposition") if k == "filename"]
+    for v in names:
+        if isinstance(v, tuple):
+            return collapse_rfc2231_value(v)
+    return names[0] if names and names[0] else None
+
+
 def _download(client, item, root, name, rename, report, step, device_path, force=False,
               have=None, have_kind=None, have_names=()):
     """Fetch over the API. One file, or a zip for a multi-file book.
@@ -290,9 +307,7 @@ def _download(client, item, root, name, rename, report, step, device_path, force
         step(0, 1, "downloading")
         with client.open_download(item["id"]) as r:
             ctype = (r.headers.get("Content-Type") or "").lower()
-            disp = r.headers.get("Content-Disposition") or ""
-            m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', disp)
-            srcname = m.group(1) if m else (title + ".bin")
+            srcname = _download_name(r.headers.get("Content-Disposition") or "") or (title + ".bin")
             tmp = _spool(r)
 
         if not device_present(device_path):

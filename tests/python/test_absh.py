@@ -1120,6 +1120,31 @@ class TestMultiFileDownload(DeviceBase):
         self.assertEqual(rep["copied"], 0)
         self.assertIn("no audio files", rep["errors"][0])
 
+    def test_the_download_name_is_read_as_rfc_6266_says(self):
+        """filename* (RFC 5987) is decoded and wins over the plain fallback,
+        which Audiobookshelf fills with "?" for anything not ASCII."""
+        name = sync._download_name
+        self.assertEqual(name('attachment; filename="Redwall.m4b"'), "Redwall.m4b")
+        self.assertEqual(name("attachment; filename=\"Caf? .m4b\"; "
+                              "filename*=UTF-8''Caf%C3%A9%20.m4b"), "Caf\u00e9 .m4b")
+        self.assertEqual(name("attachment; filename*=utf-8''b%2Ezip; filename=\"b.m4b\""),
+                         "b.zip")
+        self.assertEqual(name("attachment; filename*=iso-8859-1'en'%A3.mp3"), "\u00a3.mp3")
+        self.assertEqual(name("attachment; filename=plain.mp3"), "plain.mp3")
+        self.assertIsNone(name(""))
+        self.assertIsNone(name("attachment"))
+
+    def test_an_encoded_name_keeps_its_extension(self):
+        client = FakeClient()
+        client.open_download = lambda item_id, timeout=None: FakeResponse(
+            mp4("Redwall", "Brian Jacques"),
+            {"Content-Type": "audio/mp4",
+             "Content-Disposition": "attachment; filename*=UTF-8''Redwall%2Em4b"})
+        rep = sync.pull(client, [ITEMS[0]], self.opts)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual([p.name for p in (self.dev / "AUDIOBOOKS").iterdir()],
+                         ["Brian Jacques - Redwall.m4a"])
+
     def test_a_download_failure_is_reported_not_raised(self):
         class Broken(FakeClient):
             def open_download(self, item_id, timeout=None):
