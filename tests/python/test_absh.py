@@ -433,6 +433,34 @@ class TestClient(unittest.TestCase):
         self.assertFalse(hasattr(Client, "download_url"),
                          "a helper that builds a key-bearing URL is back")
 
+    def test_an_id_is_one_path_segment_whatever_it_holds(self):
+        """An id reaches the helper from a library page. With "/" left as it
+        was, "../../me?x" climbed out of the request's path, carrying the
+        key; folder.js escapes it with encodeURIComponent, and so does this."""
+        c = Client("http://abs.example", "k")
+        paths = []
+        bad = "../../me?x#y"
+
+        def seen(path, *a, **k):
+            paths.append(path)
+            return contextlib.nullcontext(FakeResponse(b"{}"))
+        with mock.patch.object(Client, "_json", side_effect=lambda p, *a, **k: paths.append(p) or {}), \
+                mock.patch.object(Client, "_request", side_effect=seen):
+            c.library_folders(bad)
+            c.items(bad)
+            for kind in Client.GROUPS:
+                c.group_ids(kind, bad, bad)
+            c.open_download(bad)
+            c.item(bad)
+            c.open_file(bad, bad)
+            c.embed_metadata(bad)
+        self.assertEqual(len(paths), 10)
+        for path in paths:
+            self.assertNotIn("../", path)
+            self.assertNotIn("?x", path)
+            self.assertNotIn("#", path)
+            self.assertIn("..%2F..%2Fme%3Fx%23y", path)
+
     def _redirecting_servers(self):
         """Two servers on different ports - different origins. The first
         redirects /away to the second and /here to itself; both record the
