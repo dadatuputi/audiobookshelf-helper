@@ -120,6 +120,10 @@ def _linux_roots(network=None, bases=None):
             for p in sorted(base.iterdir()):
                 if str(p) in network:
                     continue
+                # /media/$USER is searched, and is a folder in /media, which
+                # is searched too: it is where players are, not one of them.
+                if p in bases:
+                    continue
                 if p.is_dir() and not p.is_symlink() and p not in out:
                     out.append(p)
         except OSError:

@@ -1507,6 +1507,17 @@ class TestPlatformRoots(unittest.TestCase):
         self.assertIn(tmp / "stick", found)
         self.assertNotIn(tmp / "nas", found)
 
+    def test_a_search_folder_inside_another_is_not_a_player(self):
+        """/media/$USER and /media are both searched, and /media/$USER is a
+        folder in /media: it was listed as a player itself."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        media = tmp / "media"
+        (media / "me" / "PLAYER").mkdir(parents=True)
+        (media / "STICK").mkdir()
+        found = devices_mod._linux_roots(network=set(), bases=[media / "me", media])
+        self.assertEqual(found, [media / "me" / "PLAYER", media / "STICK"])
+
     def test_cannot_tell_means_nothing_is_left_out(self):
         with mock.patch.object(devices_mod.subprocess, "run", side_effect=OSError("no mount")):
             self.assertEqual(devices_mod.network_mounts("darwin"), set())
