@@ -244,13 +244,12 @@
   }
 
   /* ------------------------------------------------------------- tags
-   * absh/tags.py, the built-in readers only.
+   * absh/tags.py, whose built-in readers are the only ones it has.
    *
-   * Without mutagen the helper reads MP4 atoms and ID3v2 frames and nothing
-   * else, and that is what this matches - title, artist and album, which is
-   * all the matching uses. What the helper with mutagen also reads (FLAC, Ogg
-   * and Opus comments, ID3v2.2, odd MP4 layouts) a book here is identified
-   * by its folder or file name instead, as the helper without mutagen does.
+   * The helper reads MP4 atoms and ID3v2 frames and nothing else, and that
+   * is what this matches - title, artist and album, which is all the
+   * matching uses. A book in another format (FLAC, Ogg, Opus) is identified
+   * by its folder or file name instead, here and in the helper alike.
    * Falling back to names alone was the other option, and it would offer a
    * hand-copied book the server already has for upload - the one mistake the
    * tag match exists to prevent. */

@@ -317,8 +317,23 @@ class TestTags(unittest.TestCase):
         self.assertEqual(t["title"], "")
         self.assertLessEqual(n, 14)
 
-    def test_reader_is_reported(self):
-        self.assertIn(tags.available(), ("mutagen", "builtin"))
+    def test_the_built_in_readers_are_used_wherever_mutagen_is_installed(self):
+        """With mutagen used when it happened to be installed, a book was
+        matched one way on one machine, another way on the next, and a
+        third way in Chrome's folder mode. The built-in readers are what
+        all of them have."""
+        p = self.tmp / "book.m4b"
+        p.write_bytes(mp4("Holes", "Louis Sachar"))
+        fake = mock.MagicMock()
+        fake.File.return_value.tags = {"title": ["Something else"], "artist": ["Nobody"]}
+        with mock.patch.dict(sys.modules, {"mutagen": fake}):
+            fresh = importlib.reload(tags)
+            got = fresh.read(p)
+            reader = fresh.available()
+        importlib.reload(tags)
+        self.assertEqual((got["title"], got["author"]), ("Holes", "Louis Sachar"))
+        self.assertEqual(reader, "builtin")
+        fake.File.assert_not_called()
 
 
 # ------------------------------------------------------------- abs_api

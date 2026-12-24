@@ -23,8 +23,8 @@ agrees. Neither side can change alone.
 
 Everything is computed by running absh itself - sync.pull on a real temporary
 directory, device.scan on real files - never by restating a rule here. Tags
-are read with mutagen switched off: the browser can only ever match the
-built-in parsers, and the helper reports "tags: builtin" without it.
+are read by the built-in parsers, the only ones the helper has, which is
+what the browser matches.
 """
 import argparse
 import base64
@@ -36,7 +36,6 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -1074,21 +1073,20 @@ def tag_files():
 def tag_vectors():
     base = Path(tempfile.mkdtemp())
     try:
-        with mock.patch.object(tags, "mutagen", None):
-            files = []
-            for name, blob in tag_files():
-                p = base / name
-                p.write_bytes(blob)
-                got = tags.read(p)
-                files.append({"name": name, "b64": B64(blob),
-                              "out": {k: got[k] for k in ("title", "author", "album")}})
-            books = []
-            for names in (["basic.m4a"], ["album artist wins.m4a", "basic.m4a"],
-                          ["basic.m4a", "album artist wins.m4a"], ["garbage.m4a"],
-                          ["no moov.m4a", "basic.m4a"], ["empty.m4a"], []):
-                got = tags.read_book([base / n for n in names])
-                books.append({"files": names,
-                              "out": {k: got[k] for k in ("title", "author", "album")}})
+        files = []
+        for name, blob in tag_files():
+            p = base / name
+            p.write_bytes(blob)
+            got = tags.read(p)
+            files.append({"name": name, "b64": B64(blob),
+                          "out": {k: got[k] for k in ("title", "author", "album")}})
+        books = []
+        for names in (["basic.m4a"], ["album artist wins.m4a", "basic.m4a"],
+                      ["basic.m4a", "album artist wins.m4a"], ["garbage.m4a"],
+                      ["no moov.m4a", "basic.m4a"], ["empty.m4a"], []):
+            got = tags.read_book([base / n for n in names])
+            books.append({"files": names,
+                          "out": {k: got[k] for k in ("title", "author", "album")}})
         return {"files": files, "books": books}
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -1100,9 +1098,8 @@ def generate():
         committed = json.loads((OUT / "naming.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         committed = None
-    with mock.patch.object(tags, "mutagen", None):
-        return {"naming.json": naming_vectors(committed), "device.json": device_vectors(),
-                "tags.json": tag_vectors()}
+    return {"naming.json": naming_vectors(committed), "device.json": device_vectors(),
+            "tags.json": tag_vectors()}
 
 
 def dumps(obj):
