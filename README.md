@@ -401,11 +401,26 @@ to the mount point (several separated like `PATH`) and that replaces the search
 entirely.
 
 The extension names the player in each request, so the helper checks it before
-copying to it, deleting from it or uploading from it. It accepts a volume from
-that search, the device set with `absh config --device`, or a folder holding the
-`.absh/` index it wrote there on an earlier copy, and refuses anything else, so
-a request cannot point it at, say, your home folder. A player that mounts
-somewhere else needs `ABSH_DEVICE_ROOTS` or `absh config --device` once.
+copying to it, deleting from it or uploading from it. It trusts only these
+folders, and refuses any other, so a request cannot point it at, say, your
+home folder:
+
+- a volume from that search: each folder in `/media`, `/media/$USER`,
+  `/run/media`, `/run/media/$USER` and `/mnt` on Linux, every volume in
+  `/Volumes` but the boot volume on macOS (so an internal second disk too), and
+  removable drives on Windows, network mounts aside — or, when it is set, each
+  folder in `ABSH_DEVICE_ROOTS` instead;
+- the device set with `absh config --device`;
+- a folder holding a real `.absh/` folder (not a link to one): the index this
+  helper writes on every copy, or the empty one written when you say a folder
+  is your player.
+
+A player that mounts somewhere else — an fstab line such as `/srv/player`, or a
+USB SSD that Windows reports as a fixed disk — is refused at the first copy,
+and the popup offers **Use *folder* as the player**. That writes the empty
+`.absh/` into it, and the copy carries on. It will not mark your home folder or
+any folder above it, the system disk's root, a link, or anything that is not a
+folder. On the command line, `absh config --device` does the same job.
 
 On macOS the boot volume is deliberately skipped: it appears under `/Volumes` as
 a symlink to `/`, and offering it as a "device" would point `remove` at your
