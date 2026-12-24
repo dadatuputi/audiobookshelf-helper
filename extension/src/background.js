@@ -307,7 +307,7 @@ async function syncContentScript() {
  * answer, rather than reimplementing the client in JavaScript.
  */
 async function call(cmd, extra, onProgress) {
-  const c = await cfg();
+  const c = ABSH.helperSettings(cmd, await cfg());
   return native({ cmd, ...c, ...(extra || {}) }, onProgress);
 }
 
@@ -362,7 +362,7 @@ async function ping({ wait = true } = {}) {
     // The watch was sent first on this connection, so its answer is already
     // in or about to be. null when the helper is too old to watch at all.
     const watch = WATCH ? await within(WATCH, 2, "watch").catch(() => null) : null;
-    return { ok: true, ...reply, polls: watch ? !!watch.polls : null };
+    return { ok: true, ...ABSH.pingConfigured(reply, await cfg()), polls: watch ? !!watch.polls : null };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }
@@ -604,7 +604,7 @@ async function route(msg, onProgress) {
     }
     case "lastStatus": return { ok: true, data: LAST_STATUS };
     case "cover":      return { ok: true, data: await cover(msg.id) };
-    case "jobAdd":    return { ok: true, data: await addJob(msg.op, msg.items || [], msg.player, msg.writeTags,
+    case "jobAdd":    return { ok: true, data: await addJob(msg.op, msg.items, msg.player, msg.writeTags,
                                                           !!msg.force, msg.libraryId) };
     case "tagsAsk":   return { ok: true, data: await tagsAsk() };
     case "tagsRemember":
@@ -775,7 +775,16 @@ function jobWhere(job) {
            ...(typeof t.folder === "string" ? { folder: t.folder } : {}) };
 }
 
+const OPS = new Set(["pull", "push", "remove"]);
+
 async function addJob(op, items, player, writeTags, force = false, libraryId = "") {
+  // Both backends read no ids or names as "the whole library", so a job
+  // must name every book it is for, and be one of the three kinds there are.
+  if (!OPS.has(op)) throw new Error(`unknown kind of job ${op}`);
+  if (!Array.isArray(items) || !items.length) throw new Error("no books were named");
+  if (!items.every((i) => i && typeof i.ref === "string" && i.ref)) {
+    throw new Error("a book was named with no id");
+  }
   // Pushes upload from the player too: the books named are on that one.
   const target = await targetNow();
   // A run is everything queued from idle until idle again - ten covers
@@ -789,8 +798,9 @@ async function addJob(op, items, player, writeTags, force = false, libraryId = "
     ...(op === "pull" && typeof writeTags === "boolean" ? { writeTags } : {}),
     // Force copy: books already on the player, checked file by file.
     ...(op === "pull" && force ? { force: true } : {}),
-    // The library the page showed: its ids mean nothing in another one.
-    ...(op === "pull" && libraryId ? { libraryId: String(libraryId) } : {}),
+    // The library the page showed: its ids mean nothing in another one, and
+    // an upload from that page is for that library.
+    ...(op !== "remove" && libraryId ? { libraryId: String(libraryId) } : {}),
     items: items.map((i) => ({ key: i.key, ref: i.ref, title: i.title || i.ref,
                               bytes: Number(i.bytes) || 0, state: "waiting", done: 0, total: 0,
                               // The room it takes on the player, when that is not its size.
@@ -801,7 +811,8 @@ async function addJob(op, items, player, writeTags, force = false, libraryId = "
   JOBS.seen = false;
   changed();
   runJobs();
-  return snapshot();
+  // Which job this was, so a library page can say how it went.
+  return { ...snapshot(), added: job.id };
 }
 
 async function runJobs() {
@@ -835,7 +846,8 @@ async function runJobs() {
     const msg = job.op === "pull" ? { type: "pull", ids: refs, ...(job.force ? { force: true } : {}),
                                           ...(job.libraryId ? { libraryId: job.libraryId } : {}),
                                           ...tagsArg(job.writeTags), ...jobWhere(job) }
-      : { type: job.op, names: refs, ...jobWhere(job) };
+      : { type: job.op, names: refs, ...(job.op === "push" && job.libraryId ? { libraryId: job.libraryId } : {}),
+          ...jobWhere(job) };
     let left = new Set();
     try {
       const r = await route(msg, onProgress);
@@ -1138,10 +1150,42 @@ async function onHostEvent(msg) {
 const failure = (e) => ({ ok: false, error: String((e && e.message) || e),
                           ...(e && e.code ? { code: e.code } : {}) });
 
+/* Who may ask for what.
+ *
+ * The popup and the settings pages are the extension's own, and may ask for
+ * anything. A library page's content script is the extension's too, but it
+ * runs inside a page the extension does not control, beside that page's own
+ * scripts, so it is held to the few requests it really makes: nothing that
+ * installs an update, copies or deletes outside the queue, or names a
+ * player or folder of its own - the saved one is the only one it can reach.
+ * Anything else, from another extension say, is not answered at all. */
+const EXTENSION_PAGES = browser.runtime.getURL("");
+const PAGE_ASKS = new Set(["jobState", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
+                           "openFolderOptions", "openPicker"]);
+const fromOwnPage = (sender) => !!sender && sender.id === browser.runtime.id &&
+  typeof sender.url === "string" && sender.url.startsWith(EXTENSION_PAGES);
+
+/** The message as it may be acted on, or a refusal saying why. */
+function admit(msg, sender) {
+  if (!msg || typeof msg !== "object") return { refused: "not a request" };
+  if (fromOwnPage(sender)) return { msg };
+  if (!sender || sender.id !== browser.runtime.id || !sender.tab) {
+    return { refused: "not from this extension" };
+  }
+  if (!PAGE_ASKS.has(msg.type)) return { refused: `${msg.type} is not allowed from a web page` };
+  const { devicePath, subdir, folder, ...rest } = msg;
+  return { msg: rest };
+}
+
 /* Chrome does NOT support returning a promise from an onMessage listener - the
  * sender just receives undefined. Firefox does. Answering through
  * sendResponse and returning true works in both. */
-browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {
+  const { msg, refused } = admit(raw, sender);
+  if (refused) {
+    sendResponse({ ok: false, error: refused });
+    return false;
+  }
   route(msg).then(
     (r) => sendResponse(r),
     (e) => sendResponse(failure(e))
@@ -1151,7 +1195,11 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 /* The popup uses a port so that sync progress can stream back to it. */
 browser.runtime.onConnect.addListener((p) => {
-  if (p.name !== "absh") return;
+  // The port streams copies and updates: the extension's own pages only.
+  if (p.name !== "absh" || !fromOwnPage(p.sender)) {
+    try { p.disconnect(); } catch { /* already gone */ }
+    return;
+  }
   POPUPS.add(p);
   p.onDisconnect.addListener(() => POPUPS.delete(p));
   p.onMessage.addListener(async (msg) => {

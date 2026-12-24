@@ -131,6 +131,26 @@ class Reads(Case):
         self.assertNotEqual(f.seen_auth[0], f.seen_auth[1],
                             "reused a single-use jti across pages")
 
+    def test_will_not_send_a_token_to_a_next_page_off_the_api(self):
+        """"next" comes from the server's answer, and each page is fetched with
+        a fresh, valid token. A "next" pointing anywhere but the API would hand
+        that token to whoever it names, so it is refused unvisited - and since
+        the walk is then incomplete, the answer is undetermined, not "free"."""
+        elsewhere = Fake([page(["9.9.9"])])
+        self.servers.append(elsewhere)
+        host = elsewhere.api[len("http://"):]
+        for bad in ("{other}/api/v5/versions/?page=1",     # another host
+                    "{api}.evil/versions/?page=1",         # the API's path as a prefix
+                    "{root}@{host}/api/v5/?page=1"):       # userinfo that names the API
+            with self.subTest(bad=bad):
+                pages = [page(["1.0.0.1"])]
+                amo = self.serve(pages)
+                pages[0]["next"] = bad.format(other=elsewhere.api, api=A.API, root=amo.api, host=host)
+                with self.assertRaises(A.Undetermined):
+                    A.versions(ADDON, ISSUER, SECRET)
+                self.assertEqual(len(amo.seen_auth), 1)
+                self.assertEqual(elsewhere.seen_auth, [], "sent the token off the API")
+
 
 class FailsClosed(Case):
     def test_exits_one_when_amo_has_the_version(self):

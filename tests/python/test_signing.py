@@ -11,6 +11,8 @@ Then the manifest and signature files, which are parsed strictly because they
 are what the signature covers, and the trust list, which is read as data.
 """
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -150,6 +152,153 @@ class Refuses(unittest.TestCase):
         for n in (0, 1, 100, 5000):
             sk, msg = os.urandom(32), os.urandom(n)
             self.assertTrue(ed25519.verify(ed25519.public_key(sk), msg, ed25519.sign(sk, msg)))
+
+
+# The eight points of small order on edwards25519, in canonical encoding (the
+# list libsodium refuses). Each is a valid point; together with the base point
+# they generate the whole curve, whose order is 8 * L.
+SMALL_ORDER = [bytes.fromhex(h) for h in (
+    "0100000000000000000000000000000000000000000000000000000000000000",   # 1, the identity
+    "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",   # 2
+    "0000000000000000000000000000000000000000000000000000000000000000",   # 4
+    "0000000000000000000000000000000000000000000000000000000000000080",   # 4
+    "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",   # 8
+    "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",   # 8
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",   # 8
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",   # 8
+)]
+IDENTITY = SMALL_ORDER[0]
+
+
+class SmallOrder(unittest.TestCase):
+    """Points outside the prime-order group, which RFC 8032 leaves to the verifier.
+
+    Verification here is the RFC's cofactorless equation, [s]B = R + [h]A. With
+    A of small order, [h]A is one of eight points whatever the message, so a
+    signature can be built without any private key: A = identity and
+    R = identity, s = 0 satisfies the equation for every message. A key like
+    that in release_keys.py would let anyone sign any release. So keys must be
+    of prime order, and R must not be of small order, which is what libsodium
+    checks too.
+    """
+
+    def test_the_small_order_points_are_points(self):
+        # Otherwise the tests below would pass for the wrong reason.
+        for enc in SMALL_ORDER:
+            P = ed25519._decompress(enc)
+            self.assertIsNotNone(P, enc.hex())
+            self.assertTrue(ed25519._equal(ed25519._mul(8, P), ed25519._mul(0, P)), enc.hex())
+
+    def test_the_identity_key_signs_nothing(self):
+        forged = IDENTITY + bytes(32)
+        for msg in (b"", b"any release at all", os.urandom(100)):
+            self.assertFalse(ed25519.verify(IDENTITY, msg, forged))
+
+    def test_no_small_order_key_verifies_anything(self):
+        msg = b"a release"
+        for A in SMALL_ORDER:
+            for R in SMALL_ORDER:
+                for s in (0, 1):
+                    sig = R + s.to_bytes(32, "little")
+                    self.assertFalse(ed25519.verify(A, msg, sig), (A.hex(), R.hex(), s))
+
+    def test_a_key_with_a_small_order_component_is_refused(self):
+        # A' = A + T, T of order 2: a key that is not of prime order. When h is
+        # even, [h]T vanishes, so the holder of A's secret can make a
+        # signature that verifies under A' too - one key, two encodings.
+        sk = bytes(range(32))
+        a, prefix = ed25519._expand(sk)
+        T = ed25519._decompress(SMALL_ORDER[1])
+        A2 = ed25519._compress(ed25519._add(ed25519._mul(a, ed25519.G), T))
+        msg = b"a release"
+        for r in range(1, 64):
+            R = ed25519._compress(ed25519._mul(r, ed25519.G))
+            h = ed25519._sha512_int(R + A2 + msg) % ed25519.L
+            if h % 2 == 0:
+                break
+        else:
+            self.fail("no even h in 63 tries")
+        s = (r + h * a) % ed25519.L
+        sig = R + s.to_bytes(32, "little")
+        # The equation holds, so only the prime-order check can refuse it.
+        lhs = ed25519._mul(s, ed25519.G)
+        rhs = ed25519._add(ed25519._decompress(R), ed25519._mul(h, ed25519._decompress(A2)))
+        self.assertTrue(ed25519._equal(lhs, rhs))
+        self.assertFalse(ed25519.verify(A2, msg, sig))
+
+    def test_a_small_order_r_is_refused(self):
+        # With R = identity and s = h * a, the equation holds for a real key.
+        # Only the key's holder can make it, but it is not a signature the RFC's
+        # signer would ever produce, and libsodium refuses it.
+        sk = bytes(range(32))
+        a, _ = ed25519._expand(sk)
+        A = ed25519.public_key(sk)
+        msg = b"a release"
+        h = ed25519._sha512_int(IDENTITY + A + msg) % ed25519.L
+        sig = IDENTITY + ((h * a) % ed25519.L).to_bytes(32, "little")
+        lhs = ed25519._mul((h * a) % ed25519.L, ed25519.G)
+        self.assertTrue(ed25519._equal(lhs, ed25519._mul(h, ed25519._decompress(A))))
+        self.assertFalse(ed25519.verify(A, msg, sig))
+
+    def test_a_pinned_small_order_key_is_an_error_not_a_key(self):
+        # Refused when the trust list is read, so a bad line fails loudly
+        # (and fails the shipped-list test) instead of quietly never matching.
+        for A in SMALL_ORDER:
+            src = f'KEYS = ["{signing.format_key(A)}"]\n'
+            with self.assertRaises(signing.SignatureError, msg=A.hex()):
+                signing.parse_pinned(src)
+
+    def test_ordinary_keys_still_verify(self):
+        for _ in range(8):
+            sk, msg = os.urandom(32), os.urandom(40)
+            pk = ed25519.public_key(sk)
+            self.assertTrue(ed25519.verify(pk, msg, ed25519.sign(sk, msg)))
+            self.assertEqual(signing.parse_pinned(f'KEYS = ["{signing.format_key(pk)}"]\n'), [pk])
+
+
+def _openssl_ed25519():
+    """openssl, if it is on PATH and can make Ed25519 signatures, else None."""
+    exe = shutil.which("openssl")
+    if not exe:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        key, msg = Path(d, "k.pem"), Path(d, "m")
+        msg.write_bytes(b"x")
+        try:
+            subprocess.run([exe, "genpkey", "-algorithm", "ed25519", "-out", str(key)],
+                           check=True, capture_output=True, timeout=30)
+            subprocess.run([exe, "pkeyutl", "-sign", "-rawin", "-inkey", str(key), "-in", str(msg)],
+                           check=True, capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return None
+    return exe
+
+
+@unittest.skipUnless(_openssl_ed25519(), "no openssl with Ed25519 on PATH")
+class AgainstOpenSSL(unittest.TestCase):
+    """Signatures from an independent implementation still verify, and only them."""
+
+    def test_openssl_signatures_verify_and_tampered_ones_do_not(self):
+        exe = shutil.which("openssl")
+        with tempfile.TemporaryDirectory() as d:
+            key, pub, msgf = Path(d, "k.pem"), Path(d, "k.der"), Path(d, "m")
+            for i in range(6):
+                subprocess.run([exe, "genpkey", "-algorithm", "ed25519", "-out", str(key)],
+                               check=True, capture_output=True, timeout=30)
+                subprocess.run([exe, "pkey", "-in", str(key), "-pubout", "-outform", "DER",
+                                "-out", str(pub)], check=True, capture_output=True, timeout=30)
+                pk = pub.read_bytes()[-32:]     # SubjectPublicKeyInfo ends in the raw key
+                msg = os.urandom(1 + i * 37)    # openssl 3.0 refuses an empty -rawin input
+                msgf.write_bytes(msg)
+                sig = subprocess.run([exe, "pkeyutl", "-sign", "-rawin", "-inkey", str(key),
+                                      "-in", str(msgf)], check=True, capture_output=True,
+                                     timeout=30).stdout
+                self.assertEqual(len(sig), 64)
+                self.assertTrue(ed25519.verify(pk, msg, sig), i)
+                self.assertFalse(ed25519.verify(pk, msg + b"!", sig), i)
+                bad = bytearray(sig)
+                bad[i] ^= 1
+                self.assertFalse(ed25519.verify(pk, msg, bytes(bad)), i)
 
 
 class Manifest(unittest.TestCase):

@@ -17,7 +17,7 @@ happened and lets the real submission be the judge.
     AMO_JWT_ISSUER=... AMO_JWT_SECRET=... python3 tools/amo_versions.py --list
     ... python3 tools/amo_versions.py --conflicts 1.0.0.3   # exit 1 if taken
 """
-import argparse, base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+import argparse, base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 API = os.environ.get("AMO_API", "https://addons.mozilla.org/api/v5")
 
@@ -82,6 +82,13 @@ def _get(url: str, token: str, timeout=30) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
+def _within_api(url: str) -> bool:
+    """Whether url is under API: same scheme and host, and below its path."""
+    base, got = urllib.parse.urlsplit(API), urllib.parse.urlsplit(url)
+    return ((got.scheme, got.netloc) == (base.scheme, base.netloc)
+            and got.path.startswith(base.path.rstrip("/") + "/"))
+
+
 def versions(addon: str, issuer: str, secret: str) -> list:
     """Every version AMO holds for this add-on, listed and unlisted."""
     if not issuer or not secret:
@@ -102,6 +109,12 @@ def versions(addon: str, issuer: str, secret: str) -> list:
             raise Undetermined(f"could not reach AMO: {e}")
         found += [v["version"] for v in page.get("results", []) if v.get("version")]
         url = page.get("next")
+        # "next" is the server's to name, and the next page is fetched with a
+        # fresh, valid token. Follow it only within the API, so a bad answer
+        # cannot send that token anywhere else; and say the walk is
+        # incomplete rather than treat what it saw as every version there is.
+        if url and not _within_api(url):
+            raise Undetermined("AMO named a next page outside its API")
         seen += 1
         if seen > 20:                   # a runaway "next" is not worth hanging on
             break
