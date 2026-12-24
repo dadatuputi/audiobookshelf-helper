@@ -298,10 +298,9 @@ async function syncContentScript() {
     problems.push(`content script: ${e && e.message ? e.message : e}`);
   }
 
-  // Runs in the page's own world so it can see the API responses
-  // Audiobookshelf fetched - the only reliable source of the library item id
-  // for a rendered card. document_start, or the app has already made its first
-  // request before we are watching.
+  // Runs in the page's own world so it can see the app's components, where
+  // the library item id of a rendered card lives, and write it on the card.
+  // document_start, so the cards are stamped as the app first draws them.
   try {
     await browser.scripting.registerContentScripts([{
       id: HOOK_ID,

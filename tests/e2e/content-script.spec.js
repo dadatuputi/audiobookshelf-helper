@@ -549,17 +549,18 @@ test.describe("content script behaviour", () => {
     await expect(page.locator("#book-card-0 .absh-badge")).toHaveText("Copy to player");
   });
 
-  test("a book's page in v2, which has no library in its address, uses the book's library",
-    async ({ page }) => {
+  /* The page's own scripts can post anything to the window. What the
+   * content script believes comes from the helper's answer and from what
+   * page-hook.js writes on the page, never from a message they could forge. */
+  test("a message posted by the page does not choose the library", async ({ page }) => {
     await twoLibraries(page, "/item/li_9", `<!doctype html><html><body><div class="row">
       <button class="abs-btn bg-success">Play</button></div></body></html>`);
-    // Until the page has fetched the book, there is only the first library to go by.
     await expect(page.locator("#absh-item")).toContainText("Not on the player yet");
-    // The book as page-hook.js hands it over, from the app's own request for it.
     await page.evaluate(() => window.postMessage({ source: "ABSH_ITEMS",
       items: [{ id: "li_9", title: "Nine", author: "N", libraryId: "lib_2" }] }, location.origin));
-    await expect(page.locator("#absh-item")).toContainText("✓ On the player");
-    expect((await sent(page, "status")).at(-1).libraryId).toBe("lib_2");
+    await page.waitForTimeout(400);
+    await expect(page.locator("#absh-item")).toContainText("Not on the player yet");
+    expect((await sent(page, "status")).every((m) => m.libraryId !== "lib_2")).toBe(true);
   });
 
   test("a book's page in v2 knows the app's library before the book arrives", async ({ page }) => {
