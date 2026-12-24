@@ -138,23 +138,28 @@ def already_on_device(opts, item):
         if (not _valid_name(name) or not isinstance(rec, dict)
                 or not index_mod.in_folder(rec, opts.get("subdir"))):
             continue
-        if rec.get("itemId") and rec["itemId"] == item.get("id"):
-            if (root / name).exists():
-                return name
-            # Listed decomposed where the record has it composed: the
-            # player's own name is the one the book is reached by.
-            if nfc(name) in listed:
-                return listed[nfc(name)]
+        # The player's own name is the one the book is reached by: it may
+        # list the name decomposed where the record has it composed. Read
+        # from the listing, not asked of the disk: APFS, and Chrome's folder
+        # access on a Mac, open either form by the other and Linux does not,
+        # so exists() named the book one way there and the other here.
+        if rec.get("itemId") and rec["itemId"] == item.get("id") and nfc(name) in listed:
+            return listed[nfc(name)]
     return None
 
 
 def _listed(root):
     """Each name in the books folder `root`, by its composed form
-    (naming.nfc)."""
+    (naming.nfc). Where two names compose alike, as Linux can hold, the
+    one already composed is kept: it is the one this tool wrote."""
+    out = {}
     try:
-        return {nfc(p.name): p.name for p in root.iterdir()}
+        for n in sorted(p.name for p in root.iterdir()):
+            if nfc(n) not in out or n == nfc(n):
+                out[nfc(n)] = n
     except OSError:
-        return {}
+        pass
+    return out
 
 
 def taken_names(device_path, root, subdir=None):
@@ -174,8 +179,7 @@ def taken_names(device_path, root, subdir=None):
         taken[Path(n).stem if (root / listed[n]).is_file() else n] = None
     for name, rec in index_mod.load(device_path).get("entries", {}).items():
         if (_valid_name(name) and isinstance(rec, dict) and index_mod.in_folder(rec, subdir)
-                and rec.get("itemId")
-                and ((root / name).exists() or nfc(name) in listed)):
+                and rec.get("itemId") and nfc(name) in listed):
             taken[nfc(Path(name).stem if rec.get("kind") == "file" else name)] = rec["itemId"]
     return taken
 

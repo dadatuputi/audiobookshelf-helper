@@ -44,6 +44,18 @@ class TestParityVectors(unittest.TestCase):
         self.compare("naming.json", "clean", "targetName", "safeSubdir", "path", "outExt",
                      "sourceExt", "normKey", "normalizeItem", "pull", "push", "remove")
 
+    def test_pulls_come_out_the_same_where_a_name_opens_in_either_form(self):
+        """The fixtures are made on Linux, which tells "й" composed from
+        decomposed; APFS, and Chrome's folder access on a Mac, open either
+        by the other. A pull that looked a name up instead of reading the
+        listing came out differently on the macOS runner, so each pull is
+        run again here on a disk that folds them (tests/python/foldfs.py)."""
+        from foldfs import normalization_blind
+        for case in self.committed("naming.json")["pull"]:
+            with self.subTest(case=case["name"]), normalization_blind():
+                got = json.loads(PV.dumps(PV.run_pull(case)))
+                self.assertEqual(got, case["expect"])
+
     def test_device_scan_and_classification(self):
         self.compare("device.json", "server", "cases")
 

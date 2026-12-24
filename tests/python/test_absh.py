@@ -1365,6 +1365,27 @@ class TestNamesListedDecomposed(DeviceBase):
         self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), [f"{self.NAME}.m4a"])
         self.assertEqual(index_mod.forget(str(self.dev), [nfd]), [f"{self.NAME}.m4a"])
 
+    def test_a_disk_that_opens_either_form_gives_the_same_answers(self):
+        """APFS, and Chrome's folder access on a Mac, open a composed name on
+        a file listed decomposed; Linux does not. The book is reached by the
+        name the player lists either way, or a Mac names it one way and
+        Linux the other (the macOS runner caught exactly that)."""
+        from foldfs import normalization_blind
+        nfd = unicodedata.normalize("NFD", f"{self.NAME}.m4a")
+        (self.dev / "AUDIOBOOKS" / nfd).write_bytes(b"x")
+        index_mod.record(str(self.dev), f"{self.NAME}.m4a", {"id": "x"}, [], "file",
+                         subdir="AUDIOBOOKS")
+        item = {"id": "x"}
+        root = self.dev / "AUDIOBOOKS"
+        plain = (sync.already_on_device(self.opts, item),
+                 sync.taken_names(str(self.dev), root, "AUDIOBOOKS"))
+        with normalization_blind():
+            self.assertTrue((root / f"{self.NAME}.m4a").exists())   # the fake works
+            blind = (sync.already_on_device(self.opts, item),
+                     sync.taken_names(str(self.dev), root, "AUDIOBOOKS"))
+        self.assertEqual(plain, (nfd, {self.NAME: "x"}))
+        self.assertEqual(blind, plain)
+
 # -------------------------------------------------------------- config
 class TestConfig(unittest.TestCase):
     def setUp(self):

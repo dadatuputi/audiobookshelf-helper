@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MemDir, unplug } from "./memfs.js";
+import { FoldDir, MemDir, unplug } from "./memfs.js";
 import "./parity-runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -82,6 +82,15 @@ describe("tags match the built-in readers in absh/tags.py", () => {
 describe("pull writes what sync.pull writes", () => {
   it.each(NAMING.pull.map((c) => [c.name, c]))("%s", async (_, c) => {
     expect(await P.pull(F, new MemDir(), c)).toEqual(c.expect);
+  });
+});
+
+// The fixtures are made on Linux, which tells "й" composed from decomposed.
+// A Mac opens either by the other, and a pull that asked for a name instead
+// of reading the listing came out differently there.
+describe("pull writes the same where a name opens in either form", () => {
+  it.each(NAMING.pull.map((c) => [c.name, c]))("%s", async (_, c) => {
+    expect(await P.pull(F, new FoldDir(), c)).toEqual(c.expect);
   });
 });
 

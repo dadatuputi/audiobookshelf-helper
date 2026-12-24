@@ -1198,10 +1198,15 @@
     return String((e && e.message) || e);
   }
 
-  /** sync._listed: each name in the books folder by its composed form. */
+  /** sync._listed: each name in the books folder by its composed form.
+   *  Where two names compose alike, the one already composed is kept. */
   async function listed(root) {
     const m = new Map();
-    if (root) for (const [name] of await sortedChildren(root)) m.set(nfc(name), name);
+    if (root) {
+      for (const [name] of await sortedChildren(root)) {
+        if (!m.has(nfc(name)) || name === nfc(name)) m.set(nfc(name), name);
+      }
+    }
     return m;
   }
 
@@ -1221,11 +1226,13 @@
       // of this book's.
       // A record of another books folder is of a book there, not here.
       if (!validName(name) || !inFolder(rec, subdir)) continue;
-      if (rec && rec.itemId && rec.itemId === item.id) {
-        if (await child(root, name)) return name;
-        // Listed decomposed where the record has it composed: the player's
-        // own name is the one the book is reached by.
-        if (there.has(nfc(name))) return there.get(nfc(name));
+      // The player's own name is the one the book is reached by: it may
+      // list the name decomposed where the record has it composed. Read
+      // from the listing, not asked for: on a Mac getFileHandle opens either
+      // form by the other, so it named the book one way there and the
+      // other on Linux.
+      if (rec && rec.itemId && rec.itemId === item.id && there.has(nfc(name))) {
+        return there.get(nfc(name));
       }
     }
     return null;
@@ -1242,7 +1249,7 @@
     }
     for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
       if (validName(name) && rec && inFolder(rec, subdir) && rec.itemId
-          && ((await child(root, name)) || there.has(nfc(name)))) {
+          && there.has(nfc(name))) {
         taken.set(nfc(rec.kind === "file" ? stem(name) : name), rec.itemId);
       }
     }
