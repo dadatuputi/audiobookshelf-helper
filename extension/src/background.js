@@ -288,7 +288,7 @@ async function syncContentScript() {
  * answer, rather than reimplementing the client in JavaScript.
  */
 async function call(cmd, extra, onProgress) {
-  const c = await cfg();
+  const c = ABSH.helperSettings(cmd, await cfg());
   return native({ cmd, ...c, ...(extra || {}) }, onProgress);
 }
 
@@ -343,7 +343,7 @@ async function ping({ wait = true } = {}) {
     // The watch was sent first on this connection, so its answer is already
     // in or about to be. null when the helper is too old to watch at all.
     const watch = WATCH ? await within(WATCH, 2, "watch").catch(() => null) : null;
-    return { ok: true, ...reply, polls: watch ? !!watch.polls : null };
+    return { ok: true, ...ABSH.pingConfigured(reply, await cfg()), polls: watch ? !!watch.polls : null };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }

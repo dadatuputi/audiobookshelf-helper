@@ -360,3 +360,31 @@ describe("storagePlan", () => {
     expect(p.after).toBe(14 * GB);
   });
 });
+
+/* The API key goes to the helper only with a request that reaches the server. */
+describe("helperSettings", () => {
+  const saved = { absUrl: "https://abs.example", apiKey: "secret", devicePath: "/media/p",
+                  subdir: "AUDIOBOOKS", libraryId: "lib1" };
+  it("gives the server and key to requests that talk to the server", () => {
+    for (const cmd of ["libraries", "folders", "group", "status", "pull", "push"]) {
+      expect(ABSH.helperSettings(cmd, saved)).toMatchObject({ absUrl: saved.absUrl, apiKey: "secret" });
+    }
+  });
+  it("keeps them from those that do not", () => {
+    for (const cmd of ["ping", "devices", "remove", "watch", "update", "update-check", "config"]) {
+      const s = ABSH.helperSettings(cmd, saved);
+      expect(s).not.toHaveProperty("apiKey");
+      expect(s).not.toHaveProperty("absUrl");
+      expect(s.devicePath).toBe("/media/p");
+    }
+  });
+  it("a ping still counts the server and key the extension holds as set", () => {
+    const reply = { configured: false, missing: ["absUrl (your Audiobookshelf URL)",
+                                                  "apiKey (Settings -> API Keys)"] };
+    expect(ABSH.pingConfigured(reply, saved)).toMatchObject({ configured: true, missing: [] });
+    const none = ABSH.pingConfigured(reply, { ...saved, apiKey: "" });
+    expect(none).toMatchObject({ configured: false, missing: ["apiKey (Settings -> API Keys)"] });
+    const player = ABSH.pingConfigured({ configured: false, missing: ["devicePath (where the player mounts)"] }, saved);
+    expect(player.configured).toBe(false);
+  });
+});
