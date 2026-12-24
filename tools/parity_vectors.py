@@ -458,6 +458,9 @@ def pull_cases():
     # The audio files' paths in the book's own folder, as the server lists them.
     parts = [(rel.split("/", 1)[1], body) for rel, body in disc[:4]]
     cover = ("cover.jpg", b"jpeg")
+    war_one = served([("war.m4b", audio(300))])
+    war_parts = [("Том 1.m4b", audio(120, 2)), ("Том 2.m4b", audio(130, 3))]
+    war_names = ["001 - Том 1.m4a", "002 - Том 2.m4a"]
     return [
         # A books folder in another script was AUDIOBOOKS to earlier
         # versions: the books there are found, and new ones join them.
@@ -484,6 +487,32 @@ def pull_cases():
                       "kind": "file", "subdir": "AUDIOBOOKS",
                       "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 9}]}})},
          "downloads": {"bk_wp": single(audio(300), "war.m4b")}},
+        # The same three, copied file by file.
+        {"name": "file by file, a copy listed decomposed (NFD) is the one there",
+         "items": [war], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(300)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_wp", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": recorded(war_one, ["Лев Толстой - Война и мир.m4a"])}})},
+         "served": {"bk_wp": war_one}},
+        {"name": "file by file, a folder listed decomposed (NFD) is the one there",
+         "items": [war], "opts": {},
+         "tree": {**{NFD(f"AUDIOBOOKS/Лев Толстой - Война и мир/{n}"): B64(b)
+                     for n, (_, b) in zip(war_names, war_parts)},
+                  **index_tree({"Лев Толстой - Война и мир": {
+                      "itemId": "bk_wp", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "dir", "subdir": "AUDIOBOOKS",
+                      "files": recorded(served(war_parts), war_names)}})},
+         "served": {"bk_wp": served(war_parts)}},
+        {"name": "file by file, another edition listed decomposed (NFD) keeps its name",
+         "items": [{**war, "narrator": "Reader"}], "opts": {},
+         "tree": {NFD("AUDIOBOOKS/Лев Толстой - Война и мир.m4a"): B64(audio(9)),
+                  **index_tree({"Лев Толстой - Война и мир.m4a": {
+                      "itemId": "bk_other", "title": "Война и мир", "author": "Лев Толстой",
+                      "kind": "file", "subdir": "AUDIOBOOKS",
+                      "files": [{"name": "Лев Толстой - Война и мир.m4a", "size": 9}]}})},
+         "served": {"bk_wp": war_one}},
         {"name": "two editions of one book: neither replaces the other",
          "items": [dale, cast], "opts": {},
          "downloads": {"hp_dale": single(audio(300), "Stone.m4b"),

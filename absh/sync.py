@@ -775,7 +775,10 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     # Tags: embedded on the server when its details differ from what was
     # embedded last time this book was copied. Its files then change on the
     # server, perhaps before Audiobookshelf notices, so each is fetched again.
-    old = {r.get("name"): r for r in _rec_files(rec)}
+    # By the name composed: the player may list a file decomposed (naming.nfc)
+    # that its record has composed.
+    old = {nfc(r["name"]) if isinstance(r.get("name"), str) else r.get("name"): r
+           for r in _rec_files(rec)}
     digest = embed.digest(full)
     had = {r.get("tags") for r in old.values()} if old else {None}
     refetch = False
@@ -824,7 +827,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     try:
         for n, (f, dst) in enumerate(zip(files, dsts), 1):
             src_ext = src_ext or Path(f["filename"]).suffix.lower()
-            r = old.get(dst.name)
+            r = old.get(nfc(dst.name))
             same_src = bool(r) and r.get("ino") == f["ino"] and r.get("srcSize") == f["size"] \
                 and r.get("srcMtime") == f["mtimeMs"]
             here = dst.is_file()

@@ -1575,7 +1575,9 @@
     if (kind === "file") entry = names[0];
     const where = kind === "file" ? sub : sub.concat(entry);
 
-    const old = new Map(recFiles(rec).map((r) => [r.name, r]));
+    // By the name composed: the player may list a file decomposed that its
+    // record has composed.
+    const old = new Map(recFiles(rec).map((r) => [typeof r.name === "string" ? nfc(r.name) : r.name, r]));
     const outFiles = [];
     let srcExt = "";
     let changed = false;
@@ -1585,7 +1587,7 @@
         const f = files[n - 1];
         const dst = names[n - 1];
         srcExt = srcExt || suffix(f.filename).toLowerCase();
-        const r = old.get(dst);
+        const r = old.get(nfc(dst));
         const sameSrc = !!r && r.ino === f.ino && r.srcSize === f.size && r.srcMtime === f.mtimeMs;
         const folder = await dirAt(dev, where);
         const there = folder ? await child(folder, dst) : null;
