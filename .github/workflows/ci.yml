@@ -144,8 +144,22 @@ jobs:
             echo "::endgroup::"
           done
           python3 extension/build.py    # leave the dev build in place
+      # addons-linter is Mozilla's, so it always objects to the two things a
+      # Chrome manifest does differently: a background service worker and no
+      # gecko id. Those two are allowed, by code and field; any other error
+      # in the Chrome bundle fails the job. addons-linter 10.x renamed both
+      # codes (BACKGROUND_SERVICE_WORKER_NOFALLBACK, ADDON_ID_REQUIRED), so
+      # the old and the new names are taken.
       - name: addons-linter (Chrome bundle - catches MV3 mistakes too)
-        run: npx addons-linter extension/dist/chrome || true
+        run: |
+          npx addons-linter extension/dist/chrome --output json > addons-linter.json || true
+          jq -e '.summary' addons-linter.json >/dev/null   # it ran and answered
+          jq -r '.errors[] | "\(.code): \(.message) (\(.file))"' addons-linter.json
+          jq -e '[.errors[] | select(
+                    (.code == "MANIFEST_FIELD_UNSUPPORTED" and (.message | contains("/background/service_worker")))
+                    or .code == "BACKGROUND_SERVICE_WORKER_NOFALLBACK"
+                    or .code == "EXTENSION_ID_REQUIRED" or .code == "ADDON_ID_REQUIRED" | not)] | length == 0' addons-linter.json >/dev/null \
+            || { echo "::error title=addons-linter::the Chrome bundle has errors beyond the two Chrome-only ones"; exit 1; }
 
       # The release's signing steps against the web-ext this repo pins. The
       # python matrix has no node_modules, so those tests skip there; this

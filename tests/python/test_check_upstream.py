@@ -16,6 +16,23 @@ spec.loader.exec_module(UP)
 CONTRACT = json.loads((ROOT / "tests" / "fixtures" / "abs" / "contract.json").read_text())
 
 
+OLD, NEW = "a" * 40, "c" * 40
+TAG_OBJ = "d" * 40
+
+
+def git_api(refs):
+    """A stand-in for fetch() serving GitHub's git refs and tag objects.
+    refs maps a tag name to the chain of objects it points through."""
+    def fetch(url):
+        for tag, (kind, sha) in refs.items():
+            if url.endswith(f"/git/ref/tags/{tag}"):
+                return {"ref": f"refs/tags/{tag}", "object": {"type": kind, "sha": sha}}
+        if url.endswith(f"/git/tags/{TAG_OBJ}"):
+            return {"sha": TAG_OBJ, "object": {"type": "commit", "sha": NEW}}
+        raise urllib.error.HTTPError(url, 404, "not found", {}, None)
+    return fetch
+
+
 def rel(tag, body=""):
     return {"tag_name": tag, "body": body, "draft": False,
             "html_url": f"https://github.com/advplyr/audiobookshelf/releases/tag/{tag}"}
@@ -89,13 +106,18 @@ class TestRun(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.pin = self.tmp / "abs-versions.json"
-        self.pin.write_text('{"_comment": "kept", "oldest": "v2.26.0", "newest": "v2.36.0"}\n')
+        self.pin.write_text(json.dumps({
+            "_comment": "kept", "oldest": "v2.26.0", "newest": "v2.36.0",
+            "commits": {"v2.26.0": OLD, "v2.36.0": "b" * 40}}) + "\n")
         self.out = self.tmp / "report.md"
         self.gh = self.tmp / "gh-output"
 
-    def run_with(self, releases):
+    def run_with(self, releases, refs=None):
         argv = ["check_upstream", "--versions", str(self.pin), "--output", str(self.out)]
-        with mock.patch.object(UP, "fetch", return_value=releases), \
+        refs = refs or {r["tag_name"]: ("commit", NEW) for r in releases}
+        git = git_api(refs)
+        fetch = lambda url: releases if "/releases" in url else git(url)
+        with mock.patch.object(UP, "fetch", side_effect=fetch), \
              mock.patch("sys.argv", argv), \
              mock.patch.dict("os.environ", {"GITHUB_OUTPUT": str(self.gh)}):
             return UP.main()
@@ -110,7 +132,8 @@ class TestRun(unittest.TestCase):
         body = self.out.read_text()
         self.assertIn("v2.37.1", body)
         self.assertIn("since v2.36.0", body)
-        self.assertEqual(self.outputs(), {"newer": "true", "latest": "v2.37.1", "pinned": "v2.36.0"})
+        self.assertEqual(self.outputs(), {"newer": "true", "latest": "v2.37.1",
+                                          "latest_sha": NEW, "pinned": "v2.36.0"})
 
     def test_nothing_newer_is_no_news(self):
         self.run_with([rel("v2.36.0"), rel("v2.35.1")])
@@ -129,11 +152,42 @@ class TestRun(unittest.TestCase):
         self.assertEqual(self.outputs()["latest"], "v2.37.0")
 
     def test_set_newest_moves_only_the_newest(self):
-        argv = ["check_upstream", "--versions", str(self.pin), "--set-newest", "v2.38.0"]
+        argv = ["check_upstream", "--versions", str(self.pin), "--set-newest", "v2.38.0",
+                "--sha", NEW]
         with mock.patch("sys.argv", argv):
             self.assertEqual(UP.main(), 0)
         self.assertEqual(json.loads(self.pin.read_text()),
-                         {"_comment": "kept", "oldest": "v2.26.0", "newest": "v2.38.0"})
+                         {"_comment": "kept", "oldest": "v2.26.0", "newest": "v2.38.0",
+                          "commits": {"v2.26.0": OLD, "v2.38.0": NEW}})
+
+    def test_the_commit_of_an_annotated_tag_is_what_it_points_at(self):
+        """Audiobookshelf's tags are annotated: the ref names a tag object,
+        and what a clone checks out is the commit behind it."""
+        argv = ["check_upstream", "--versions", str(self.pin), "--set-newest", "v2.38.0"]
+        with mock.patch.object(UP, "fetch", side_effect=git_api({"v2.38.0": ("tag", TAG_OBJ)})), \
+             mock.patch("sys.argv", argv):
+            self.assertEqual(UP.main(), 0)
+        self.assertEqual(json.loads(self.pin.read_text())["commits"]["v2.38.0"], NEW)
+
+    def test_the_watch_reports_the_commit_it_tested(self):
+        """The suite runs against this commit and move-pin records the same
+        one, so a tag moved in between cannot become the supported version."""
+        self.run_with([rel("v2.37.0")], refs={"v2.37.0": ("tag", TAG_OBJ)})
+        self.assertEqual(self.outputs()["latest_sha"], NEW)
+
+    def test_set_newest_refuses_what_is_not_a_commit(self):
+        for sha in ("main", "abc123", "g" * 40):
+            argv = ["check_upstream", "--versions", str(self.pin), "--set-newest", "v2.38.0",
+                    "--sha", sha]
+            with mock.patch("sys.argv", argv):
+                self.assertEqual(UP.main(), 2, sha)
+        self.assertIn('"newest": "v2.36.0"', self.pin.read_text())
+
+    def test_the_real_range_file_names_the_commit_of_both_ends(self):
+        """tests/real/setup.mjs checks the clone against these."""
+        v = json.loads(UP.VERSIONS.read_text())
+        for end in ("oldest", "newest"):
+            self.assertRegex(v["commits"][v[end]], r"^[0-9a-f]{40}$", end)
 
     def test_set_newest_refuses_what_is_not_a_tag(self):
         argv = ["check_upstream", "--versions", str(self.pin), "--set-newest", "main"]

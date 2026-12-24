@@ -40,6 +40,20 @@ const src = join(work, "abs");
 const data = join(work, "data");
 const device = join(work, "device");
 
+// A tag is a name upstream can move, so the clone is held to the commit the
+// tag named when this version was tested: abs-versions.json records it beside
+// each end of the range, and ABS_SHA gives it for anything else (the upstream
+// watch passes the commit it resolved). CI will not run without one; a local
+// run against, say, ABS_REF=main says what it got and carries on.
+const SHA = process.env.ABS_SHA || (VERSIONS.commits || {})[REF] || "";
+if (SHA && !/^[0-9a-f]{40}$/.test(SHA)) {
+  throw new Error(`ABS_SHA must be a full commit id, not ${JSON.stringify(SHA)}`);
+}
+if (!SHA && process.env.CI) {
+  throw new Error(`no commit recorded for Audiobookshelf ${REF}: add it to ` +
+                  "extension/abs-versions.json, or pass ABS_SHA");
+}
+
 if (!existsSync(join(src, "package.json"))) {
   rmSync(src, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
@@ -47,6 +61,14 @@ if (!existsSync(join(src, "package.json"))) {
   run("git", ["clone", "--depth", "1", "--branch", REF,
               "https://github.com/advplyr/audiobookshelf", src]);
 }
+// Every run, not only after a clone: CI restores src from a cache.
+const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { cwd: src, encoding: "utf8" }).trim();
+if (SHA && HEAD !== SHA) {
+  throw new Error(`Audiobookshelf ${REF} is ${HEAD}, not the ${SHA} it was ` +
+                  `tested at. Delete ${src} if it is a stale local copy; ` +
+                  "otherwise the tag has moved upstream, and needs a look before it is trusted.");
+}
+if (!SHA) console.log(`> no recorded commit for ${REF}; using ${HEAD}`);
 
 if (!existsSync(join(src, "node_modules"))) {
   console.log("> installing server deps");
@@ -81,17 +103,25 @@ if (V3) {
 }
 
 // Audiobookshelf downloads ffmpeg/ffprobe from GitHub releases on first run,
-// which a locked-down network blocks. These ship as npm packages instead.
-const ff = join(work, "ffbin");
-if (!existsSync(join(ff, "node_modules"))) {
-  mkdirSync(ff, { recursive: true });
-  writeFileSync(join(ff, "package.json"), '{"name":"ffbin","private":true}\n');
-  console.log("> installing ffmpeg/ffprobe");
-  run("npm", ["i", "--no-audit", "--no-fund",
-              "@ffmpeg-installer/ffmpeg", "@ffprobe-installer/ffprobe"], { cwd: ff });
+// which a locked-down network blocks, so it is given them: FFMPEG_PATH and
+// FFPROBE_PATH, the same variables Audiobookshelf itself reads. CI passes the
+// runner's apt ffmpeg there, signed by the distribution. Without them - a
+// local run - they come from npm, at exact versions so every run gets the
+// same binaries.
+let FFMPEG = process.env.FFMPEG_PATH;
+let FFPROBE = process.env.FFPROBE_PATH;
+if (!FFMPEG || !FFPROBE) {
+  const ff = join(work, "ffbin");
+  if (!existsSync(join(ff, "node_modules"))) {
+    mkdirSync(ff, { recursive: true });
+    writeFileSync(join(ff, "package.json"), '{"name":"ffbin","private":true}\n');
+    console.log("> installing ffmpeg/ffprobe");
+    run("npm", ["i", "--no-audit", "--no-fund", "--save-exact",
+                "@ffmpeg-installer/ffmpeg@1.1.0", "@ffprobe-installer/ffprobe@2.1.2"], { cwd: ff });
+  }
+  FFMPEG = join(ff, "node_modules/@ffmpeg-installer/linux-x64/ffmpeg");
+  FFPROBE = join(ff, "node_modules/@ffprobe-installer/linux-x64/ffprobe");
 }
-const FFMPEG = join(ff, "node_modules/@ffmpeg-installer/linux-x64/ffmpeg");
-const FFPROBE = join(ff, "node_modules/@ffprobe-installer/linux-x64/ffprobe");
 
 for (const d of [join(data, "config"), join(data, "metadata"),
                  join(data, "books/Brian Jacques/Redwall"),

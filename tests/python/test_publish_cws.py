@@ -334,6 +334,16 @@ class WorkflowJob(Case):
     def test_only_runs_for_stable_tags(self):
         self.assertIn("needs.package.outputs.prerelease == 'false'", W.job_text(self.JOB))
 
+    def test_submits_only_after_the_release_is_published_and_verified(self):
+        """A store copy of a build whose GitHub release failed, or does not
+        match the tag, cannot be taken back; so the store comes last. A dry
+        run has no published release to verify, and still signs in."""
+        job = W.job_text(self.JOB)
+        self.assertIn("needs: [package, github-release, verify-release]", job)
+        self.assertIn("needs.github-release.result == 'success'", job)
+        self.assertIn("needs.verify-release.result == 'success'", job)
+        self.assertIn("github.event.inputs.dry_run == 'true' && needs.verify-release.result == 'skipped'", job)
+
     def test_missing_secrets_is_a_notice_and_never_a_publish(self):
         s = self.store()
         r = self.job(s, {})

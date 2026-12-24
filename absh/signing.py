@@ -113,6 +113,13 @@ def parse_pinned(source, path="release_keys.py"):
                 if not isinstance(entry, str):
                     raise SignatureError(f"KEYS in {path} holds {entry!r}, not a key string")
                 k = parse_key(entry)
+                if not ed25519.is_valid_public_key(k):
+                    # A small-order key would accept a forged signature for
+                    # any release, so a line like that is an error to read,
+                    # not a key that quietly never matches.
+                    raise SignatureError(
+                        f"KEYS in {path} holds {entry!r}, which is not a usable "
+                        "Ed25519 public key (not a point of prime order)")
                 if k not in out:
                     out.append(k)
             return out
