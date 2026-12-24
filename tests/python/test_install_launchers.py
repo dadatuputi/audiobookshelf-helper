@@ -118,6 +118,13 @@ class TestBatQuoting(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.write("C:\\ok\\absh_host.py", 'C:\\a"b\\python.exe')
 
+    def test_delayed_expansion_is_off_before_any_path(self):
+        # With it on (a per-user registry default), "!" in a path would expand.
+        lines = self.write("C:\\a!b!\\absh_host.py").split("\r\n")
+        off = lines.index("setlocal DisableDelayedExpansion")
+        first_path = next(i for i, l in enumerate(lines) if "absh_host.py" in l)
+        self.assertLess(off, first_path)
+
     def test_the_errorlevel_and_args_stay_single_percent(self):
         body = self.write("C:\\x\\absh_host.py")
         self.assertIn("exit /b %errorlevel%", body)
