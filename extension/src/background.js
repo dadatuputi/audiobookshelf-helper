@@ -1095,6 +1095,17 @@ async function retargetPaused(player) {
   JOBS.queue = JOBS.queue.filter((j) => !dropped.includes(j))
     .map((j) => (theirs(j) ? { ...j, target: now, ...(player ? { player } : {}) } : j));
   JOBS.paused = null;
+  if (!JOBS.queue.length) {
+    // Only removals or uploads waited, and all were dropped: nothing is left
+    // to run, so the run ends here, said as runJobs would have said it.
+    const last = dropped[0];
+    JOBS.last = { ...last, id: ++JOBS.seq, items: JOBS.batch ? JOBS.batch.finished : [],
+                  startedAt: JOBS.batch ? JOBS.batch.startedAt : Date.now(),
+                  finishedAt: Date.now(), result: null, error: "" };
+    changed();
+    notify(JOBS.last);
+    return snapshot();
+  }
   changed();
   runJobs();
   return snapshot();
