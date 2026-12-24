@@ -340,11 +340,6 @@ def cmd_update(msg, emit):
     tag = msg.get("tag")
     if tag is not None and not releases_mod.valid_tag(tag):
         raise ValueError(f"not a release tag: {tag!r}")
-    # Out of the queue and holding pings from here on: the extension stops
-    # treating a slow ping as a stuck helper only once it hears this, not
-    # while the update still waits behind a copy.
-    if emit:
-        emit({"event": "started"})
     try:
         why = update_mod.refuse_reason()
         if why:
@@ -474,6 +469,12 @@ def main():
         with gate:
             state["running"] = "update" if is_update else "other"
             running = [t for t in threads if t.is_alive()] if is_update else []
+        # Out of the queue and holding pings from here on, the reads still
+        # finishing included: the extension stops treating a slow ping as a
+        # stuck helper only once it hears this, not while the update still
+        # waited behind a copy.
+        if is_update and emit:
+            emit({"event": "started"})
         # A read-only command let through while the update was queued has to
         # finish first, or it could import a module after the swap and answer
         # half from new code. Bounded by the network timeouts inside it.

@@ -395,7 +395,10 @@ class Update(HostCase):
         self.assertEqual(mine[0].get("event"), "started", mine[:2])
         pinged = [i for i, x in enumerate(replies) if x.get("rid") == 2]
         if pinged:
-            first_step = next(i for i, x in enumerate(replies) if x.get("rid") == 1)
+            # "started" may come first: it says pings are held from now on,
+            # not that anything has changed yet.
+            first_step = next(i for i, x in enumerate(replies)
+                              if x.get("rid") == 1 and x.get("event") != "started")
             self.assertLess(pinged[0], first_step,
                             "the old process answered after replacing itself")
             self.assertEqual(replies[pinged[0]]["release"], "1.0.0-alpha.1")

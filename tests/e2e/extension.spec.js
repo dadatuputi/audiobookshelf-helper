@@ -1091,7 +1091,9 @@ test.describe("full loop in a real browser", () => {
         await pop.emulateMedia({ colorScheme: "light" });
       }
       await here.click();
-      await expect(pop.locator("#jobBox")).toContainText("Copied 2 to", { timeout: 40_000 });
+      // Named for where it went, not the player it had waited for.
+      await expect(pop.locator("#jobBox")).toContainText(`Copied 2 to ${basename(other)}`,
+                                                         { timeout: 40_000 });
       expect(deviceFiles(other)).toEqual([`${second.author} - ${second.title}.m4a`]);
       await expect(here).toBeHidden();
       await pop.close();

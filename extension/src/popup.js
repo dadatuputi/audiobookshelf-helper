@@ -1037,7 +1037,7 @@ for (const b of TABS) {
 }
 $("#jobHere").addEventListener("click", async () => {
   try {
-    onJob(await send({ type: "jobHere" }));
+    onJob(await send({ type: "jobHere", player: playerLabel() }));
   } catch (e) {
     status(String(e.message || e), "err");
   }

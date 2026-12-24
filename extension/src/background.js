@@ -327,8 +327,12 @@ async function ping({ wait = true } = {}) {
     try {
       reply = await within(call("ping"), PING_SECONDS, "The helper");
     } catch (e) {
-      // Asked before an update began and held behind it, it is not stuck.
-      if (/didn't answer within/.test(e.message) && !UPDATE) dropPort(e.message);
+      // Asked before an update began and held behind it, it is not stuck:
+      // asked again once the update is done, or told it is under way.
+      if (/didn't answer within/.test(e.message)) {
+        if (UPDATE) return wait ? ping({ wait }) : { ...UPDATING };
+        dropPort(e.message);
+      }
       throw e;
     }
     // The watch was sent first on this connection, so its answer is already
@@ -584,7 +588,7 @@ async function route(msg, onProgress) {
       return { ok: true, data: await tagsAsk() };
     case "jobState":  return { ok: true, data: snapshot() };
     case "jobCancel": return { ok: true, data: cancelPaused() };
-    case "jobHere":   return { ok: true, data: await retargetPaused() };
+    case "jobHere":   return { ok: true, data: await retargetPaused(String(msg.player || "")) };
     case "jobSeen":
       JOBS.seen = true;
       badge();
@@ -996,13 +1000,13 @@ const RESTORED = Promise.resolve(browser.storage.local.get({ jobsSaved: null }))
  * as a folder Chrome cannot tell is the same. Only on the person's word - a
  * player chosen since is no reason by itself. What was queued for another
  * player keeps waiting for that one. */
-async function retargetPaused() {
+async function retargetPaused(player) {
   if (!JOBS.paused || JOBS.current || !JOBS.queue.length) return snapshot();
   const was = JSON.stringify(JOBS.queue[0].target || null);
   const now = await targetNow();
   if (!JOBS.paused || JOBS.current) return snapshot();
   JOBS.queue = JOBS.queue.map((j) => (JSON.stringify(j.target || null) === was
-    ? { ...j, target: now } : j));
+    ? { ...j, target: now, ...(player ? { player } : {}) } : j));
   JOBS.paused = null;
   changed();
   runJobs();
