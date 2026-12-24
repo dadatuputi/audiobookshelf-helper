@@ -519,9 +519,10 @@ on the player. **Done in the helper** (CLI, TUI, extension through the helper):
   Settings has Ask / Always / Never.
 
 **Not done: Chrome's folder mode** copies the server's files as they are,
-whole, with no embed. It could call the same endpoint, but its downloads are
-whole books, so it would re-copy every embedded book in full; the setting says
-it needs the helper, and the question is not asked in folder mode.
+with no embed. It copies file by file as the helper does, so an embed would
+cost only the files the server rewrote, but it does not ask Audiobookshelf to
+embed; the setting says it needs the helper, and the question is not asked in
+folder mode.
 
 ### N18. Audiobookshelf v3 replaced the web client — FIXED (2026-12-23)
 v3.0.0 (2026-12-21) swapped the Vue client for a React one, moved the server

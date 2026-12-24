@@ -26,7 +26,6 @@ import { createServer } from "node:http";
 import {
   mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync
 } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve, join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,24 +78,38 @@ const padded = (title, author, n = 2048) => {
   return Buffer.concat([t, Buffer.alloc(n - t.length, 7)]);
 };
 
-/* A multi-file book comes from Audiobookshelf as a zip. Built by Python's
- * zipfile, deflated, which is what the helper itself reads. */
-const HOBBIT_ZIP = Buffer.from(execFileSync("python3", ["-c", `
-import base64, io, sys, zipfile
-buf = io.BytesIO()
-with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("The Hobbit/Disc 1/01 - An Unexpected Party.m4b", bytes(range(256)) * 9)
-    z.writestr("The Hobbit/Disc 1/02 - Roast Mutton.m4b", bytes(range(200)) * 7)
-    z.writestr("The Hobbit/Disc 2/10 - A Warm Welcome.m4b", b"x" * 3000)
-    z.writestr("The Hobbit/cover.jpg", b"not audio")
-sys.stdout.write(base64.b64encode(buf.getvalue()).decode())
-`]).toString(), "base64");
+/* A book's audio files, as the server lists them (paths in the book's own
+ * folder) and serves them, one download each. A book with no parts is one
+ * tagged .m4b. */
+const HOBBIT = [
+  ["Disc 1/01 - An Unexpected Party.m4b", Buffer.from(Array.from({ length: 2304 }, (_, i) => i % 256))],
+  ["Disc 1/02 - Roast Mutton.m4b", Buffer.from(Array.from({ length: 1400 }, (_, i) => i % 200))],
+  ["Disc 2/10 - A Warm Welcome.m4b", Buffer.alloc(3000, "x")],
+];
 
 const BOOKS = [
   { id: "bk1", title: "Redwall", author: "Brian Jacques" },
   { id: "bk2", title: "Holes", author: "Louis Sachar" },
-  { id: "bk3", title: "The Hobbit", author: "J.R.R. Tolkien", zip: true },
+  { id: "bk3", title: "The Hobbit", author: "J.R.R. Tolkien", parts: HOBBIT },
 ];
+
+const partsOf = (b) => b.parts || [[`${b.title}.m4b`, padded(b.title, b.author)]];
+
+/** GET /api/items/:id?expanded=1, as far as a copy reads it: each audio
+ *  file with its inode, and the library files, a cover among them. */
+const fullItem = (b) => {
+  const meta = (rel, body) => ({ filename: rel.split("/").pop(), relPath: rel, size: body.length,
+                                 mtimeMs: 1700000000000, path: `/audiobooks/${b.title}/${rel}` });
+  const parts = partsOf(b);
+  return {
+    id: b.id,
+    media: { audioFiles: parts.map(([rel, body], i) => ({ ino: `${b.id}-${i}`, index: i + 1,
+                                                           metadata: meta(rel, body) })) },
+    libraryFiles: parts.map(([rel, body], i) => ({ ino: `${b.id}-${i}`, fileType: "audio",
+                                                   metadata: meta(rel, body) }))
+      .concat([{ ino: `${b.id}-cover`, fileType: "image", metadata: meta("cover.jpg", Buffer.from("jpeg")) }]),
+  };
+};
 
 /** Milliseconds to hold a book's download, by id. */
 const DOWNLOAD_DELAY = {};
@@ -125,15 +138,18 @@ function startAbs() {
         return;
       }
       if (url.startsWith("/api/me")) return send({ username: "tester" });
-      const dl = /\/api\/items\/([^/]+)\/download/.exec(url);
-      if (dl) {
-        const book = BOOKS.find((b) => b.id === dl[1]);
+      const item = /^\/api\/items\/([^/?]+)(?:\?|\/file\/([^/?]+)\/download)/.exec(url);
+      if (item) {
+        const book = BOOKS.find((b) => b.id === item[1]);
         if (!book) { rep.writeHead(404); return rep.end("no"); }
-        const body = book.zip ? HOBBIT_ZIP : padded(book.title, book.author);
+        if (item[2] === undefined) return send(fullItem(book));
+        const n = partsOf(book).findIndex((_, i) => `${book.id}-${i}` === item[2]);
+        if (n < 0) { rep.writeHead(404); return rep.end("no"); }
+        const [rel, body] = partsOf(book)[n];
         const go = () => {
           rep.writeHead(200, {
-            "Content-Type": book.zip ? "application/zip" : "audio/mp4",
-            "Content-Disposition": `attachment; filename="${book.title}.${book.zip ? "zip" : "m4b"}"`,
+            "Content-Type": "audio/mp4",
+            "Content-Disposition": `attachment; filename="${rel.split("/").pop()}"`,
             "Content-Length": String(body.length),
           });
           rep.end(body);
@@ -393,6 +409,9 @@ test.describe("without the helper, the folder backend does what the helper does"
     });
     expect(Object.keys(st.index.entries).sort())
       .toEqual(["Brian Jacques - Redwall.m4a", "J.R.R. Tolkien - The Hobbit"]);
+    // Copied file by file: each file's record names the server's inode.
+    expect(st.index.entries["J.R.R. Tolkien - The Hobbit"].files.map((f) => f.ino))
+      .toEqual(["bk3-0", "bk3-1", "bk3-2"]);
     await opts.close();
     await page.close();
   });
