@@ -11,9 +11,14 @@ few tens of milliseconds once per update, and needs nothing but Python.
 This follows the reference code in RFC 8032 section 6 closely, so it can be
 read against it, and is tested against the section 7.1 vectors. It is not
 constant-time. Verification handles only public data, so that does not
-matter there. Signing touches the private key, and is here for the
-maintainer's own machine (tools/sign_release.py) and for tests, where the only
-observer able to time it is the person who already holds the key.
+matter there. Signing touches the private key, and it is not only for tests:
+the release workflow signs every release with it (.github/workflows/release.yml
+runs tools/sign_release.py ci-sign on a GitHub-hosted runner, with the key
+from the RELEASE_SIGNING_KEY secret), and a maintainer can sign by hand with
+the same tool. Each signature is one short run in a process of its own on a
+machine that already holds the key, so a timing attack would need code on
+that machine during the run, which could read the key outright. Anywhere that
+is not true, sign with a constant-time implementation instead.
 
 RFC 8032 lets a verifier choose how to treat points outside the prime-order
 group. This one refuses a public key that is not of prime order and an R of
