@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from absh import actionlog, cli, host, sync, update   # noqa: E402
-from absh.abs_api import AbsError                     # noqa: E402
+from absh.abs_api import Client                        # noqa: E402
 
 KEY = "sekrit-api-key-0123456789"
 
@@ -26,8 +27,11 @@ class Uploads:
 
     def upload(self, library_id, folder_id, title, author, files, series=None):
         if self.fail:
-            raise AbsError("cannot reach Audiobookshelf at https://abs.example:13378: refused",
-                           path="/api/upload")
+            # The real client, with a network that refuses the connection.
+            def refused(req, timeout=None):
+                raise urllib.error.URLError("refused")
+            Client("https://abs.example:13378", KEY, opener=refused).upload(
+                library_id, folder_id, title, author, files, series=series)
 
 
 class TestActionLog(unittest.TestCase):
@@ -89,6 +93,8 @@ class TestActionLog(unittest.TestCase):
         self.assertIn('push title="Redwall\\nforged line" files=["Redwall.m4b"] '
                       'library="lib1" folder="f1"', lines[0])
         self.assertIn('push failed title="Redwall\\nforged line" library="lib1"', lines[1])
+        # No status (the server never answered): a fixed word, not nothing.
+        self.assertIn('status="unreachable"', lines[1])
         text = self.log.read_text(encoding="utf-8")
         self.assertNotIn(KEY, text)
         self.assertNotIn("abs.example", text)
@@ -122,8 +128,26 @@ class TestActionLog(unittest.TestCase):
                     "prerelease": False}):
                 update.apply()
         lines = self.lines()
-        self.assertIn("update failed why=", lines[0])
+        # A fixed reason, not the error's words: those name the install's
+        # folder ("... is a git checkout").
+        self.assertIn('update failed why="not updatable"', lines[0])
+        self.assertNotIn(str(self.tmp), lines[0])
         self.assertIn('update installed="v1.1.0" replaced="v1.0.0"', lines[1])
+
+    def test_a_failed_update_logs_its_kind_never_its_words(self):
+        where = str(self.tmp / "install" / "absh")
+        cases = [(update.UpdateError(f"could not download x.zip: {where}", reason="download"),
+                  'why="download"'),
+                 (update.UpdateError(f"{where} broke"), 'why="failed"')]
+        with actionlog.to():
+            for err, _ in cases:
+                with mock.patch.object(update, "_apply", side_effect=err):
+                    with self.assertRaises(update.UpdateError):
+                        update.apply()
+        lines = self.lines()
+        for line, (_, why) in zip(lines, cases):
+            self.assertIn(f"update failed {why}", line)
+        self.assertNotIn(where, self.log.read_text(encoding="utf-8"))
 
     def test_a_folder_that_cannot_be_made_does_not_stop_the_command_or_print(self):
         # Anything on stderr paints over the curses screen, and logging's

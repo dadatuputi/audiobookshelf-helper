@@ -263,8 +263,12 @@ test.describe("content script behaviour", () => {
     "cannot reach Audiobookshelf at https://abs.test/audiobookshelf",
     "GET https://abs.test/audiobookshelf/api/items/li_1 responded 500",
     "cannot reach Audiobookshelf at http://192.168.1.20:13378 (timed out)",
+    // The deepest routes the helper and the extension call.
+    "GET https://abs.test/audiobookshelf/api/items/li_1/file/123/download responded 404",
+    "Audiobookshelf /api/libraries/lib_1/items responded 500",
+    "POST /api/tools/item/li_1/embed-metadata responded 403",
   ]) {
-    test(`an error with no local path is shown: ${error.slice(0, 40)}`, async ({ page }) => {
+    test(`an error with no local path is shown: ${error}`, async ({ page }) => {
       await expect(await itemError(page, error)).toContainText(error);
     });
   }
@@ -284,6 +288,16 @@ test.describe("content script behaviour", () => {
     ["upload to https://abs.test/audiobookshelf/Volumes/MUSICSD failed", "MUSICSD"],
     ["upload to https://abs.test/Volumes/MUSICSD failed", "MUSICSD"],
     ["upload to https://abs.test/audiobookshelf/MUSICSD/.. failed", "MUSICSD"],
+    // After /api, only the routes Audiobookshelf has: anything deeper or
+    // unknown is a path like any other, on the page's own server or not.
+    ["GET https://abs.test/audiobookshelf/api/Users/bradford/Music failed", "bradford"],
+    ["GET http://h:13378/abs/api/Users/bradford/Music failed", "bradford"],
+    ["Audiobookshelf /api/Users/bradford/Music responded 404", "bradford"],
+    ["GET https://abs.test/audiobookshelf/api/items/li_1/Users/ann failed", "Users/ann"],
+    // A path percent-encoded in a query is still a path.
+    ["cannot reach http://abs.test/x?dir=%2Fhome%2Fbob%2Fplayer", "bob"],
+    ["GET https://abs.test/audiobookshelf/api/me?next=%2fhome%2fbob failed", "bob"],
+    ["copy failed for C:%5CUsers%5Cann", "Users%5Cann"],
   ]) {
     test(`an error naming a local path stays off the page: ${error}`, async ({ page }) => {
       await expect(await itemError(page, error)).toContainText("open the extension to see why");
@@ -535,17 +549,18 @@ test.describe("content script behaviour", () => {
     await expect(page.locator("#book-card-0 .absh-badge")).toHaveText("Copy to player");
   });
 
-  test("a book's page in v2, which has no library in its address, uses the book's library",
-    async ({ page }) => {
+  /* The page's own scripts can post anything to the window. What the
+   * content script believes comes from the helper's answer and from what
+   * page-hook.js writes on the page, never from a message they could forge. */
+  test("a message posted by the page does not choose the library", async ({ page }) => {
     await twoLibraries(page, "/item/li_9", `<!doctype html><html><body><div class="row">
       <button class="abs-btn bg-success">Play</button></div></body></html>`);
-    // Until the page has fetched the book, there is only the first library to go by.
     await expect(page.locator("#absh-item")).toContainText("Not on the player yet");
-    // The book as page-hook.js hands it over, from the app's own request for it.
     await page.evaluate(() => window.postMessage({ source: "ABSH_ITEMS",
       items: [{ id: "li_9", title: "Nine", author: "N", libraryId: "lib_2" }] }, location.origin));
-    await expect(page.locator("#absh-item")).toContainText("✓ On the player");
-    expect((await sent(page, "status")).at(-1).libraryId).toBe("lib_2");
+    await page.waitForTimeout(400);
+    await expect(page.locator("#absh-item")).toContainText("Not on the player yet");
+    expect((await sent(page, "status")).every((m) => m.libraryId !== "lib_2")).toBe(true);
   });
 
   test("a book's page in v2 knows the app's library before the book arrives", async ({ page }) => {

@@ -550,7 +550,7 @@ def cmd_update(msg, emit):
         if why:
             # Before touching the network: a copy that cannot be replaced
             # should not cost a request to learn it.
-            raise update_mod.UpdateError(why)
+            raise update_mod.UpdateError(why, reason="not updatable")
         installed = update_mod.installed_release()
         target = tag or releases_mod.latest(installed)["tag"]
         if not releases_mod.newer(target, installed):

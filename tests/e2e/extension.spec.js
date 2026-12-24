@@ -238,7 +238,7 @@ function makeProfile(grantOrigin, hostPath = resolve(root, "native/absh_host.py"
   if (grantOrigin) {
     const pref = join(profile, "Default");
     mkdirSync(pref, { recursive: true });
-    const perms = { api: [], explicit_host: [grantOrigin],
+    const perms = { api: [], explicit_host: [].concat(grantOrigin),
                     manifest_permissions: [], scriptable_host: [] };
     writeFileSync(join(pref, "Preferences"), JSON.stringify({
       extensions: { settings: { [EXT_ID]: {
@@ -839,7 +839,7 @@ test.describe("full loop in a real browser", () => {
       await page.goto(`${env.absUrl}/collection/col1`);
       const box = page.locator("#absh-group");
       await expect(box).toContainText(
-        new RegExp(`Needs 1048576GB; ${basename(env.dev)} has \\S+ free`), { timeout: 20_000 });
+        new RegExp(`Needs 1,048,576GB; ${basename(env.dev)} has \\S+ free`), { timeout: 20_000 });
       await expect(box.locator("button")).toBeDisabled();
       expect(deviceFiles(env.dev), "something was copied anyway").toEqual(before);
 
@@ -1892,6 +1892,27 @@ test.describe("when the server URL changes", () => {
       const moved = absUrl.replace(`:${srv.address().port}`, ":13999");
       await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), moved);
       await expect.poll(state).toEqual({ origins: [portless], scripts: [`${moved}/*`, `${moved}/*`] });
+      await page.close();
+    } finally {
+      await ctx2.close();
+    }
+  });
+
+  /* A grant made with no port and one made with a port are both the old
+   * server's. Giving back only the one the URL named kept the other for
+   * good, and with it access to a server the extension no longer uses. */
+  test("another host gives back every grant the old host had", async () => {
+    const { dev } = makeLibrary();
+    const port = srv.address().port;
+    const held = ["http://127.0.0.1/*", `http://127.0.0.1:${port}/*`];
+    const ctx2 = await launch(makeProfile(held));
+    try {
+      await (await configure(ctx2, { absUrl, dev })).close();
+      const page = await optionsPage(ctx2);
+      const origins = () => page.evaluate(async () => (await chrome.permissions.getAll()).origins.sort());
+      await expect.poll(origins).toEqual(held.sort());
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), `http://localhost:${port}${BASE}`);
+      await expect.poll(origins).toEqual([]);
       await page.close();
     } finally {
       await ctx2.close();

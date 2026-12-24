@@ -345,7 +345,7 @@ function showHelper({ helper, check }, checking) {
   } else if (s.error) {
     when.textContent = `Last check failed: ${s.error}`;
   } else if (s.checkedAt) {
-    when.textContent = `Checked ${new Date(s.checkedAt).toLocaleString()}.`;
+    when.textContent = `Checked ${new Date(s.checkedAt).toLocaleString("en")}.`;
   } else {
     when.textContent = "";
   }

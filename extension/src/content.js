@@ -34,10 +34,7 @@
   const PANEL_ID = "absh-panel";
   const BADGE = "absh-badge";
   const RESTORE_ID = "absh-folder-notice";
-  const TAG = "ABSH_ITEMS";
 
-  /* id -> {title, author}, learned from the page's own API traffic. */
-  const KNOWN = new Map();
   /* The copy queue, as the background last said. */
   let JOB = { current: null, queue: [], last: null };
 
@@ -67,11 +64,22 @@
    * path from a folder's. So an address is set aside only when it says
    * nothing this page does not: no path at all, or this page's own server
    * under a path this page is itself at, with an /api/ path after it at
-   * most. Any other address stays in, and its slashes hide the text. */
+   * most. Any other address stays in, and its slashes hide the text.
+   *
+   * "An /api/ path" means one of the routes the helper and this extension
+   * call, not /api followed by anything: /api/home/me/Music is not one of
+   * Audiobookshelf's routes, and was set aside whole. A path percent-encoded
+   * into a query (?dir=%2Fhome) counts as a path too. */
   // Up to its query, or a ":" or "," after the host: a query, a backslash or
   // what follows such a mark could carry a path of its own.
   const WEB_ADDRESS = /\bhttps?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>\\?#:,]*)?/gi;
-  const API_PATH = /(^|[\s"'(])\/api(?:\/[\w-]+)+(?=$|[\s"'),.:;])/g;
+  const ID = String.raw`[\w-]+`;
+  const ROUTE = String.raw`\/api\/(?:me|tasks|upload|libraries(?:\/${ID}(?:\/items)?)?` +
+    String.raw`|(?:authors|collections|playlists)\/${ID}` +
+    String.raw`|items\/${ID}(?:\/(?:download|cover|file\/\d+\/download))?` +
+    String.raw`|tools\/item\/${ID}\/embed-metadata)`;
+  const API_PATH = new RegExp(String.raw`(^|[\s"'(])${ROUTE}(?=$|[\s"'),.:;])`, "g");
+  const API_TAIL = new RegExp(`${ROUTE}$`);
   const pageOwn = (addr) => {
     let u;
     try { u = new URL(addr); } catch { return false; }
@@ -80,13 +88,13 @@
     const path = addr.replace(/^[a-z]+:\/\/[^/]*/i, "").replace(/\/+$/, "");
     if (!path) return true;
     if (u.origin !== location.origin) return false;
-    const base = path.replace(/\/api(?:\/[\w-]+)*$/, "");
+    const base = path.replace(API_TAIL, "");
     return !base || location.pathname === base || location.pathname.startsWith(base + "/");
   };
   const onPage = (text) => {
     const t = String(text || "");
     const rest = t.replace(WEB_ADDRESS, (a) => pageOwn(a) ? "" : a).replace(API_PATH, "$1");
-    return /[\\/]/.test(rest) ? "open the extension to see why" : t;
+    return /[\\/]|%2f|%5c/i.test(rest) ? "open the extension to see why" : t;
   };
 
   function setJob(job) {
@@ -167,15 +175,6 @@
     });
   }
 
-  window.addEventListener("message", (ev) => {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    const d = ev.data;
-    if (!d || d.source !== TAG || !Array.isArray(d.items)) return;
-    for (const it of d.items) KNOWN.set(it.id, it);
-    TITLES = null;                       // rebuilt lazily on the next render
-    scheduleRender();
-  });
-
   function scheduleRender() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(render, 120);
@@ -237,16 +236,14 @@
      library at a time, and left to itself picks the first: on any other, no
      book was ever "on the player" and a copy found "no matching books".
      The address says, in v3 everywhere and in v2 on a library's own pages;
-     a v2 book's page leaves it out, and the book itself says, once the page
-     has fetched it; then the app's own (see page-hook.js), and then the last
-     one this tab was on. null when nothing says: the helper's choice. */
+     where v2 leaves it out (a book's, an author's, a collection's page), the
+     app's own does (see page-hook.js) - v2 moves to a book's library before
+     it draws the book's page - and then the last one this tab was on. null
+     when nothing says: the helper's choice. */
   let LAST_LIB = null;
   function pageLibrary() {
     const m = /\/library\/([^/?#]+)/.exec(location.pathname);
     if (m) return (LAST_LIB = decodeURIComponent(m[1]));
-    const item = /\/item\/([^/?#]+)/.exec(location.pathname);
-    const book = item && KNOWN.get(decodeURIComponent(item[1]));
-    if (book && book.libraryId) return book.libraryId;
     return document.documentElement.getAttribute("data-absh-library") || LAST_LIB;
   }
   const withLibrary = (msg) => {
@@ -268,12 +265,10 @@
      on the wrong book is worse than no badge, and this is the same rule the
      rest of the file follows when the mapping is unavailable.
    *
-   * Built from the helper's status as well as the page hook. The hook only
-   * sees /personalized if it is injected before the app requests it, and it
-   * loses that race often enough to matter - the badges then never appear
-   * until a reload, which is what the real-server suite kept catching. The
-   * helper already fetched the same library through the API, so the mapping
-   * does not need to depend on winning a race against the page. */
+   * Built from the helper's status: it has already read the same library
+   * through the API. Reading the page's own requests for it instead lost a
+   * race with the app often enough that the badges never appeared until a
+   * reload, which is what the real-server suite kept catching. */
   function titleIndex() {
     const byTitle = new Map();
     const add = (id, title) => {
@@ -282,7 +277,6 @@
       if (byTitle.has(k) && byTitle.get(k) !== id) byTitle.set(k, null);
       else if (!byTitle.has(k)) byTitle.set(k, id);
     };
-    for (const [id, it] of KNOWN) add(id, it.title);
     if (STATUS && !STATUS.error) {
       for (const i of STATUS.serverOnly || []) add(i.id, i.title);
       for (const b of STATUS.both || []) add(b.item && b.item.id, b.item && b.item.title);
@@ -306,7 +300,7 @@
     if (stamped) return stamped;
     // An id the page put in the DOM itself, if a future version does.
     const explicit = el.getAttribute("data-libraryitemid") || el.getAttribute("data-id");
-    if (explicit && KNOWN.has(explicit)) return explicit;
+    if (explicit && serverItem(explicit).title) return explicit;
 
     // Not by card index. Card ids are NOT unique - every shelf numbers its own
     // cards from zero, so a real library page carries several #book-card-0 -
@@ -347,7 +341,7 @@
     const i = STATUS && (STATUS.serverOnly || []).find((x) => x.id === id);
     const b = !i && onDevice(id);
     if (b) return { id, title: b.title, ...(b.item || {}) };
-    return i || (KNOWN.get(id) ? { id, ...KNOWN.get(id) } : { id });
+    return i || { id };
   }
 
   function copy(id, force = false) {
@@ -786,7 +780,8 @@
       if (GROUP.error) box.append(line(`Audiobookshelf Helper: ${onPage(GROUP.error)}`, true));
       return;
     }
-    const books = (n) => `${n} book${n === 1 ? "" : "s"}`;
+    // As lib.js's countOf, which this script does not load.
+    const books = (n) => `${new Intl.NumberFormat("en").format(n)} ${new Intl.PluralRules("en").select(n) === "one" ? "book" : "books"}`;
     // A run under way, or paused for its player, says so first: unplugged
     // mid-run, the shelf is gone too, and "not connected" alone hid that the
     // run waits to carry on.
@@ -950,12 +945,16 @@
     if (redraw) renderPanel();
   }
 
+  /* As lib.js's formatBytes, which this script does not load: the number
+   * in the reader's locale, the units powers of 1024. */
   function sizeOf(n) {
     n = Number(n) || 0;
     const u = ["B", "KB", "MB", "GB"];
     let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-    return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)}${u[i]}`;
+    const digits = n < 10 && i > 0 ? 1 : 0;
+    return new Intl.NumberFormat("en",
+      { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) + u[i];
   }
 
   /* Why the folder cannot be used, and the way to fix it, kept on screen
