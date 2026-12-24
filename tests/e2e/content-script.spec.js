@@ -38,10 +38,10 @@ const stubRoute = (target) =>
     r.fulfill({ status: 200, contentType: "text/html", body: PAGE }));
 
 /* A content script always has the extension APIs beside it - the polyfill is
- * registered with it. These tests inject the file into a bare page instead,
- * so the page has to supply the little of that surface the script touches,
- * or the script dies on the first line that reaches for it and the DOM
- * contract goes untested. */
+ * injected with it, by registration and by the fallback alike. These tests
+ * inject the file into a bare page instead, so the page has to supply the
+ * little of that surface the script touches, or the script dies on the first
+ * line that reaches for it and the DOM contract goes untested. */
 const stubBrowser = (target) => target.addInitScript(() => {
   window.browser = {
     runtime: {

@@ -198,6 +198,7 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
         `; add-on recorded: ${JSON.stringify({
           registeredPattern: recorded.registeredPattern,
           registrationError: recorded.registrationError,
+          injectError: recorded.injectError || null,
           grantInFirefoxStore: grantInStore(
             profile, `${new URL(state.absUrl).origin}/*`),
           controlAddonInstalled: probeInstalled,
