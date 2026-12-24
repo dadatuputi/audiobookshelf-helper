@@ -506,130 +506,171 @@
     return out;
   }
 
-  /* -------------------------------------------------------------- zip
-   *
-   * Audiobookshelf sends a multi-file book as one zip. The helper opens it
-   * with zipfile; this reads the central directory itself, which is enough
-   * for what a server sends - stored or deflated members, ZIP64 records, and
-   * the cp437 or UTF-8 names zipfile would decode. Each member is checked
-   * against its CRC-32 as it is written, as zipfile does, so a damaged
-   * download fails rather than landing on the player as a corrupt track. */
+  /* --------------------------------------------------------- downloads
+   * What the server says a book's files are, and the name it gives a
+   * download. A book is copied file by file, from
+   * /api/items/<id>/file/<ino>/download, as the helper copies it; each file
+   * streams to the player as it arrives, so no book is ever held whole in
+   * memory. */
 
-  const CP437_HIGH =
-    "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀" +
-    "αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
-
-  function cp437(bytes) {
-    let s = "";
-    for (const b of bytes) s += b < 0x80 ? String.fromCharCode(b) : CP437_HIGH[b - 0x80];
+  /** email.utils.unquote, which reads a parameter's value. */
+  function unquoteParam(s) {
+    if (s.length > 1) {
+      if (s.startsWith('"') && s.endsWith('"')) {
+        return s.slice(1, -1).replaceAll("\\\\", "\\").replaceAll('\\"', '"');
+      }
+      if (s.startsWith("<") && s.endsWith(">")) return s.slice(1, -1);
+    }
     return s;
   }
 
-  class ZipError extends Error {}
+  /** urllib.parse.unquote(s, encoding="latin-1"): each %XX one character. */
+  const percentLatin1 = (s) => s.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
-  async function zipEntries(blob) {
-    const size = blob.size;
-    const tailLen = Math.min(size, 22 + 0xffff);
-    const tail = new Uint8Array(await blob.slice(size - tailLen).arrayBuffer());
-    const tv = new DataView(tail.buffer);
-    let eocd = -1;
-    for (let i = tail.length - 22; i >= 0; i--) {
-      if (tv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  /** email.utils.collapse_rfc2231_value for the charsets RFC 5987 names:
+   *  UTF-8 and ISO-8859-1, and US-ASCII for a value that names none. Bad
+   *  bytes are U+FFFD, as Python's errors="replace" makes them. A charset
+   *  Python does not know leaves the bytes as Latin-1 characters; one the
+   *  browser does not know is taken the same way. */
+  function collapseValue(charset, text) {
+    const bytes = Uint8Array.from(text, (ch) => ch.charCodeAt(0) & 0xff);
+    const cs = (charset === null ? "us-ascii" : charset).toLowerCase().replace(/_/g, "-");
+    if (["iso-8859-1", "latin-1", "latin1", "l1"].includes(cs)) return latin1(bytes);
+    if (["us-ascii", "ascii"].includes(cs)) {
+      return String.fromCharCode(...bytes).replace(/[\x80-\xff]/g, "\ufffd");
     }
-    if (eocd < 0) throw new ZipError("File is not a zip file");
-    let count = tv.getUint16(eocd + 10, true);
-    let cdSize = tv.getUint32(eocd + 12, true);
-    let cdOffset = tv.getUint32(eocd + 16, true);
-    const locator = eocd - 20;
-    if (locator >= 0 && tv.getUint32(locator, true) === 0x07064b50) {
-      const at = Number(tv.getBigUint64(locator + 8, true));
-      const z = new DataView(await blob.slice(at, at + 56).arrayBuffer());
-      if (z.byteLength >= 56 && z.getUint32(0, true) === 0x06064b50) {
-        count = Number(z.getBigUint64(32, true));
-        cdSize = Number(z.getBigUint64(40, true));
-        cdOffset = Number(z.getBigUint64(48, true));
-      }
+    try {
+      return new TextDecoder(cs).decode(bytes);
+    } catch {
+      return text;
     }
-    const cd = new Uint8Array(await blob.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
-    const v = new DataView(cd.buffer);
-    const out = [];
-    let i = 0;
-    for (let n = 0; n < count; n++) {
-      if (i + 46 > cd.length || v.getUint32(i, true) !== 0x02014b50) {
-        throw new ZipError("Bad magic number for central directory");
-      }
-      const flags = v.getUint16(i + 8, true);
-      const method = v.getUint16(i + 10, true);
-      const crc = v.getUint32(i + 16, true);
-      let compSize = v.getUint32(i + 20, true);
-      let fileSize = v.getUint32(i + 24, true);
-      const nameLen = v.getUint16(i + 28, true);
-      const extraLen = v.getUint16(i + 30, true);
-      const commentLen = v.getUint16(i + 32, true);
-      let offset = v.getUint32(i + 42, true);
-      const rawName = cd.subarray(i + 46, i + 46 + nameLen);
-      let name = flags & 0x800 ? new TextDecoder("utf-8").decode(rawName) : cp437(rawName);
-      const nul = name.indexOf("\x00");
-      if (nul >= 0) name = name.slice(0, nul);
-      // ZIP64: whichever fields overflowed are in extra field 0x0001, in order.
-      let e = i + 46 + nameLen;
-      const eEnd = e + extraLen;
-      while (e + 4 <= eEnd) {
-        const id = v.getUint16(e, true);
-        const len = v.getUint16(e + 2, true);
-        if (id === 0x0001) {
-          let p = e + 4;
-          if (fileSize === 0xffffffff) { fileSize = Number(v.getBigUint64(p, true)); p += 8; }
-          if (compSize === 0xffffffff) { compSize = Number(v.getBigUint64(p, true)); p += 8; }
-          if (offset === 0xffffffff) { offset = Number(v.getBigUint64(p, true)); }
-        }
-        e += 4 + len;
-      }
-      out.push({ name, flags, method, crc, compSize, fileSize, offset });
-      i = eEnd + commentLen;
-    }
-    return out;
   }
 
-  const CRC_TABLE = (() => {
-    const t = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      t[n] = c >>> 0;
+  /** sync._download_name: the file name a Content-Disposition header gives,
+   *  or null. The helper reads it with Python's email parser; this takes
+   *  the same steps (email.message._parseparam, email.utils.decode_params),
+   *  for what RFC 6266 allows. So a "filename*=UTF-8''..." value (RFC 5987,
+   *  percent-encoded) wins over a plain "filename", as RFC 6266 4.3 says:
+   *  Audiobookshelf, through Express, puts a plain ASCII fallback first, with
+   *  "?" for whatever ASCII lacks. The browser has no parser for this header
+   *  of its own to call. */
+  function downloadName(header) {
+    const value = String(header || "");
+    // Split at each ";" outside a quoted string.
+    const parts = [];
+    let cur = "";
+    let quoted = false;
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i];
+      if (ch === '"' && value[i - 1] !== "\\") quoted = !quoted;
+      if (ch === ";" && !quoted) {
+        parts.push(cur);
+        cur = "";
+      } else {
+        cur += ch;
+      }
     }
-    return t;
-  })();
-
-  function crcStream(expect, size, name) {
-    let crc = 0xffffffff;
-    let seen = 0;
-    return new TransformStream({
-      transform(chunk, ctl) {
-        for (let i = 0; i < chunk.length; i++) crc = CRC_TABLE[(crc ^ chunk[i]) & 0xff] ^ (crc >>> 8);
-        seen += chunk.length;
-        ctl.enqueue(chunk);
-      },
-      flush() {
-        if (((crc ^ 0xffffffff) >>> 0) !== expect || seen !== size) {
-          throw new ZipError(`Bad CRC-32 for file '${name}'`);
-        }
-      },
+    parts.push(cur);
+    const plain = [];
+    const split = new Map();      // RFC 2231 name -> [[number, value, encoded]]
+    parts.forEach((p, n) => {
+      const i = p.indexOf("=");
+      const key = i < 0 ? p.trim() : p.slice(0, i).trim().toLowerCase();
+      const val = unquoteParam(i < 0 ? "" : p.slice(i + 1).trim());
+      // The first part, the type, is never decoded - but Python reads a
+      // name=value there as a parameter like any other.
+      const m = n > 0 && /^(\w+)\*(?:(\d+)\*?)?$/.exec(key);
+      if (m) {
+        if (!split.has(m[1])) split.set(m[1], []);
+        split.get(m[1]).push([m[2] === undefined ? null : Number(m[2]), val, key.endsWith("*")]);
+      } else {
+        plain.push([key, val]);
+      }
     });
+    const names = plain.filter(([k]) => k === "filename").map(([, v]) => v);
+    const segs = split.get("filename");
+    if (segs) {
+      const zero = segs.some(([n]) => n === 0);
+      const ordered = (zero ? segs.filter(([n]) => n !== null) : segs.map(([n, v, e]) => [n || 0, v, e]))
+        .map((s, i) => [s, i]).sort((a, b) => a[0][0] - b[0][0] || a[1] - b[1]).map(([s]) => s);
+      const extended = ordered.some(([, , e]) => e);
+      const joined = ordered.map(([, v, e]) => (e ? percentLatin1(v) : v)).join("");
+      if (extended) {
+        const t = joined.split("'");
+        return t.length <= 2 ? collapseValue(null, joined)
+          : collapseValue(t[0], t.slice(2).join("'"));
+      }
+      names.push(joined);
+    }
+    return names.length && names[0] ? names[0] : null;
   }
 
-  /** One member's bytes, decompressed and verified, as a stream. */
-  async function zipMemberStream(blob, ent) {
-    if (ent.flags & 0x1) throw new ZipError(`File '${ent.name}' is encrypted`);
-    const local = new DataView(await blob.slice(ent.offset, ent.offset + 30).arrayBuffer());
-    if (local.byteLength < 30 || local.getUint32(0, true) !== 0x04034b50) {
-      throw new ZipError("Bad magic number for file header");
+  /** embed._library_file_for: the library file each audio entry is
+   *  downloaded as, or null. Audiobookshelf serves a file by looking its
+   *  inode up among the item's library files, and an audio entry's own
+   *  record can be out of date after the file was replaced or renamed on
+   *  disk. So each is matched by path, then inode, then relative path, then
+   *  file name; what is left is paired in order among the library files
+   *  that are audio, when as many are left on each side. */
+  function libraryFileFor(afs, lfs) {
+    const meta = (x) => (isPlainObject(x.metadata) ? x.metadata : {});
+    const isAudio = (lf) => (lf.fileType ? lf.fileType === "audio"
+      : AUDIO_EXT.has(suffix(meta(lf).filename || "").toLowerCase()));
+    const keys = [(x) => meta(x).path || null,
+                  (x) => (x.ino !== undefined && x.ino !== null ? String(x.ino) : null),
+                  (x) => meta(x).relPath || null,
+                  (x) => meta(x).filename || null];
+    const got = afs.map(() => null);
+    let free = lfs.filter((lf) => isPlainObject(lf) && lf.ino !== undefined && lf.ino !== null);
+    for (const key of keys) {
+      afs.forEach((af, i) => {
+        if (got[i] !== null || key(af) === null) return;
+        const hit = free.find((lf) => key(lf) === key(af));
+        if (hit !== undefined) {
+          got[i] = hit;
+          free = free.filter((lf) => lf !== hit);
+        }
+      });
     }
-    const start = ent.offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
-    let s = blob.slice(start, start + ent.compSize).stream();
-    if (ent.method === 8) s = s.pipeThrough(new DecompressionStream("deflate-raw"));
-    else if (ent.method !== 0) throw new ZipError(`compression type ${ent.method} is not supported`);
-    return s.pipeThrough(crcStream(ent.crc, ent.fileSize, ent.name));
+    const left = got.map((g, i) => (g === null ? i : -1)).filter((i) => i >= 0);
+    free = free.filter(isAudio);
+    if (left.length && left.length === free.length) {
+      const byName = (x) => meta(x).relPath || meta(x).filename || "";
+      const l = [...left].sort((a, b) => cmpCodePoints(byName(afs[a]), byName(afs[b])));
+      const f = [...free].sort((a, b) => cmpCodePoints(byName(a), byName(b)));
+      l.forEach((i, k) => { got[i] = f[k]; });
+    }
+    return got;
+  }
+
+  /** embed.audio_files: the book's audio files, in the order the helper
+   *  copies them, with what identifies each on the server. */
+  function audioFiles(full) {
+    const media = isPlainObject(full) && isPlainObject(full.media) ? full.media : {};
+    const afs = (Array.isArray(media.audioFiles) ? media.audioFiles : []).filter((af) =>
+      isPlainObject(af) && !af.exclude && af.ino !== undefined && af.ino !== null
+      && isPlainObject(af.metadata) && af.metadata.filename);
+    const lfs = libraryFileFor(afs, Array.isArray(full.libraryFiles) ? full.libraryFiles : []);
+    const int = (v) => Math.trunc(Number(v || 0)) || 0;
+    const out = afs.map((af, i) => {
+      const lf = lfs[i];
+      // Name, size and time from the library file where there is one: that
+      // is the file the download serves, and the audio entry's can be stale.
+      const m = { ...af.metadata };
+      for (const [k, v] of Object.entries(lf && isPlainObject(lf.metadata) ? lf.metadata : {})) {
+        if (v) m[k] = v;
+      }
+      return {
+        ino: String((lf || af).ino),
+        listed: lf !== null,           // among the files the server serves
+        index: af.index === undefined ? null : af.index,
+        filename: m.filename,
+        relPath: m.relPath || m.filename,
+        size: int(m.size),
+        mtimeMs: int(m.mtimeMs),
+      };
+    });
+    return out.sort((a, b) => cmpCodePoints(a.relPath, b.relPath));
   }
 
   /* --------------------------------------------------- the device folder */
@@ -717,11 +758,11 @@
   /** Create `name` and fill it, or leave no trace of it.
    *
    * Asking for a file handle with create:true makes an empty file at once,
-   * before a byte is written. If the write then failed - a damaged member, a
-   * full player - that empty file would be taken for the finished one next
-   * time, since a part that exists is skipped, and the book would stay one
-   * track short for good. (The helper has the same hole with a half-written
-   * file; this is where the browser can do better for free.) */
+   * before a byte is written. If the write then failed - a download cut
+   * off, a full player - that empty file would be taken for the finished one
+   * next time, since a part that exists is skipped, and the book would stay
+   * one track short for good. The helper writes under a hidden name and
+   * renames it (sync._write_whole) for the same reason. */
   async function createWhole(dir, name, fill) {
     const fh = await dir.getFileHandle(name, { create: true });
     try {
@@ -1056,7 +1097,13 @@
    * needs the host permission the options page grants for the one server -
    * the helper never did. */
 
-  class AbsError extends Error {}
+  /** A refusal from the server, with its HTTP status when it sent one. */
+  class AbsError extends Error {
+    constructor(message, status = null) {
+      super(message);
+      this.status = status;
+    }
+  }
 
   function client(cfg, fetchImpl) {
     const doFetch = fetchImpl || ((...a) => fetch(...a));
@@ -1085,10 +1132,13 @@
         try { detail = (await r.text()).slice(0, 400); } catch { /* none */ }
         const hint = r.status === 401 || r.status === 403 ? " - check the API key"
           : r.status === 404 ? " - check the server URL" : "";
-        throw new AbsError(`Audiobookshelf ${path} responded ${r.status}${hint}. ${detail}`.trim());
+        throw new AbsError(`Audiobookshelf ${path} responded ${r.status}${hint}. ${detail}`.trim(),
+                           r.status);
       }
       return r;
     }
+
+    const body = (r) => r.body || new Blob([]).stream();
 
     async function json(path) {
       const body = await (await request(path)).text();
@@ -1140,11 +1190,21 @@
         }
         throw new AbsError(`unknown kind of group: ${kind}`);
       },
+      /** abs_api.item: one library item in full, every audio file with its
+       *  inode, size and modification time. */
+      async item(id) {
+        return json(`/api/items/${q(id)}?expanded=1`);
+      },
+      /** abs_api.open_file: one file of an item, by its inode, as a stream. */
+      async file(id, ino) {
+        return body(await request(`/api/items/${q(id)}/file/${q(ino)}/download`));
+      },
+      /** abs_api.open_download: the whole book, as a stream. */
       async download(id) {
         const r = await request(`/api/items/${q(id)}/download`);
         return { contentType: r.headers.get("Content-Type") || "",
                  disposition: r.headers.get("Content-Disposition") || "",
-                 blob: await r.blob() };
+                 body: body(r) };
       },
       async upload(libraryId, folderId, title, author, files, series) {
         if (!files.length) throw new AbsError("nothing to upload");
@@ -1166,7 +1226,7 @@
    * not stop because one book is odd. */
 
   function report() {
-    const r = { copied: 0, skipped: 0, written: 0, wrote: {}, failed: {}, noted: {}, uploaded: 0,
+    const r = { copied: 0, skipped: 0, updated: 0, written: 0, wrote: {}, failed: {}, noted: {}, uploaded: 0,
                 removed: [], freed: 0, errors: [], notes: [], books: 0, interrupted: [] };
     // The book being copied, as absh/sync.py's Report.book: what is said
     // about it is kept by its id too, since two editions can share a title
@@ -1186,8 +1246,6 @@
     } });
     return r;
   }
-
-  const DISPOSITION = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/;
 
   function explain(e) {
     if (e && e.name === "NotAllowedError") {
@@ -1257,15 +1315,353 @@
   }
 
   async function pullBook(c, dev, item, opts, rep, emit) {
-    const sub = safeSubdir(opts.subdir);
-    let name = targetName(item, opts.folderTemplate);
+    const name = targetName(item, opts.folderTemplate);
     const rename = opts.renameM4b !== false;
     const title = item.title || name;
     const step = (done, total, label) =>
       emit({ event: "progress", id: item.id, title, file: label, done, total });
+    const { full, why } = await fullItem(c, item);
+    if (full) return pullFiles(c, dev, item, full, opts, rep, step, name, rename);
+    return pullWhole(c, dev, item, opts, rep, step, name, rename, why);
+  }
 
+  /** sync._full_item: the item with its files, or null when the server (or
+   *  a test double) cannot say - then the whole-book download is used, as
+   *  the helper uses it. The server's refusal is kept, to say if that
+   *  download cannot be used either. */
+  async function fullItem(c, item) {
+    if (typeof c.item !== "function" || typeof c.file !== "function") return { full: null, why: null };
+    let full;
+    try {
+      full = await c.item(item.id);
+    } catch (e) {
+      if (e instanceof AbsError) return { full: null, why: e };
+      throw e;
+    }
+    return { full: isPlainObject(full) && audioFiles(full).length ? full : null, why: null };
+  }
+
+  /** sync._split_on_server: a book that is one file on the player and in
+   *  parts on the server now. A note, not a failure: nothing here can put it
+   *  right, so it would turn every copy of all books red. */
+  function splitOnServer(rep, title, n) {
+    rep.note(title, `the book is now ${n} file(s) on the server but not on the player; `
+                    + "remove it from the player and copy it again");
+    rep.skipped += 1;
+  }
+
+  /** sync._record: the book is there, but without its record the next copy
+   *  downloads it again in full, so say so. */
+  async function recordBook(rep, title, dev, entry, item, files, kind, srcExt, subdir) {
+    if (!(await recordIndex(dev, entry, item, files, kind, srcExt, subdir))) {
+      rep.note(title, "copied, but the player's index (.absh/index.json) could not be " +
+                      "written, so the next copy will download it again");
+    }
+  }
+
+  const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  const drop = (body) => (body ? body.cancel().catch(() => {}) : null);
+
+  /** One download into file handle `fh`, as it arrives. Nothing shows under
+   *  the file's name until it is all in: createWritable fills a hidden copy
+   *  beside the file and swaps it in on close, the browser's own form of
+   *  sync._write_whole, and an abort leaves the file as it was. Given `old`
+   *  (the file there now), it is compared as it goes; `keep(size, same)`
+   *  then says whether to swap the new bytes in. Its answer, and the size. */
+  async function streamInto(fh, body, old = null, keep = null) {
+    let w;
+    try {
+      w = await fh.createWritable();
+    } catch (e) {
+      // Not read, so cancelled here: left open, it holds its connection to
+      // the server until it is collected.
+      await drop(body);
+      throw e;
+    }
+    const reader = body.getReader();
+    let size = 0;
+    let same = !!old;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (same) {
+          const end = size + value.length;
+          same = end <= old.size
+            && sameBytes(value, new Uint8Array(await old.slice(size, end).arrayBuffer()));
+        }
+        await w.write(value);
+        size += value.length;
+      }
+      same = same && size === old.size;
+      if (keep && !keep(size, same)) {
+        await w.abort();
+        return { put: false, size };
+      }
+      await w.close();
+      return { put: true, size };
+    } catch (e) {
+      await w.abort().catch(() => {});
+      await reader.cancel().catch(() => {});
+      throw e;
+    }
+  }
+
+  /** A new file, filled from `body`: there whole or not at all. */
+  async function streamNew(dir, name, body) {
+    let got;
+    try {
+      await createWhole(dir, name, async (fh) => { got = await streamInto(fh, body); });
+    } catch (e) {
+      // The file may not have been made at all; a body streamInto has
+      // already cancelled is locked, and this does nothing.
+      await drop(body);
+      throw e;
+    }
+    return got.size;
+  }
+
+  /** sync._put: one file of a book onto the player. Whole when it is not
+   *  there; when forced, compared as it arrives and put in place only if
+   *  its bytes differ; else left be. */
+  async function putStream(dir, name, body, force, rep) {
+    const there = await child(dir, name);
+    if (there && force) {
+      const old = there.kind === "file" ? await there.getFile() : null;
+      const got = await streamInto(there, body, old, (_, same) => !same);
+      if (got.put) {
+        rep.written += got.size;
+        rep.copied += 1;
+      } else {
+        rep.skipped += 1;
+      }
+    } else if (there) {
+      await drop(body);
+      rep.skipped += 1;
+    } else {
+      rep.written += await streamNew(dir, name, body);
+      rep.copied += 1;
+    }
+  }
+
+  /** sync._layout: the name each server file has on the player. `haveNames`
+   *  are the names the book's files have there now, in order: kept when
+   *  there is one for each, so a book renamed on the player is written
+   *  over, not copied a second time. */
+  function layout(entry, files, rename, kind, haveNames = []) {
+    if (kind === "file") {
+      return [haveNames.length ? haveNames[0] : `${entry}${outExt(files[0].filename, rename)}`];
+    }
+    if (haveNames.length && haveNames.length === files.length) return [...haveNames];
+    return files.map((f, i) => {
+      const ext = outExt(f.filename, rename);
+      return `${String(i + 1).padStart(3, "0")} - ${fit(clean(stem(f.relPath)), MAX_NAME - 6 - size(ext))}${ext}`;
+    });
+  }
+
+  /** sync._rec_files: a record's files, as far as they can be read. */
+  const recFiles = (rec) => (isPlainObject(rec) && Array.isArray(rec.files)
+    ? rec.files.filter(isPlainObject) : []);
+
+  /** sync._names_there: the names the server's files have on the player
+   *  now, in their order, or none to keep: from the book's record, or else
+   *  the files in its folder that carry the very names `expected` (the
+   *  layout this would give it now). Not any file there that looks like
+   *  one of this tool's: one someone added would be written over with a
+   *  part of the book, recorded as this tool's, and later deleted. */
+  async function namesThere(root, have, rec, files, expected) {
+    if (rec.kind === "file") return [have];
+    const folder = root ? await dirAt(root, [have]) : null;
+    if (!folder) return [];
+    const recs = recFiles(rec).filter((r) => validName(r.name));
+    let all = recs.length > 0;
+    for (const r of recs) {
+      const h = all ? await child(folder, r.name) : null;
+      all = all && !!h && h.kind === "file";
+    }
+    if (all) return inServerOrder(recs, files);
+    const want = new Map(expected.map((n, i) => [foldName(n), i]));
+    const found = new Map();
+    for (const [n, h] of await sortedChildren(folder)) {
+      const i = want.get(foldName(n));
+      if (h.kind === "file" && i !== undefined && !found.has(i)) found.set(i, n);
+    }
+    return [...found.keys()].sort((a, b) => a - b).map((i) => found.get(i));
+  }
+
+  /** sync._in_server_order: the recorded names lined up with the server's
+   *  files, or none. A record written file by file names each file's inode,
+   *  so each name goes back to its own file whatever the server's order. A
+   *  record without (from a whole-book download) lists the parts sorted by
+   *  name; it lines up only when the server lists them in that order too. */
+  function inServerOrder(recs, files) {
+    const names = recs.map((r) => r.name);
+    if (names.length === 1 && files.length === 1) return names;
+    const inos = recs.map((r) => r.ino);
+    if (inos.every((i) => typeof i === "string" && i) && new Set(inos).size === inos.length) {
+      const byIno = new Map(inos.map((i, k) => [i, names[k]]));
+      const out = files.map((f) => byIno.get(f.ino));
+      return out.every(Boolean) ? out : [];
+    }
+    const paths = files.map((f) => f.relPath);
+    const sorted = [...paths].sort(cmpCodePoints);
+    if (!recs.some((r) => "ino" in r) && paths.every((p, i) => p === sorted[i])) return names;
+    return [];
+  }
+
+  /** sync._record_differs: whether the index has to be written again
+   *  although no file changed - its files' names or tags, or the book's
+   *  own details, differ from what is recorded. A record left with the old
+   *  time would keep the book marked as changed on the server for good. */
+  function recordDiffers(rec, item, outFiles) {
+    if (!rec || !Object.keys(rec).length) return true;
+    const was = rec.files || [];
+    if (!Array.isArray(was) || !was.every(isPlainObject)) return true;
+    const list = (xs, k) => JSON.stringify(xs.map((x) => (x[k] === undefined ? null : x[k])));
+    return list(was, "name") !== list(outFiles, "name")
+      || was.some((x) => !("ino" in x))
+      || list(was, "tags") !== list(outFiles, "tags")
+      || (rec.itemUpdatedAt || 0) !== (item.updatedAt || 0)
+      || ["title", "author", "series"].some((k) => (rec[k] || "") !== (item[k] || ""));
+  }
+
+  /** sync._pull_files: the book file by file, each compared with what the
+   *  index says is on the player - the server's inode, size and time for
+   *  it. A file the server has not changed is not downloaded at all. One
+   *  that did change, or a forced copy, streams over the player's copy.
+   *
+   *  Tags are the one part of the helper's copy left out: Audiobookshelf
+   *  writes them only when the helper asks it to, which Chrome's folder
+   *  mode never does. A file kept from the server's same file keeps the
+   *  fingerprint of the tags its record says were embedded in it, since its
+   *  bytes are those; any other file records none. */
+  async function pullFiles(c, dev, item, full, opts, rep, step, name, rename) {
+    const title = item.title || name;
+    const force = !!opts.force;
+    const files = audioFiles(full);
+    const sub = safeSubdir(opts.subdir);
+    const root = await dirAt(dev, sub);
+
+    const have = await alreadyOnDevice(dev, root, item, opts.subdir);
+    const got = have ? findRec((await loadIndex(dev)).entries, have) : null;
+    const rec = isPlainObject(got) ? got : null;
+    let kind = files.length === 1 ? "file" : "dir";
+    // A one-file book in a folder of its own: how Audiobookshelf's download
+    // hands over a book whose folder holds more than its audio, so older
+    // copies made it that way. It stays so.
+    if (have && rec && rec.kind === "dir" && kind === "file") kind = "dir";
+    if (have && rec && rec.kind !== kind) {
+      splitOnServer(rep, title, files.length);
+      return null;
+    }
+
+    let entry;
+    if (have) {
+      entry = have;
+    } else {
+      try {
+        entry = freeName(name, item, await takenNames(dev, root, opts.subdir));
+      } catch (e) {
+        rep.fail(title, explain(e));
+        return null;
+      }
+    }
+    let names = layout(entry, files, rename, kind);
+    if (have) {
+      names = layout(entry, files, rename, kind,
+                     await namesThere(root, have, rec || { kind }, files, names));
+    }
+    if (kind === "file") entry = names[0];
+    const where = kind === "file" ? sub : sub.concat(entry);
+
+    const old = new Map(recFiles(rec).map((r) => [r.name, r]));
+    const outFiles = [];
+    let srcExt = "";
+    let changed = false;
+    let asking = null;
+    try {
+      for (let n = 1; n <= files.length; n++) {
+        const f = files[n - 1];
+        const dst = names[n - 1];
+        srcExt = srcExt || suffix(f.filename).toLowerCase();
+        const r = old.get(dst);
+        const sameSrc = !!r && r.ino === f.ino && r.srcSize === f.size && r.srcMtime === f.mtimeMs;
+        const folder = await dirAt(dev, where);
+        const there = folder ? await child(folder, dst) : null;
+        const here = !!there && there.kind === "file";
+        const size = here ? (await there.getFile()).size : null;
+        const intact = here && r !== undefined && size === r.size;
+        // A book copied before per-file records were kept: the same size as
+        // the server's file means it is the server's file.
+        const legacy = here && r !== undefined && !("ino" in r) && size === f.size;
+        const record = { name: dst, ino: f.ino, srcSize: f.size, srcMtime: f.mtimeMs,
+                         tags: sameSrc && r.tags !== undefined ? r.tags : null };
+
+        if (!force && ((sameSrc && intact) || legacy)) {
+          record.size = size;
+          outFiles.push(record);
+          continue;
+        }
+
+        asking = f;
+        step(n - 1, files.length, dst);
+        // Gone since the last file: stop, rather than fail the book.
+        if (!(await present(dev))) throw new DeviceGone();
+        const target = await dirAt(dev, where, true);
+        const body = await c.file(item.id, f.ino);
+        if (here) {
+          // Compared as it arrives, and put in place only if it differs: a
+          // forced copy of a book that is already right writes nothing.
+          const got = await streamInto(there, body, await there.getFile(), (_, same) => !same);
+          record.size = got.size;
+          rep.written += got.put ? got.size : 0;
+          rep.updated += 1;
+        } else {
+          record.size = await streamNew(target, dst, body);
+          rep.written += record.size;
+          rep.copied += 1;
+        }
+        changed = true;
+        outFiles.push(record);
+      }
+    } catch (e) {
+      if (e instanceof DeviceGone) throw e;
+      if (e instanceof AbsError) {
+        let why = `download failed - ${e.message}`;
+        if (e.status === 404 && asking && asking.listed) {
+          // The inode asked for came from the server's own list of the
+          // book's files, so what it lists is not on its disk.
+          why += "; Audiobookshelf lists a file for this book that it cannot find - " +
+                 "open the book there and choose Re-Scan";
+        }
+        rep.fail(title, why);
+        return null;
+      }
+      if (!(await present(dev))) throw new DeviceGone();
+      rep.fail(title, `copy failed - ${explain(e)}`);
+      return null;
+    }
+
+    step(files.length, files.length, entry);
+    if (kind === "dir" && rec) await dropLeftovers(await dirAt(dev, where), rec, new Set(names));
+    if (changed || recordDiffers(rec, item, outFiles)) {
+      await recordBook(rep, title, dev, entry, item, outFiles, kind, srcExt, opts.subdir);
+    }
+    if (changed || !have) rep.books += 1;
+    else rep.skipped += 1;
+    return entry;
+  }
+
+  /** sync.pull_book without the item's files: the whole-book download, as
+   *  the helper falls back to it. A book of one file streams to the player
+   *  as _download_one writes it. A zip is the one thing the helper opens
+   *  that this does not: it means a book of many files that the server
+   *  lists none of, and that is said instead. */
+  async function pullWhole(c, dev, item, opts, rep, step, name, rename, why) {
+    const sub = safeSubdir(opts.subdir);
+    const title = item.title || name;
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item, opts.subdir);
-    let haveNames = [];
     const was = have ? (findRec((await loadIndex(dev)).entries, have) || {}) : null;
     // Changed on the server since it was copied: fetched again and compared,
     // and only what differs is written, as a forced copy does. Skipping it
@@ -1277,14 +1673,12 @@
       step(1, 1, have);
       return have;
     }
-
+    let haveNames = [];
     if (have) {
-      // Into the place it already has, so it is not made twice.
-      const rec = was;
-      name = rec.kind === "file" ? stem(have) : have;
-      // The names its files have now, which may not be the ones this would
-      // give them: kept, so they are written over rather than copied twice.
-      haveNames = rec.kind === "file" ? [have] : zipNames(rec);
+      // Into the place it already has, so it is not made twice, under the
+      // names its files have there now.
+      name = was.kind === "file" ? stem(have) : have;
+      haveNames = was.kind === "file" ? [have] : zipNames(was);
     } else {
       try {
         name = freeName(name, item, await takenNames(dev, await dirAt(dev, sub), opts.subdir));
@@ -1297,51 +1691,17 @@
     try {
       step(0, 1, "downloading");
       const r = await c.download(item.id);
-      const m = DISPOSITION.exec(r.disposition);
-      const srcname = m ? m[1] : "";
-      const zipped = r.contentType.toLowerCase().includes("zip")
-        || srcname.toLowerCase().endsWith(".zip");
-      if (!zipped && !AUDIO_EXT.has(suffix(srcname).toLowerCase())) {
-        // sync._download: one file that is not a book is not put on the player.
-        rep.fail(title, `the download is not an audio file (${srcname || "no name given"})`);
+      const srcname = downloadName(r.disposition) || "";
+      if (r.contentType.toLowerCase().includes("zip") || srcname.toLowerCase().endsWith(".zip")) {
+        await drop(r.body);
+        rep.fail(title, why ? `download failed - ${why.message}`
+          : "Audiobookshelf lists no audio files for this book");
         return null;
       }
-      const root = await dirAt(dev, sub, true);
-      if (zipped) {
-        got = await unzipBook(r.blob, root, name, rename, rep, title, step, force, haveNames,
-                              was && was.kind, have);
-      } else if (was && was.kind === "dir") {
-        // One file now, in a folder of its own on the player: it stays there,
-        // as the helper keeps it, rather than land beside it.
-        const srcExt = suffix(srcname).toLowerCase();
-        const ext = outExt(srcname, rename);
-        const target = await root.getDirectoryHandle(name, { create: true });
-        const dstName = haveNames.length === 1 && validName(haveNames[0]) ? haveNames[0]
-          : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - size(ext))}${ext}`;
-        step(1, 1, dstName);
-        await putBlob(target, dstName, r.blob, force, rep);
-        got = { written: [[target, dstName]], entry: name, kind: "dir", srcExt };
-      } else {
-        const srcExt = suffix(srcname).toLowerCase();
-        const dstName = haveNames.length === 1 && haveNames[0] === have ? have
-          : `${name}${outExt(srcname, rename)}`;
-        step(1, 1, dstName);
-        const there = await child(root, dstName);
-        if (there && there.kind === "file" && (await there.getFile()).size === r.blob.size
-            && (!force || (await sameBytes(await there.getFile(), r.blob)))) {
-          rep.skipped += 1;
-        } else if (there) {
-          await writeBlob(there, r.blob);
-          rep.written += r.blob.size;
-          rep.copied += 1;
-        } else {
-          await createWhole(root, dstName, (fh) => writeBlob(fh, r.blob));
-          rep.written += r.blob.size;
-          rep.copied += 1;
-        }
-        got = { written: [[root, dstName]], entry: dstName, kind: "file", srcExt };
-      }
+      got = await downloadOne(dev, r, srcname, sub, name, rename, rep, step, force, have,
+                              was && was.kind, haveNames, title);
     } catch (e) {
+      if (e instanceof DeviceGone) throw e;
       // Written whole or not at all (createWritable), so all a vanished
       // player costs is this book's place in the run.
       if (!(await present(dev))) throw new DeviceGone();
@@ -1358,23 +1718,67 @@
       const h = await child(d, n);
       if (h && h.kind === "file") files.push({ name: n, size: (await h.getFile()).size });
     }
-    // sync._record: the book is there, but without its record the next copy
-    // downloads it again in full, so say so.
-    if (!(await recordIndex(dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir))) {
-      rep.note(title, "copied, but the player's index (.absh/index.json) could not be " +
-                      "written, so the next copy will download it again");
-    }
+    await recordBook(rep, title, dev, got.entry, item, files, got.kind, got.srcExt, opts.subdir);
     rep.books += 1;
     return got.entry;
   }
 
+  /** sync._download_one: a book that downloads as one file, straight from
+   *  the response to the player. */
+  async function downloadOne(dev, r, srcname, sub, name, rename, rep, step, force, have, haveKind,
+                             haveNames, title) {
+    const srcExt = suffix(srcname).toLowerCase();
+    if (!AUDIO_EXT.has(srcExt)) {
+      // One file that is not a book: a sign-in page from a proxy, say. Put
+      // on the player under the book's name it would be taken for the book,
+      // and never copied again.
+      await drop(r.body);
+      rep.fail(title, `the download is not an audio file (${srcname || "no name given"})`);
+      return null;
+    }
+    if (!(await present(dev))) throw new DeviceGone();
+    const ext = outExt(srcname, rename);
+    if (haveKind === "dir") {
+      // One file now, in a folder of its own on the player: it stays there,
+      // as pullFiles keeps it, rather than land beside it.
+      const target = await dirAt(dev, sub.concat(name), true);
+      const dst = haveNames.length === 1 && validName(haveNames[0]) ? haveNames[0]
+        : `001 - ${fit(clean(stem(srcname)), MAX_NAME - 6 - size(ext))}${ext}`;
+      step(1, 1, dst);
+      await putStream(target, dst, r.body, force, rep);
+      return { written: [[target, dst]], entry: name, kind: "dir", srcExt };
+    }
+    const dst = have && haveNames.length === 1 && haveNames[0] === have ? have : `${name}${ext}`;
+    const root = await dirAt(dev, sub, true);
+    step(1, 1, dst);
+    const there = await child(root, dst);
+    if (there && !force) {
+      // A file this tool did not record, under the name this book gets: the
+      // same size is taken for the book and left be; any other is replaced
+      // once the download is whole.
+      const was = there.kind === "file" ? (await there.getFile()).size : -1;
+      const got = await streamInto(there, r.body, null, (size) => size !== was);
+      if (got.put) {
+        rep.written += got.size;
+        rep.copied += 1;
+      } else {
+        rep.skipped += 1;
+      }
+    } else {
+      // Forced, it is compared with what is there, and put in place only if
+      // its bytes differ - a same-size file with the wrong bytes is put right.
+      await putStream(root, dst, r.body, force, rep);
+    }
+    return { written: [[root, dst]], entry: dst, kind: "file", srcExt };
+  }
+
   /** sync._zip_names: the names a book's parts have on the player, for
-   *  pairing in order with the zip's parts sorted by name, or none when that
-   *  order is not the record's. A copy made by the helper file by file over
-   *  the API records the server's track order (its files carry an inode),
-   *  and paired by place one part's audio could go under another's name. */
+   *  pairing in order with the parts of a whole-book download, or none when
+   *  that order is not the record's. A record written file by file records
+   *  the server's track order (its files carry an inode), and paired by
+   *  place one part's audio could go under another's name. */
   function zipNames(rec) {
-    const files = (Array.isArray(rec.files) ? rec.files : []).filter(isPlainObject);
+    const files = recFiles(rec);
     const names = files.map((f) => f.name).filter(Boolean);
     if (names.length > 1 && files.some((f) => "ino" in f)) return [];
     return names;
@@ -1398,20 +1802,6 @@
     }
   }
 
-  /* Whether a file on the player already holds exactly these bytes. Read in
-     pieces, so a long book is not held twice in memory. */
-  async function sameBytes(file, blob) {
-    if (file.size !== blob.size) return false;
-    const STEP = 1 << 20;
-    for (let at = 0; at < blob.size; at += STEP) {
-      const [x, y] = await Promise.all([file.slice(at, at + STEP).arrayBuffer(),
-                                        blob.slice(at, at + STEP).arrayBuffer()]);
-      const u = new Uint8Array(x), v = new Uint8Array(y);
-      for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
-    }
-    return true;
-  }
-
   /** sync._fold: a name as a case-blind filesystem sees it, near enough. */
   function foldName(n) {
     return n.normalize("NFC").toLowerCase();
@@ -1421,99 +1811,6 @@
    *  the book's folder. */
   function validName(n) {
     return typeof n === "string" && n !== "" && n !== "." && n !== ".." && !/[/\\]/.test(n);
-  }
-
-  /** sync._put: one file of a book onto the player. Whole when it is not
-   *  there, rewritten when forced and its bytes differ, else left be. */
-  async function putBlob(dir, name, blob, force, rep) {
-    const there = await child(dir, name);
-    if (there && force) {
-      if (there.kind === "file" && (await sameBytes(await there.getFile(), blob))) {
-        rep.skipped += 1;
-      } else {
-        await writeBlob(there, blob);
-        rep.written += blob.size;
-        rep.copied += 1;
-      }
-    } else if (there) {
-      rep.skipped += 1;
-    } else {
-      await createWhole(dir, name, (fh) => writeBlob(fh, blob));
-      rep.written += blob.size;
-      rep.copied += 1;
-    }
-  }
-
-  async function unzipBook(blob, root, name, rename, rep, title, step, force = false, haveNames = [],
-                           haveKind = null, have = null) {
-    const target = haveKind === "file" ? null : await root.getDirectoryHandle(name, { create: true });
-    const all = await zipEntries(blob);
-    // zipfile.getinfo: the last member of a given name is the one opened.
-    const byName = new Map(all.map((e) => [e.name, e]));
-    const members = all.map((e) => e.name)
-      .filter((n) => AUDIO_EXT.has(suffix(n).toLowerCase()))
-      .sort(cmpCodePoints);
-    if (!members.length) {
-      rep.fail(title, "download contained no audio files");
-      return null;
-    }
-    if (haveKind === "file") {
-      // One file on the player. Still one on the server - zipped because its
-      // folder holds a cover too - it goes over it; more than one, and a
-      // folder made beside the file would leave the book there twice.
-      if (members.length !== 1) {
-        // sync._split_on_server: a note, not a failure. Nothing here can put
-        // it right, so it would turn every copy of all books red.
-        rep.note(title, `the book is now ${members.length} file(s) on the server but not on the `
-                        + "player; remove it from the player and copy it again");
-        rep.skipped += 1;
-        return null;
-      }
-      step(1, 1, have);
-      // The member is made a Blob, which can mean the whole book in memory
-      // (Chromium may move a large one to disk, but need not). Not streamed
-      // because the file it goes over is nearly always there, and putBlob
-      // compares the two piece by piece first, as a forced copy of a part
-      // does below; that needs the new bytes at hand, not read once.
-      const part = await new Response(await zipMemberStream(blob, byName.get(members[0]))).blob();
-      await putBlob(root, have, part, force, rep);
-      return { written: [[root, have]], entry: have, kind: "file", srcExt: suffix(members[0]).toLowerCase() };
-    }
-    const written = [];
-    let srcExt = "";
-    for (let i = 0; i < members.length; i++) {
-      const member = members[i];
-      srcExt = srcExt || suffix(member).toLowerCase();
-      // Names are rebuilt, never taken from the archive, so a crafted zip
-      // cannot reach outside the book's folder.
-      const ext = outExt(member, rename);
-      const dst = haveNames.length === members.length && validName(haveNames[i]) ? haveNames[i]
-        : `${String(i + 1).padStart(3, "0")} - ${fit(clean(stem(member)), MAX_NAME - 6 - size(ext))}${ext}`;
-      step(i + 1, members.length, dst);
-      const there = await child(target, dst);
-      if (there && force) {
-        // Force copy: a part is rewritten only if its bytes differ.
-        const part = await new Response(await zipMemberStream(blob, byName.get(member))).blob();
-        if (there.kind === "file" && (await sameBytes(await there.getFile(), part))) {
-          rep.skipped += 1;
-        } else {
-          await writeBlob(there, part);
-          rep.written += part.size;
-          rep.copied += 1;
-        }
-      } else if (there) {
-        rep.skipped += 1;
-      } else {
-        await createWhole(target, dst, async (fh) => {
-          // pipeTo closes the file on success and aborts it on failure.
-          await (await zipMemberStream(blob, byName.get(member))).pipeTo(await fh.createWritable());
-        });
-        rep.written += byName.get(member).fileSize;
-        rep.copied += 1;
-      }
-      written.push([target, dst]);
-    }
-    return { written, entry: name, kind: "dir", srcExt };
   }
 
   /* absh/sync.py DeviceGone: the player went away. Not a failure of the
@@ -1930,8 +2227,8 @@
     // naming
     AUDIO_EXT, MAX_NAME, size, letters, clean, fit, pathName, suffix, stem, outExt, sourceExt, safeSubdir, legacySubdir, booksSubdir, targetName, freeName,
     normKey, normalizeItem, pyStrip, cmpCodePoints, cmpParts,
-    // tags and zip
-    readTags, readBook, zipEntries, zipMemberStream,
+    // tags and downloads
+    readTags, readBook, downloadName, audioFiles,
     // the device
     scan, diff, serialisable, pull, pullIds, uploadFolder, push, remove, loadIndex,
     client, settings, run, AbsError,

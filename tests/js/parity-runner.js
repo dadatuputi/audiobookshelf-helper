@@ -67,15 +67,29 @@
     return out;
   }
 
-  /** Serves a case's downloads exactly as fetch would hand them over. */
-  function fakeClient(downloads) {
+  /** Serves a case's books exactly as fetch would hand them over, as
+   *  tools/parity_vectors.py FakeClient serves them to the helper: each item
+   *  in full with its files, and the whole-book download. A book not served
+   *  in full is refused, so the whole-book download is used. */
+  function fakeClient(F, downloads = {}, served = {}) {
     const uploads = [];
+    const stream = (b64) => new Blob([bytes(b64)]).stream();
     return {
       uploads,
+      async item(id) {
+        if (!(id in served)) throw new F.AbsError(`Audiobookshelf /api/items/${id} responded 404`, 404);
+        return served[id].item;
+      },
+      async file(id, ino) {
+        const body = ((served[id] || {}).files || {})[ino];
+        if (body === undefined) {
+          throw new F.AbsError(`Audiobookshelf /api/items/${id}/file/${ino}/download responded 404`, 404);
+        }
+        return stream(body);
+      },
       async download(id) {
         const d = downloads[id];
-        return { contentType: d.contentType || "", disposition: d.disposition || "",
-                 blob: new Blob([bytes(d.body)]) };
+        return { contentType: d.contentType || "", disposition: d.disposition || "", body: stream(d.body) };
       },
       async upload(library, folder, title, author, files, series) {
         uploads.push({ library, folder, title, author, series,
@@ -90,7 +104,8 @@
     const opts = { subdir: "AUDIOBOOKS", renameM4b: true,
                    folderTemplate: "{author} - {title}", ...c.opts };
     const events = [];
-    const rep = await F.pull(fakeClient(c.downloads), dev, c.items, opts, (e) => events.push(e));
+    const rep = await F.pull(fakeClient(F, c.downloads, c.served), dev, c.items, opts,
+                             (e) => events.push(e));
     return { report: view(rep), tree: await readTree(F, dev), index: await readIndex(F, dev),
              events: plain(events) };
   }
@@ -102,7 +117,7 @@
     const entries = await F.scan(dev, "AUDIOBOOKS", opts.folderTemplate);
     const want = new Set(c.push);
     const chosen = entries.filter((e) => !want.size || want.has(e.name));
-    const client = fakeClient({});
+    const client = fakeClient(F);
     const events = [];
     const rep = await F.push(client, chosen, opts, (e) => events.push(e));
     return { report: view(rep), uploads: client.uploads, events: plain(events) };
