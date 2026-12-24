@@ -585,7 +585,7 @@ async function route(msg, onProgress) {
     }
     case "lastStatus": return { ok: true, data: LAST_STATUS };
     case "cover":      return { ok: true, data: await cover(msg.id) };
-    case "jobAdd":    return { ok: true, data: await addJob(msg.op, msg.items || [], msg.player, msg.writeTags,
+    case "jobAdd":    return { ok: true, data: await addJob(msg.op, msg.items, msg.player, msg.writeTags,
                                                           !!msg.force, msg.libraryId) };
     case "tagsAsk":   return { ok: true, data: await tagsAsk() };
     case "tagsRemember":
@@ -755,7 +755,16 @@ function jobWhere(job) {
            ...(typeof t.folder === "string" ? { folder: t.folder } : {}) };
 }
 
+const OPS = new Set(["pull", "push", "remove"]);
+
 async function addJob(op, items, player, writeTags, force = false, libraryId = "") {
+  // Both backends read no ids or names as "the whole library", so a job
+  // must name every book it is for, and be one of the three kinds there are.
+  if (!OPS.has(op)) throw new Error(`unknown kind of job ${op}`);
+  if (!Array.isArray(items) || !items.length) throw new Error("no books were named");
+  if (!items.every((i) => i && typeof i.ref === "string" && i.ref)) {
+    throw new Error("a book was named with no id");
+  }
   // Pushes upload from the player too: the books named are on that one.
   const target = await targetNow();
   // A run is everything queued from idle until idle again - ten covers

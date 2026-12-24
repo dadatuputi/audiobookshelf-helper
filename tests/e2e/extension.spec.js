@@ -1261,6 +1261,29 @@ test.describe("a job's failures", () => {
     expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
   });
 
+  /* Both backends read no ids as "the whole library", so a job that names no
+   * book must never reach them. */
+  test("a job that names no book, or no known kind of work, is refused", async () => {
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      const add = (job) => page.evaluate((j) => chrome.runtime.sendMessage({ type: "jobAdd", ...j }), job);
+      for (const job of [{ op: "pull", items: [] }, { op: "pull" },
+                         { op: "pull", items: [{ key: "a", ref: "" }] },
+                         { op: "remove", items: [{ key: "a" }] },
+                         { op: "push", items: [{ key: "a", ref: 7 }] },
+                         { op: "wipe", items: [{ key: "a", ref: "bk1" }] }]) {
+        const r = await add(job);
+        expect(r.ok, JSON.stringify(job)).toBe(false);
+      }
+      const st = await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }));
+      expect(st.data.current).toBeNull();
+      expect(st.data.queue).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
   test("a removal that fails is not reported as removed", async () => {
     for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
     writeFileSync(join(env.dev, "AUDIOBOOKS", "Louis Sachar - Holes.m4a"), "audio");
