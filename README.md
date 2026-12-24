@@ -250,8 +250,8 @@ read it, so give it as little as it needs and an end date:
   Settings → API Keys and picks the user it acts as. A regular user who can
   see the library you sync and may download (Audiobookshelf's default for a
   new user) is enough to list, copy and match books. Two of that user's
-  defaults are off: tick **Can upload** if you put books from the player
-  back on the server (push), and **Can access explicit content** if your
+  defaults are off: tick **Can Upload** if you put books from the player
+  back on the server (push), and **Can Access Explicit Content** if your
   library has books marked explicit, or Audiobookshelf leaves them out.
 - **Set it to expire.** Audiobookshelf v2.26.0 and newer let a key expire; a
   key with no expiry works until someone deletes it. When it runs out,

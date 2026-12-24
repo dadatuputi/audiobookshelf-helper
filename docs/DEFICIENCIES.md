@@ -631,7 +631,7 @@ starts it. Whether to lift the constraint is the owner's call; nothing here
 assumes either answer.
 
 ### K4. Chrome's folder mode is a second copy of the helper — awaiting the owner's decision
-**Component:** `extension/src/folder.js` (about 1,800 lines) and
+**Component:** `extension/src/folder.js` (about 2,100 lines) and
 `extension/src/folder-options.js`, held to the helper by
 `tools/parity_vectors.py` (about 1,100 lines) and
 `tests/fixtures/parity/*.json`.
