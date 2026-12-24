@@ -22,9 +22,7 @@
  * exactly as it was, rather than showing badges that might be wrong.
  */
 (function () {
-  // The background also injects this as a fallback (see syncContentScript):
-  // a registered content script does not always run, so a second copy may
-  // arrive. Running twice would double the observers and the badges.
+  // One copy per page: a second would double the observers and the badges.
   if (window.__abshLoaded) return;
   window.__abshLoaded = true;
 

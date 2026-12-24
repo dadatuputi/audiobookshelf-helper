@@ -1239,63 +1239,6 @@ browser.runtime.onConnect.addListener((p) => {
   });
 });
 
-/* A registered content script is not a guarantee.
- *
- * Verified against a real Audiobookshelf: on roughly one library page load in
- * eight, no content script ran even though getRegisteredContentScripts showed
- * both entries with the right pattern and no error stored. The page then had
- * no toolbar button and no badges - identical to the extension not being
- * installed, and the exact symptom that took an evening to pin down.
- *
- * So inject it again once the page has settled. content.js sets a flag on
- * window and returns early if it is already there, making the duplicate a
- * no-op on the loads where registration did work. */
-let LAST_INJECT_ERROR = "";
-
-async function injectFallback(tabId, url) {
-  if (!browser.scripting || !browser.scripting.executeScript) return;
-  const c = await cfg();
-  let prefix = null;
-  try {
-    prefix = c.absUrl ? ABSH.scriptPattern(c.absUrl).replace(/\*$/, "") : null;
-  } catch {
-    return;
-  }
-  if (!prefix || !String(url || "").startsWith(prefix)) return;
-  if (!(await hasHostPermission(c.absUrl))) return;
-
-  await browser.scripting.insertCSS({ target: { tabId }, files: ["content.css"] })
-    .catch(() => {});
-  try {
-    await browser.scripting.executeScript({
-      target: { tabId },
-      files: ["browser-polyfill.js", "content.js"],
-    });
-    if (LAST_INJECT_ERROR) {
-      LAST_INJECT_ERROR = "";
-      await browser.storage.local.set({ injectError: "" }).catch(() => {});
-    }
-  } catch (e) {
-    // Swallowed until now, which left the same hole the registration had: a
-    // page with no UI on it and nothing anywhere saying why. Recorded once
-    // per distinct message, so a page that fails on every load does not
-    // rewrite storage on every load.
-    const msg = (e && e.message) || String(e);
-    if (msg !== LAST_INJECT_ERROR) {
-      LAST_INJECT_ERROR = msg;
-      await browser.storage.local.set({ injectError: msg }).catch(() => {});
-    }
-  }
-}
-
-if (browser.tabs && browser.tabs.onUpdated) {
-  browser.tabs.onUpdated.addListener((tabId, info, tab) => {
-    if (info.status !== "complete") return;
-    const url = (tab && tab.url) || info.url;
-    if (url) injectFallback(tabId, url);
-  });
-}
-
 browser.runtime.onInstalled.addListener(() => { syncContentScript(); });
 if (browser.runtime.onStartup) {
   browser.runtime.onStartup.addListener(() => { syncContentScript(); });
