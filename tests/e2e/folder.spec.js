@@ -337,7 +337,7 @@ test.describe("without the helper, the folder backend does what the helper does"
     await expect(box).toBeVisible();
     await expect(box).toContainText("If you can't install the helper, or would rather not");
     await expect(box).toContainText("Whenever the helper is installed and answering, it is used instead");
-    await page.locator("#folderBox summary").click();
+    await page.locator("#folderBox summary").first().click();
     for (const loss of ["Finding the player", "Plugging in and out", "Staying allowed",
                         "Free space", "command line"]) {
       await expect(box.locator("li", { hasText: loss })).toBeVisible();
@@ -522,7 +522,25 @@ test.describe("without the helper, the folder backend does what the helper does"
     const opts = await optionsPage(folderCtx);
     const mine = await opfsState(opts, "player");
     expect(Object.keys(mine.files).filter((f) => f.includes("Hobbit"))).toEqual([]);
-    expect(Object.keys(mine.index.entries)).not.toContain("J.R.R. Tolkien - The Hobbit");
+    expect(Object.keys(mine.index.entries)).not.toContain("AUDIOBOOKS/J.R.R. Tolkien - The Hobbit");
+
+    // Recorded as the helper's absh.log records it, and shown in Settings:
+    // the removal, and the upload before it, newest first.
+    const log = opts.locator("#folderLog");
+    if (!(await opts.locator("#folderBox").isVisible())) await opts.locator("#sec-folder .sec-head").click();
+    await expect(opts.locator("#folderBox")).toBeVisible();
+    await log.locator("summary").click();
+    const lines = log.locator("#folderActions li");
+    await expect(lines.first()).toContainText(
+      'remove player="player" name="AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"');
+    await expect(lines.nth(1)).toContainText(
+      'push title="The Silmarillion" files=["Scruffy_rip.m4b"] library="lib1" folder="fol1"');
+    if (process.env.ABSH_SHOTS) {
+      await log.screenshot({ path: join(process.env.ABSH_SHOTS, "options-folder-record.png") });
+      await opts.emulateMedia({ colorScheme: "dark" });
+      await log.screenshot({ path: join(process.env.ABSH_SHOTS, "options-folder-record-dark.png") });
+      await opts.emulateMedia({ colorScheme: "light" });
+    }
 
     // The helper, asked the same, ends in the same place.
     const ref = await message(await optionsPage(helperCtx),
@@ -554,7 +572,7 @@ test.describe("without the helper, the folder backend does what the helper does"
       "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Roast Mutton.m4a",
       "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - 10 - A Warm Welcome.m4a",
     ]);
-    expect(Object.keys(mine.index.entries)).toContain("J.R.R. Tolkien - The Hobbit");
+    expect(Object.keys(mine.index.entries)).toContain("AUDIOBOOKS/J.R.R. Tolkien - The Hobbit");
     await opts.close();
   });
 

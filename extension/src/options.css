@@ -66,3 +66,7 @@ h2.group {
 #optional { display: flex; flex-direction: column; gap: 12px; }
 details > summary { cursor: pointer; }
 details ul { margin: 6px 0 0; padding-left: 1.2rem; }
+/* Folder mode's record, one absh.log line each. */
+ol.log { margin: 6px 0 0; padding: 0; list-style: none; max-height: 14em; overflow: auto;
+         font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+         color: var(--muted); overflow-wrap: anywhere; }
