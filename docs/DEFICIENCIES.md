@@ -583,6 +583,55 @@ Chrome rather than Chromium, and Windows/macOS.
 ---
 
 
+## Known departures
+
+Places where this project uses its own code or format where an off-the-shelf
+tool or standard exists. Each is here so the choice is visible and can be
+reversed; none is settled. Principle IDs refer to the owner's charter.
+
+### K1. Ed25519 and the signature format are custom — awaiting the owner's decision
+**Component:** `absh/ed25519.py` (verify and sign), `absh/signing.py`
+(`SHA256SUMS` / `SHA256SUMS.sig` format), `tools/sign_release.py`.
+**Principles:** C2, ZT8.
+**Why custom:** the helper is stdlib-only and the stdlib has no public-key
+signatures. **Checked (2026-12-24):**
+- minisign (ISC): a standard format with existing signers; its verifier needs
+  BLAKE2b, which `hashlib` has, so it could be verified in stdlib Python, but
+  that would still be a hand-written Ed25519 underneath.
+- Sigstore / GitHub artifact attestations: no long-lived key, but
+  verification needs sigstore-python and TUF, not stdlib.
+- OpenSSL signing in CI: removes the custom signer, not the custom verifier.
+
+Hardened 2026-12-24: small-order and mixed-order keys and small-order R are
+refused (a pinned identity key had verified a fixed signature for every
+message); OpenSSL-made signatures are cross-checked in the tests.
+
+### K2. The self-updater is custom — awaiting the owner's decision
+**Component:** `absh/update.py` (`absh update`), with the options page's
+Update button.
+**Principles:** C2, ZT8.
+**Why custom:** the helper is installed from a release zip, so nothing else
+knows how to update it. **Alternative checked:** publish to PyPI with Trusted
+Publishing (OIDC, no stored secret) and install with pipx, or ship through
+winget and Homebrew. **What would have to change:** the install flow (a
+package install instead of unzipping and running `native/install.py`), and
+the native-messaging manifest, which would have to point at a stable launcher
+that survives the package manager replacing the files. That changes how
+people install and update, so it is not done here.
+
+### K3. The stdlib-only constraint — open question for the owner
+**Component:** the whole helper (`absh/`, `native/`).
+**Principles:** C2.
+**Why:** the browser must always be able to launch the helper, with no
+dependency that can go missing. **Observed:** `native/install.py` already
+writes launchers that exec an absolute interpreter, not one found on PATH,
+so the launcher could point at a pinned virtualenv with vetted dependencies
+(for example a maintained Ed25519 library) without changing how the browser
+starts it. Whether to lift the constraint is the owner's call; nothing here
+assumes either answer.
+
+---
+
 ## Needs the maintainer
 
 ### M1. Set up the signing key — DONE
