@@ -74,6 +74,9 @@ function port() {
         // Marked: the helper is up and answered, whatever its words say.
         const e = new Error(msg.error || "native helper refused the request");
         e.refused = true;
+        // What would fix it, when the helper says: "not-a-player" names the
+        // folder that adopting would make one.
+        if (msg.code) Object.assign(e, { code: msg.code, path: msg.path });
         p.reject(e);
       }
       else p.resolve(msg);
@@ -610,6 +613,7 @@ async function route(msg, onProgress) {
     case "jobState":  return { ok: true, data: snapshot() };
     case "jobCancel": return { ok: true, data: cancelPaused() };
     case "jobHere":   return { ok: true, data: await retargetPaused(String(msg.player || "")) };
+    case "jobAdopt":  return { ok: true, data: await adoptPaused(String(msg.devicePath || "")) };
     case "jobSeen":
       JOBS.seen = true;
       badge();
@@ -887,7 +891,11 @@ async function runJobs() {
       // helper itself? Ask: if the player answers, the failure is real.
       const why = String((e && e.message) || e);
       const other = !!(e && e.code === "folder-other");
-      const st = other ? null
+      // The helper does not take the folder for a player. Nothing is wrong
+      // with the books, and only the person can say it is the player, so the
+      // run waits for them to - see adoptPaused - rather than failing.
+      const unknown = !!(e && e.code === "not-a-player" && typeof e.path === "string");
+      const st = other || unknown ? null
         : await route({ type: "status", readTags: false, probe: true, ...jobWhere(job) })
           .catch(() => null);
       if (st && st.ok) {
@@ -899,8 +907,9 @@ async function runJobs() {
         // .../audiobookshelf-helper/device" names the helper in its path.
         const helper = !other && !(e && e.refused) &&
           /helper|native|quit as soon|disconnect|exited|answer/i.test(why);
-        JOBS.paused = { why: other ? "folder" : helper ? "helper" : "player", player: job.player,
-                        since: Date.now(), error: why };
+        JOBS.paused = { why: unknown ? "not-a-player" : other ? "folder" : helper ? "helper" : "player",
+                        player: job.player, since: Date.now(), error: why,
+                        ...(unknown ? { path: e.path } : {}) };
         for (const it of todo) if (it.state !== "done") { it.state = "waiting"; left.add(it.ref); }
       }
     }
@@ -946,6 +955,8 @@ let WATCHING = null;
 
 async function tryResume() {
   if (!JOBS.paused || JOBS.current || RESUMING) return;
+  // The player is there; it is waiting for the person, not for the player.
+  if (JOBS.paused.why === "not-a-player") return;
   RESUMING = true;
   try {
     // The player the waiting run is for, not whichever is chosen now: that
@@ -985,10 +996,12 @@ function notifyPaused() {
   Promise.resolve(browser.notifications.create("absh-paused", {
     type: "basic", iconUrl: browser.runtime.getURL("icons/icon-96.png"),
     title: p.why === "helper" ? "Copying paused: the helper stopped"
+      : p.why === "not-a-player" ? `Copying paused: is ${p.path} the player?`
       : p.why === "folder" ? `Copying paused: waiting for ${p.player || "its folder"}`
       : `Copying paused: ${p.player || "the player"} disconnected`,
     message: `${n} ${n === 1 ? "book is" : "books are"} waiting. ` +
              (p.why === "helper" ? "It carries on when the helper is back."
+              : p.why === "not-a-player" ? "Open the extension to say it is."
               : p.why === "folder" ? "Choose that folder again in Settings to carry on."
               : "Plug it back in to carry on."),
   })).catch(() => {});
@@ -1044,6 +1057,24 @@ async function retargetPaused(player) {
   if (!JOBS.paused || JOBS.current) return snapshot();
   JOBS.queue = JOBS.queue.map((j) => (JSON.stringify(j.target || null) === was
     ? { ...j, target: now, ...(player ? { player } : {}) } : j));
+  JOBS.paused = null;
+  changed();
+  runJobs();
+  return snapshot();
+}
+
+/* A run paused because the helper did not take its folder for a player
+ * carries on once the person says it is one: the helper marks the folder
+ * (its "adopt" command) and the run is tried again. Only the folder the
+ * run was refused for can be adopted this way, and only from the
+ * extension's own pages - a library page's content script cannot ask. */
+async function adoptPaused(devicePath) {
+  const p = JOBS.paused;
+  if (!p || p.why !== "not-a-player" || JOBS.current || p.path !== devicePath) {
+    throw new Error("no copy is waiting on that folder");
+  }
+  await call("adopt", { devicePath });
+  if (JOBS.paused !== p || JOBS.current) return snapshot();
   JOBS.paused = null;
   changed();
   runJobs();

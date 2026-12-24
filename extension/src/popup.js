@@ -253,7 +253,16 @@ function renderJob() {
   $("#jobCancel").classList.toggle("hidden", !paused);
   // Waiting for a player that may be back under another name, or for a
   // folder Chrome cannot match: the person can say the one chosen now is it.
-  $("#jobHere").classList.toggle("hidden", !paused || paused.why === "helper");
+  // A run refused because its folder is not a player can be sent to the
+  // one chosen since, too: the saved path may simply have been wrong. Not
+  // when that is the folder just refused: it would only be refused again.
+  $("#jobHere").classList.toggle("hidden", !paused || paused.why === "helper" ||
+    (paused.why === "not-a-player" && paused.path === PLAYER.devicePath));
+  // A folder the helper will not take for a player, until the person says
+  // it is one. Named in full: it is the folder that gets marked.
+  const adopt = $("#jobAdopt");
+  adopt.classList.toggle("hidden", !paused || paused.why !== "not-a-player");
+  adopt.textContent = paused && paused.why === "not-a-player" ? `Use ${paused.path} as the player` : "";
   const left = items.length - done.length - failed.length;
   // A forced copy reads every book and writes only what differs, so it ends
   // with what it checked and changed, not a download size read as copied.
@@ -261,6 +270,7 @@ function renderJob() {
   const did = forced ? "Checked" : DID[j.op];
   const head = paused
     ? (paused.why === "helper" ? "Paused · the helper stopped"
+       : paused.why === "not-a-player" ? "Paused · is this your player?"
        : paused.why === "folder" ? `Paused · waiting for ${paused.player || "its folder"}`
        : `Paused · ${paused.player || where} disconnected`)
     : JOB.current
@@ -283,6 +293,9 @@ function renderJob() {
   if (paused) {
     const n = `${left} ${left === 1 ? "book" : "books"} waiting`;
     sub = paused.why === "helper" ? `Carries on when the helper is back · ${n}`
+      : paused.why === "not-a-player"
+        ? `${paused.path} is not where players mount and has not been synced to before. ` +
+          `If it is your player, say so to carry on · ${n}`
       // Another folder was chosen since it was queued; only that one will do.
       : paused.why === "folder" ? `Choose that folder again in Settings to carry on · ${n}`
       : `Plug it back in to carry on · ${n}`;
@@ -1035,6 +1048,21 @@ for (const b of TABS) {
     next.focus();
   });
 }
+// The folder a waiting run was refused for is the player: the helper marks
+// it, and the run carries on.
+$("#jobAdopt").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  const paused = JOB.paused;
+  if (!paused || paused.why !== "not-a-player") return;
+  b.disabled = true;
+  try {
+    onJob(await send({ type: "jobAdopt", devicePath: paused.path }));
+  } catch (err) {
+    status(String(err.message || err), "err");
+  } finally {
+    b.disabled = false;
+  }
+});
 $("#jobHere").addEventListener("click", async () => {
   try {
     onJob(await send({ type: "jobHere", player: playerLabel() }));

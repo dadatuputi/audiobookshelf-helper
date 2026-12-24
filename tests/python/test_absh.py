@@ -1117,6 +1117,54 @@ class TestUnplugged(DeviceBase):
         self.assertFalse(dev.exists(), "the player's folders were made again on this disk")
         self.assertNotIn("li_3", client.downloads, "downloaded with nowhere to put it")
 
+    def test_a_fixed_mount_point_left_behind_counts_as_gone(self):
+        """With a mount point in fstab, unplugging leaves its empty folder:
+        still a folder, but on the computer's own disk. The rest of the run
+        and the index must not land there."""
+        dev = self.dev
+        real = sync.mount_of
+        state = {"unplugged": False}
+
+        def mount_of(p):
+            # The folder left behind is on another filesystem than the player.
+            return real(p) + 1 if state["unplugged"] else real(p)
+
+        class Unplugs(FakeClient):
+            def open_download(self, item_id, timeout=None):
+                if item_id == "li_2":
+                    state["unplugged"] = True
+                return super().open_download(item_id, timeout)
+        client = Unplugs(self.client.bodies)
+        with mock.patch.object(sync, "mount_of", side_effect=mount_of):
+            rep = sync.pull(client, [ITEMS[0], ITEMS[1]], self.opts)
+        self.assertEqual(rep["books"], 1)
+        self.assertEqual(rep["interrupted"], ["li_2"])
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(sorted(p.name for p in (dev / "AUDIOBOOKS").iterdir()),
+                         ["Brian Jacques - Redwall.m4a"], "written after the unplug")
+        self.assertEqual(list(index_mod.load(str(dev))["entries"]),
+                         ["Brian Jacques - Redwall.m4a"])
+
+    def test_the_real_mount_of_is_the_folders_filesystem(self):
+        self.assertEqual(sync.mount_of(str(self.dev)), os.stat(str(self.dev)).st_dev)
+        self.assertIsNone(sync.mount_of(str(self.dev / "nope")))
+
+    def test_remove_stops_when_the_mount_changes(self):
+        for n in ("a.m4a", "b.m4a"):
+            (self.dev / "AUDIOBOOKS" / n).write_bytes(b"x")
+        real = sync.mount_of
+        books = self.dev / "AUDIOBOOKS"
+
+        def mount_of(p):
+            gone = not (books / "a.m4a").exists()           # after the first removal
+            return real(p) + 1 if gone else real(p)
+        with mock.patch.object(sync, "mount_of", side_effect=mount_of):
+            rep = sync.remove(["a.m4a", "b.m4a"], self.opts)
+        self.assertEqual(rep["removed"], ["a.m4a"])
+        self.assertTrue((books / "b.m4a").exists())
+        self.assertEqual(len(rep["errors"]), 1)
+        self.assertIn("went away", rep["errors"][0])
+
     def test_a_cut_off_multi_file_book_carries_on_where_it_stopped(self):
         out = self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall"
         out.mkdir()
@@ -1897,6 +1945,51 @@ class TestTuiActions(unittest.TestCase):
         self.assertEqual(self.push.call_args[0][1][0]["name"], "C.m4a")
         self.assertIn("copied 1", self.app.message)
         self.assertIn("uploaded 1", self.app.message)
+
+
+class TestKeyOffTheCommandLine(unittest.TestCase):
+    """`absh config --key KEY` leaves the key in the shell's history and in
+    the process list. `--key -` reads it from stdin, and a bare `--key`
+    asks for it without echoing it."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cfg = self.tmp / "config.json"
+        p = mock.patch.dict("os.environ", {"ABSH_CONFIG": str(self.cfg)})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_cli(self, *argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["config", *argv]), 0)
+        self.assertNotIn("secret", out.getvalue(), "the key was printed")
+        return json.loads(self.cfg.read_text()).get("apiKey")
+
+    def test_a_dash_reads_it_from_stdin(self):
+        with mock.patch("sys.stdin", io.StringIO("secret\r\n")):
+            self.assertEqual(self.run_cli("--key", "-"), "secret")
+
+    def test_no_value_asks_for_it_unechoed(self):
+        with mock.patch("getpass.getpass", return_value=" secret ") as ask:
+            self.assertEqual(self.run_cli("--key"), "secret")
+        ask.assert_called_once()
+
+    def test_no_value_before_another_flag_still_asks(self):
+        with mock.patch("getpass.getpass", return_value="secret"):
+            self.assertEqual(self.run_cli("--key", "--url", "http://x"), "secret")
+        self.assertEqual(json.loads(self.cfg.read_text())["absUrl"], "http://x")
+
+    def test_a_value_is_still_taken_as_it_is(self):
+        self.assertEqual(self.run_cli("--key", "secret"), "secret")
+
+    def test_an_empty_answer_changes_nothing(self):
+        self.cfg.write_text(json.dumps({"apiKey": "kept"}))
+        with mock.patch("sys.stdin", io.StringIO("")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                cli.main(["config", "--key", "-"])
+        self.assertEqual(json.loads(self.cfg.read_text())["apiKey"], "kept")
 
 
 class TestConfigPathIsKept(unittest.TestCase):

@@ -69,6 +69,11 @@ test.describe("against a real Audiobookshelf", () => {
         granted_permissions: perms, active_permissions: perms } } }
     }));
 
+    // Nothing removable is mounted here, so name the temp device as the
+    // volume to consider, as someone whose player mounts somewhere unusual
+    // would: the helper writes only to a place a player can be. Chromium
+    // passes this on to the helper it starts.
+    process.env.ABSH_DEVICE_ROOTS = state.device;
     ctx = await chromium.launchPersistentContext(profile, {
       headless: true,
       // `playwright install chromium` also brings a headless shell, and that

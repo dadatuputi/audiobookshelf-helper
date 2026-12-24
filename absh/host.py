@@ -13,6 +13,7 @@ A reply over the browser's 1 MB limit crosses in parts when the request says
     pull     -> server to device        (streams progress)
     push     -> device to server        (streams progress)
     remove   -> delete from the device
+    adopt    -> mark a folder the person chose as the player (see require_player)
     update-check -> what is installed, what is latest, and whether this copy
                     can replace itself (answered off the main loop - see main)
     update   -> install a newer release over this one (streams progress), then
@@ -26,15 +27,18 @@ Progress is opt-in per request: a caller that sends one message and reads one
 reply must not find progress events queued ahead of its answer.
 """
 import json
+import os
 import struct
 import sys
 import queue
 import threading
 import traceback
+from pathlib import Path
 
 from . import config as config_mod
 from . import device as device_mod
 from . import devices as devices_mod
+from . import index as index_mod
 from . import mounts as mounts_mod
 from . import version as version_mod
 from . import sync as sync_mod
@@ -149,10 +153,24 @@ def write_reply(obj, rid, parts_ok, stream=None):
 
 
 # ------------------------------------------------------------------ helpers
+def _same_server(a, b):
+    return str(a or "").strip().rstrip("/") == str(b or "").strip().rstrip("/")
+
+
 def settings(msg):
-    """Request settings win; the config file fills the gaps."""
+    """Request settings win; the config file fills the gaps.
+
+    Except the API key, which belongs to the server it was stored with. A
+    request naming another server and no key of its own would otherwise send
+    the stored key to whatever server it named. It gets no key, and is
+    refused as not configured.
+    """
     supplied = {k: msg[k] for k in config_mod.DEFAULTS if k in msg and msg[k] not in (None, "")}
-    return config_mod.load(supplied)
+    stored = config_mod.load()
+    cfg = config_mod.load(supplied)
+    if "apiKey" not in supplied and not _same_server(cfg["absUrl"], stored["absUrl"]):
+        cfg["apiKey"] = ""
+    return cfg
 
 
 def client_for(cfg):
@@ -163,11 +181,124 @@ def client_for(cfg):
 
 
 def require_device(cfg):
-    from pathlib import Path
     if not cfg.get("devicePath"):
         raise ValueError("no device path is set")
     if not Path(cfg["devicePath"]).is_dir():
         raise ValueError(f"device not mounted at {cfg['devicePath']}")
+
+
+def _norm(p):
+    """A path as compared. normcase folds case on Windows only, but a Mac's
+    disks fold it too, by default: /volumes/player is /Volumes/PLAYER."""
+    p = os.path.normcase(os.path.realpath(os.path.expanduser(str(p))))
+    return p.casefold() if sys.platform == "darwin" else p
+
+
+def _same_path(a, b):
+    """Whether two paths name one folder. Where both are there, the
+    filesystem says, whatever case either was typed in; otherwise they are
+    compared as text."""
+    if not a or not b:
+        return False
+    try:
+        return os.path.samefile(os.path.expanduser(str(a)), os.path.expanduser(str(b)))
+    except (OSError, ValueError):
+        return _norm(a) == _norm(b)
+
+
+class NotAPlayer(ValueError):
+    """A refusal the extension can offer to fix: it names the folder, and a
+    code saying that adopting it would do."""
+    code = "not-a-player"
+
+    def __init__(self, path, text):
+        super().__init__(text)
+        self.path = path
+
+
+def require_player(cfg):
+    """Refuse to write to, delete from or upload out of a folder that cannot
+    be the player.
+
+    Each request names its own devicePath and subdir, so without this a
+    remove naming a home folder deleted from it, and a push uploaded any
+    folder to the server. A player is one of: the device set in the config
+    file (the person chose it themselves), a volume where this OS mounts
+    removable media or one named in ABSH_DEVICE_ROOTS (what Detect offers),
+    or a folder carrying the .absh/ index this helper writes, so one synced
+    to before, under any mount. Nothing a request can say makes a folder
+    any of those. Any mount point would not do: / and /home are mount
+    points too.
+    """
+    path = cfg["devicePath"]
+    if _same_path(path, config_mod.load().get("devicePath")):
+        return
+    marker = Path(path) / index_mod.INDEX_DIR
+    if marker.is_dir() and not marker.is_symlink():
+        return
+    if any(_same_path(path, r) for r in devices_mod.roots()):
+        return
+    raise NotAPlayer(path,
+        f"{path} does not look like a player: it is not where removable drives "
+        f"mount, has not been synced to before, and is not the device in the "
+        f"helper's settings. If it is your player, choose \"Use it as the player\" "
+        f"in the extension's popup, or set it with: absh config --device \"{path}\"")
+
+
+def _home_or_above(path):
+    """Whether `path` is the home folder or one of the folders it sits in."""
+    home = Path.home()
+    # By identity where the filesystem can say: another name for the same
+    # folder - a macOS firmlink such as /System/Volumes/Data/Users/bob, or a
+    # bind mount - is still home, and text alone would let it through.
+    for above in (home, *home.parents):
+        try:
+            if os.path.samefile(above, os.path.expanduser(str(path))):
+                return True
+        except (OSError, ValueError):
+            pass
+    here = _norm(path)
+    home_n = _norm(home)
+    return home_n == here or home_n.startswith(here.rstrip(os.sep) + os.sep)
+
+
+def _system_root(path):
+    """Whether `path` is the root of the disk the system runs from: / here,
+    or C:\\ (the SystemDrive) on Windows."""
+    roots = {os.path.abspath(os.sep)}
+    if os.name == "nt":
+        roots.add(os.environ.get("SystemDrive", "C:") + "\\")
+    return any(_norm(path) == _norm(r) for r in roots)
+
+
+def cmd_adopt(msg, emit):
+    """Mark the folder the person chose as their player, so pull, push and
+    remove will act on it.
+
+    For a player that mounts where nothing says it is one - an fstab line
+    such as /srv/player, a USB SSD Windows reports as a fixed disk - and
+    that is not set with `absh config --device`, which a release install has
+    no command for. The extension asks only when the person presses "Use
+    <folder> as the player", and only from its own pages. The folder named is
+    the only one marked: never the saved device by default, and never one
+    that cannot be a player whoever asks - home or above it, the system
+    disk's root, a link, or anything not a real folder."""
+    path = msg.get("devicePath")
+    if not isinstance(path, str) or not path or not os.path.isabs(path):
+        raise ValueError("adopt needs the full path of the player's folder")
+    if os.path.islink(path):
+        raise ValueError(f"{path} is a link; choose the folder it points to")
+    if not os.path.isdir(path):
+        raise ValueError(f"{path} is not a folder")
+    if _home_or_above(path):
+        raise ValueError(f"{path} is your home folder or contains it, so it cannot be a player")
+    if _system_root(path):
+        raise ValueError(f"{path} is the system disk, so it cannot be a player")
+    marker = Path(path) / index_mod.INDEX_DIR
+    if marker.is_symlink() or (marker.exists() and not marker.is_dir()):
+        raise ValueError(f"{marker} is a link or a file, not this helper's folder")
+    marker.mkdir(exist_ok=True)
+    return {"ok": True, "devicePath": path}
 
 
 def library_id(client, cfg):
@@ -288,6 +419,7 @@ def cmd_status(msg, emit):
 def cmd_pull(msg, emit):
     cfg = settings(msg)
     require_device(cfg)
+    require_player(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
     ids = [str(i) for i in (msg.get("ids") or [])]
@@ -314,6 +446,7 @@ def cmd_pull(msg, emit):
 def cmd_push(msg, emit):
     cfg = settings(msg)
     require_device(cfg)
+    require_player(cfg)
     client = client_for(cfg)
     lib = msg.get("libraryId") or library_id(client, cfg)
     # The saved folder belongs to the saved library. The page now sends its
@@ -340,6 +473,7 @@ def cmd_push(msg, emit):
 def cmd_remove(msg, emit):
     cfg = settings(msg)
     require_device(cfg)
+    require_player(cfg)
     names = msg.get("names") or []
     if not names:
         raise ValueError("nothing to remove")
@@ -438,7 +572,7 @@ COMMANDS = {
     "devices": cmd_devices, "group": cmd_group,
     "folders": cmd_folders, "status": cmd_status, "pull": cmd_pull,
     "push": cmd_push, "remove": cmd_remove, "watch": cmd_watch,
-    "update-check": cmd_update_check, "update": cmd_update,
+    "update-check": cmd_update_check, "update": cmd_update, "adopt": cmd_adopt,
 }
 
 # Commands answered from a thread of their own. Everything else runs in order
@@ -463,6 +597,8 @@ def handle(msg, emit=None):
         return {"ok": False, "error": f"unknown cmd {msg.get('cmd')!r}"}
     try:
         return fn(msg, emit)
+    except NotAPlayer as e:
+        return {"ok": False, "error": str(e), "code": e.code, "path": e.path}
     except (ValueError, AbsError) as e:
         return {"ok": False, "error": str(e)}
     except Exception as e:                      # never take the host down
