@@ -401,15 +401,28 @@ async function updateStatus({ force = false, peek = false } = {}) {
 }
 
 function installUpdate(tag, onProgress) {
+  // UPDATE stands for the update only once the helper has begun it - its
+  // first progress event. Queued behind a copy, it has changed nothing yet,
+  // and the helper answers pings meanwhile: marked from the moment it was
+  // asked for, the popup would hide the running copy behind "The helper is
+  // updating" and a ping would wait out the whole copy.
   // The port is dropped inside what UPDATE stands for, so a ping waiting on
   // it reaches a fresh helper, never the one that just replaced itself.
-  const run = (async () => {
-    const r = await native({ cmd: "update", ...(tag ? { tag } : {}) }, onProgress);
+  let run = null;
+  let begun = false;
+  const progress = (ev) => {
+    if (!begun) {
+      begun = true;
+      UPDATE = run;
+      run.finally(() => { if (UPDATE === run) UPDATE = null; }).catch(() => {});
+    }
+    if (onProgress && !(ev && ev.event === "started")) onProgress(ev);
+  };
+  run = (async () => {
+    const r = await native({ cmd: "update", ...(tag ? { tag } : {}) }, progress);
     if (r.restarting) dropPort("the helper restarted after updating itself");
     return r;
   })();
-  UPDATE = run;
-  run.finally(() => { if (UPDATE === run) UPDATE = null; }).catch(() => {});
   return run;
 }
 
@@ -725,7 +738,10 @@ async function targetNow() {
 function jobWhere(job) {
   const t = job && job.target;
   if (!t) return {};
-  return { devicePath: t.devicePath, subdir: t.subdir,
+  // An empty one was never chosen: the saved setting stands, as it would
+  // have for the job had it run at once.
+  return { ...(t.devicePath ? { devicePath: t.devicePath } : {}),
+           ...(t.subdir ? { subdir: t.subdir } : {}),
            ...(typeof t.folder === "string" ? { folder: t.folder } : {}) };
 }
 

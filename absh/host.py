@@ -340,6 +340,11 @@ def cmd_update(msg, emit):
     tag = msg.get("tag")
     if tag is not None and not releases_mod.valid_tag(tag):
         raise ValueError(f"not a release tag: {tag!r}")
+    # Out of the queue and holding pings from here on: the extension stops
+    # treating a slow ping as a stuck helper only once it hears this, not
+    # while the update still waits behind a copy.
+    if emit:
+        emit({"event": "started"})
     try:
         why = update_mod.refuse_reason()
         if why:

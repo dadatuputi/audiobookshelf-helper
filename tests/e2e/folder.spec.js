@@ -582,6 +582,39 @@ test.describe("without the helper, the folder backend does what the helper does"
     }
   });
 
+  /* A folder chosen before stamps were kept has the stamp "", and a run
+   * queued for it waits for "". Choosing that folder again once used to give
+   * it a new stamp, so the run waited for good. */
+  test("a folder chosen before stamps were kept is still that folder when chosen again", async () => {
+    const page = await optionsPage(folderCtx);
+    try {
+      await useOpfsFolder(page, "player-legacy");
+      // As a version that kept no stamps left it: the folder, nothing else.
+      await page.evaluate(() => new Promise((res, rej) => {
+        const r = indexedDB.open("absh-folder", 1);
+        r.onerror = () => rej(r.error);
+        r.onsuccess = () => {
+          const t = r.result.transaction("handles", "readwrite");
+          t.objectStore("handles").delete("seen");
+          t.objectStore("handles").delete("stamp");
+          t.oncomplete = () => { r.result.close(); res(); };
+          t.onerror = () => rej(t.error);
+        };
+      }));
+      const stamp = () => page.evaluate(() => ABSH_FOLDER.loadStamp());
+      expect(await stamp()).toBe("");
+      await useOpfsFolder(page, "player-legacy");
+      expect(await stamp()).toBe("");
+      await useOpfsFolder(page, "player-other");
+      expect(await stamp()).not.toBe("");
+      await useOpfsFolder(page, "player-legacy");
+      expect(await stamp()).toBe("");
+    } finally {
+      await useOpfsFolder(page, "player");
+      await page.close();
+    }
+  });
+
   test("the parity fixtures hold against Chrome's real filesystem too", async () => {
     // tests/js/folder.test.js runs these against an in-memory stand-in; this
     // is the same runner, in the extension's own page, on the origin private

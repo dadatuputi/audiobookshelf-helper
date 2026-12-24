@@ -1554,14 +1554,15 @@
       const old = await loadHandle().catch(() => null);
       if (old) seen.push({ handle: old, stamp: await loadStamp().catch(() => "") });
     }
-    let stamp = "";
+    let hit = null;
     for (const e of seen) {
       try {
-        if (await e.handle.isSameEntry(h)) { stamp = e.stamp; break; }
+        if (await e.handle.isSameEntry(h)) { hit = e; break; }
       } catch { /* gone: not this one */ }
     }
-    if (!stamp) stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    const keep = [{ handle: h, stamp }, ...seen.filter((e) => e.stamp !== stamp)].slice(0, SEEN_KEEP);
+    const stamp = hit ? hit.stamp
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const keep = [{ handle: h, stamp }, ...seen.filter((e) => e !== hit)].slice(0, SEEN_KEEP);
     return tx("readwrite", (s) => {
       s.put(keep, SEEN);
       s.put(stamp, STAMP);
