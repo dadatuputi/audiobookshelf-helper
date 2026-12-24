@@ -107,6 +107,12 @@
 
 
   /* ------------------------------------------------------------ plumbing */
+  /* Trusted clicks: every button here lives in the page's own DOM, where the
+     page's scripts can find it and call .click(). The browser marks only a
+     person's click - or keypress on a focused button - as trusted, so each
+     handler that copies, uploads, deletes or saves a choice ignores any
+     other. Otherwise the page could delete a book from the player, or set
+     "always embed tags", with no one at the keyboard. */
   function send(msg) {
     return browser.runtime.sendMessage(msg).then((r) => {
       if (!r || !r.ok) {
@@ -278,6 +284,7 @@
     b.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();   // do not open the book
+      if (!e.isTrusted) return;   // a person's click only; see "Trusted clicks"
       onClick(b);
     });
     return b;
@@ -341,10 +348,14 @@
       const cb = document.createElement("input");
       cb.type = "checkbox";
       keep.append(cb, " Don't ask again");
+      // Ticked by the person, not merely ticked: the page's script can set
+      // .checked without any event at all.
+      let kept = false;
+      cb.addEventListener("change", (e) => { if (e.isTrusted) kept = cb.checked; });
       const done = (v) => {
         box.remove();
         document.removeEventListener("keydown", onKey, true);
-        if (v !== null && cb.checked) {
+        if (v !== null && kept && cb.checked) {
           send({ type: "tagsRemember", value: v ? "always" : "never" }).catch(() => {});
         }
         resolve(v);
@@ -435,6 +446,7 @@
       strip.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();          // the cover would open the book
+        if (!e.isTrusted) return;     // a person's click only; see "Trusted clicks"
         copy(id);
       };
     }
@@ -571,6 +583,7 @@
     b.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (!e.isTrusted) return;   // a person's click only; see "Trusted clicks"
       onClick(b);
     });
     return b;
@@ -948,6 +961,7 @@
     b.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (!e.isTrusted) return;   // a person's click only; see "Trusted clicks"
       browser.runtime.sendMessage({ type: "openPicker" }).catch(() => {});
     });
     seat(bar, b);

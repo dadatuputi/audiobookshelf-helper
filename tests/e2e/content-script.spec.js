@@ -333,6 +333,52 @@ test.describe("content script behaviour", () => {
     await expect.poll(removes).toEqual([{ type: "remove", names: ["Ann - Lost.m4a"] }]);
   });
 
+  /* The page's own scripts share the DOM these buttons live in, and can
+   * click them with .click(). Only a person's click, or Playwright's, which
+   * the browser marks as trusted, may copy, upload, delete or save a choice. */
+  test("a click the page's own script makes does nothing", async ({ page }) => {
+    await shelfPage(page, [{ name: "Ann - Lost.m4a", title: "Lost", author: "Ann", bytes: 3e8 }]);
+    const row = page.locator("#absh-panel .absh-panel-row", { hasText: "Lost" });
+    const strip = page.locator("#book-card-0 .absh-badge");
+    await expect(strip).toHaveText("Copy to player");
+    const del = row.getByRole("button", { name: "Delete Lost from the player" });
+    const scripted = (loc) => loc.evaluate((el) => el.click());
+
+    await scripted(strip);
+    await scripted(row.getByRole("button", { name: "Upload" }));
+    await scripted(del);
+    await expect(row).not.toContainText("Delete from the player?");
+    // Asked by a person, then answered by the page: still nothing.
+    await del.click();
+    await scripted(row.getByRole("button", { name: "Yes, remove" }));
+    await page.waitForTimeout(300);
+    const acted = () => page.evaluate(() => SENT.filter((m) => m.type !== "status" && m.type !== "jobState"));
+    expect(await acted()).toEqual([]);
+
+    // A person's click still works.
+    await strip.click();
+    await expect.poll(async () => (await acted()).map((m) => m.type)).toEqual(["tagsAsk", "jobAdd"]);
+  });
+
+  test("the page's own script cannot answer the tags question, or tick its box", async ({ page }) => {
+    await groupPage(page, 40 * GB, { ask: true, write: false });
+    const box = page.locator("#absh-group");
+    await box.locator("button", { hasText: "Copy collection to" }).click();
+    await box.locator("button", { hasText: "Yes, copy 12 books" }).click();
+    const ask = page.locator("#absh-ask");
+    await expect(ask).toContainText("Embed Metadata");
+    // Ticked and answered by script: the question stays, nothing is sent.
+    await ask.locator("input[type=checkbox]").evaluate((cb) => { cb.checked = true; });
+    await ask.locator("button", { hasText: "Embed tags" }).evaluate((b) => b.click());
+    await expect(ask).toBeVisible();
+    // A person answers: the copy goes as they said, and the box the page
+    // ticked is not taken as "don't ask again".
+    await ask.locator("button", { hasText: "Copy as is" }).click();
+    await expect.poll(() => page.evaluate(() => SENT.find((m) => m.type === "jobAdd")))
+      .toMatchObject({ writeTags: false });
+    expect(await page.evaluate(() => SENT.some((m) => m.type === "tagsRemember"))).toBe(false);
+  });
+
   /* Two libraries, and a helper that answers each by the library asked
    * for: in lib_2, li_9 is on the player; in the default one, nothing is.
    * Pages without the library in their address (v2's /item, /collection)
