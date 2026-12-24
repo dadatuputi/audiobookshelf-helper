@@ -12,10 +12,18 @@ on:
         description: "Audiobookshelf tag to test against; empty means both ends of the supported range"
         type: string
         default: ""
+      abs_sha:
+        description: "The commit abs_ref must be; needed for a tag extension/abs-versions.json does not record"
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       abs_ref:
         description: "Audiobookshelf tag to test against; empty means both ends of the supported range"
+        type: string
+        default: ""
+      abs_sha:
+        description: "The commit abs_ref must be; needed for a tag extension/abs-versions.json does not record"
         type: string
         default: ""
 
@@ -29,7 +37,9 @@ jobs:
     outputs:
       refs: ${{ steps.refs.outputs.refs }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Supporting a range means testing it: the oldest is where a feature we
       # start relying on breaks, the newest is where upstream changes break.
       # The releases between were each tested as they shipped (upstream.yml).
@@ -61,14 +71,18 @@ jobs:
           - project: real-firefox
             browser: firefox
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # Audiobookshelf v3 requires Node 24 (its package.json engines); the v2
       # releases keep the Node they have always been tested on.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
+          # The dev tooling's engines want 22+; on 20, npm ci only warns,
+          # and this job uses Playwright alone, which still supports 20.
           node-version: ${{ startsWith(matrix.ref, 'v2.') && '20' || '24' }}
           cache: npm
       - run: npm ci --no-audit --no-fund
@@ -79,28 +93,50 @@ jobs:
       # install still runs: it skips what the cache brought and installs the
       # system libraries, which live outside it.
       - name: Cache Playwright's browsers
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
+      # The commit as well as the tag: setup.mjs holds the clone to it, and
+      # keying the cache on it means a moved tag cannot reuse an old build.
       - name: Which Audiobookshelf
         id: abs
         env:
           REF: ${{ matrix.ref }}
-        run: echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          SHA: ${{ inputs.abs_sha }}
+        run: |
+          if [ -z "$SHA" ]; then
+            SHA=$(python3 -c 'import json, sys; print(json.load(open("extension/abs-versions.json")).get("commits", {}).get(sys.argv[1], ""))' "$REF")
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Audiobookshelf $REF at ${SHA:-no recorded commit}"
 
       - name: Cache the Audiobookshelf build
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .abs-real/abs
-          key: abs-${{ runner.os }}-${{ steps.abs.outputs.ref }}-${{ hashFiles('tests/real/setup.mjs') }}
+          key: abs-${{ runner.os }}-${{ steps.abs.outputs.ref }}-${{ steps.abs.outputs.sha }}-${{ hashFiles('tests/real/setup.mjs') }}
+
+      # Ubuntu's ffmpeg, from the signed archive, rather than an unpinned
+      # binary from npm. setup.mjs passes these on to Audiobookshelf.
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          {
+            echo "FFMPEG_PATH=$(command -v ffmpeg)"
+            echo "FFPROBE_PATH=$(command -v ffprobe)"
+          } >> "$GITHUB_ENV"
+          ffmpeg -hide_banner -version | head -1
 
       - name: Build and seed Audiobookshelf ${{ steps.abs.outputs.ref }}
         env:
           ABS_REF: ${{ steps.abs.outputs.ref }}
+          ABS_SHA: ${{ steps.abs.outputs.sha }}
         run: node tests/real/setup.mjs
 
       - name: Run the real-server suite
@@ -129,7 +165,7 @@ jobs:
           grep -aE "no actionable badge|add-on recorded|no book cards|Error:|✘" pw.log \
             | head -30 || true
 
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: playwright-${{ matrix.project }}-${{ steps.abs.outputs.ref }}

@@ -272,7 +272,48 @@
              url: `https://github.com/${repo}/blob/${ref}/README.md#sandboxed-browsers-on-linux` };
   }
 
-  const lib = { DEFAULTS, baseUrl, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix,
+  /* Which helper requests reach the Audiobookshelf server, and so need its
+   * address and API key. The rest - a ping, the list of drives, a removal,
+   * an update - work on this computer alone, and are not handed the key. */
+  const SERVER_COMMANDS = new Set(["libraries", "folders", "group", "status", "pull", "push"]);
+
+  /** The saved settings a helper request is given. */
+  function helperSettings(cmd, saved) {
+    if (SERVER_COMMANDS.has(cmd)) return { ...saved };
+    const { absUrl, apiKey, ...rest } = saved || {};
+    return rest;
+  }
+
+  /** A ping is sent without the server and key, so the helper reports them
+   *  missing unless its own config file has them. What the extension holds
+   *  counts too, as it did when the ping carried them. */
+  function pingConfigured(reply, saved) {
+    const have = { absUrl: !!(saved && saved.absUrl), apiKey: !!(saved && saved.apiKey) };
+    const missing = (reply.missing || []).filter((m) => !have[String(m).split(" ")[0]]);
+    return { ...reply, missing, configured: !!reply.configured || !missing.length };
+  }
+
+  /** A reply the helper sent in parts, whole again.
+   *
+   *  The browsers drop any message from the helper over 1 MB, and a big
+   *  library's shelf is bigger, so the helper sends one that size as slices
+   *  of its JSON text and then a done that says how many (absh/host.py
+   *  write_reply). Anything short of every slice, or slices that do not make
+   *  one reply to this same request, is an error rather than half a shelf. */
+  function joinParts(parts, done) {
+    const want = done && done.parts;
+    if (!Array.isArray(parts) || parts.length !== want) {
+      throw new Error(`the helper's answer came in ${(parts || []).length} of ${want} parts`);
+    }
+    const reply = JSON.parse(parts.join(""));
+    if (!reply || typeof reply !== "object" || Array.isArray(reply) ||
+        reply.rid !== done.rid || reply.event !== "done") {
+      throw new Error("the helper's answer in parts is not the reply to this request");
+    }
+    return reply;
+  }
+
+  const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix,
                 formatBytes, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
                 updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;

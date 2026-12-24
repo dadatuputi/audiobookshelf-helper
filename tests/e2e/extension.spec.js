@@ -140,6 +140,20 @@ function startAbs() {
             entities: [entity(BOOKS[1])], total: 1 }
         ]);
       }
+      if (req.url.startsWith("/api/libraries/libbig/items")) {
+        // A library of 5,000 books: a shelf too big for one message from the
+        // helper, which the browser would drop along with the connection.
+        return send({
+          results: Array.from({ length: 5000 }, (_, i) => ({
+            id: `big_${i}`, relPath: `Author ${i}/Book ${i}`, size: 123456789,
+            media: { numTracks: 12, duration: 45678.9,
+                     metadata: { title: `A Reasonably Long Book Title, Number ${i}`,
+                                 authorName: "Firstname Lastname, Other Author",
+                                 narratorName: "Some Narrator, Another Narrator",
+                                 seriesName: `A Series Name #${i % 7}` } }
+          }))
+        });
+      }
       if (req.url.includes("/items")) {
         // A second library, which has only Holes.
         const books = req.url.startsWith("/api/libraries/lib2/") ? BOOKS.filter((b) => b.id === "bk2") : BOOKS;
@@ -168,6 +182,12 @@ function startAbs() {
         rep.writeHead(200, { "Content-Type": "text/html" });
         return rep.end('<!doctype html><html><body><div id="page-wrapper"><div class="row">' +
                        '<h1>Both</h1><button>Play All</button></div></div></body></html>');
+      }
+      // A book's page: Play, and the row it sits in, which is where ours go.
+      if (req.url.startsWith("/item/")) {
+        rep.writeHead(200, { "Content-Type": "text/html" });
+        return rep.end('<!doctype html><html><body><div class="row">' +
+                       '<button class="abs-btn bg-success">Play</button></div></body></html>');
       }
       if (req.url.startsWith("/library/")) {
         rep.writeHead(200, { "Content-Type": "text/html" });
@@ -478,6 +498,23 @@ test.describe("full loop in a real browser", () => {
     await page.close();
   });
 
+  test("a library of 5,000 books reaches the extension whole", async () => {
+    // Over 1 MB as one message, which Chrome drops and closes the port on, so
+    // the helper sends it in parts and the background joins them.
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const ask = (msg) => page.evaluate((m) => chrome.runtime.sendMessage(m), msg);
+    const r = await ask({ type: "status", libraryId: "libbig", readTags: false, probe: true });
+    expect(r.error).toBeUndefined();
+    expect(r.ok).toBe(true);
+    expect(r.data.serverOnly).toHaveLength(5000);
+    expect(r.data.serverOnly[4999].title).toBe("A Reasonably Long Book Title, Number 4999");
+    // And the connection it came over is still up.
+    expect((await ask({ type: "status", readTags: false, probe: true })).data.serverOnly)
+      .toHaveLength(BOOKS.length);
+    await page.close();
+  });
+
   test("a row says who reads it and how long, and opens to say the rest", async () => {
     const page = await popupPage(env.ctx);
     const row = page.locator("#list li", { hasText: "Redwall" });
@@ -675,6 +712,68 @@ test.describe("full loop in a real browser", () => {
     await expect(btn).toHaveText(/ · \d+ of \d+ on it$/);
     expect(await btn.evaluate((el) => el.closest("#toolbar") !== null)).toBe(true);
     await lib.close();
+  });
+
+  /* A library page runs beside code the extension does not control, so what
+   * its content script can ask for is held to what that script needs. Sent
+   * here from the content script's own world on a real library tab, which is
+   * what Chrome reports to the background as a content-script sender. */
+  test("a library page's script is held to what the page needs", async () => {
+    const lib = await env.ctx.newPage();
+    await lib.goto(`${env.absUrl}/library/main`);
+    await expect(lib.locator("#absh-sync-btn")).toBeVisible({ timeout: 20_000 });
+    const opts = await env.ctx.newPage();
+    await opts.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const away = mkdtempSync(join(tmpdir(), "absh-away-"));
+    writeFileSync(join(away, "Keep.m4a"), "x");
+    try {
+      // Run in the content script's world on the library tab.
+      const tabOf = `${env.absUrl}/library/main`;
+      const ask = (msg) => opts.evaluate(async ({ url, msg }) => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || "").startsWith(url));
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: "ISOLATED", args: [msg],
+          func: (m) => chrome.runtime.sendMessage(m) });
+        return r.result;
+      }, { url: tabOf, msg });
+      const connect = () => opts.evaluate(async (url) => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || "").startsWith(url));
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: "ISOLATED",
+          func: () => new Promise((done) => {
+            const p = chrome.runtime.connect({ name: "absh" });
+            const t = setTimeout(() => done("open"), 2000);
+            p.onDisconnect.addListener(() => { clearTimeout(t); done("closed"); });
+            p.onMessage.addListener(() => { clearTimeout(t); done("answered"); });
+            p.postMessage({ type: "jobState", rid: 1 });
+          }) });
+        return r.result;
+      }, tabOf);
+
+      // What the page sends works from there.
+      expect((await ask({ type: "jobState" })).ok).toBe(true);
+      // What only the popup and Settings send does not.
+      for (const type of ["update", "permissionChanged", "pull", "push", "remove", "jobCancel", "devices"]) {
+        const r = await ask({ type, tag: "v0.0.1", names: ["Keep.m4a"], ids: ["bk1"], devicePath: away });
+        expect(r, type).toMatchObject({ ok: false });
+        expect(r.error, type).toMatch(/not allowed from a web page/);
+      }
+      expect(existsSync(join(away, "Keep.m4a"))).toBe(true);
+      // A player named by the page is not the one read: the saved one is,
+      // which is there, where the one named would be "not mounted".
+      const st = await ask({ type: "status", devicePath: join(away, "nowhere"), subdir: "..",
+                             readTags: false });
+      expect(st.ok, st.error).toBe(true);
+      // Nor can it open the popup's port, which streams a copy or an update.
+      const port = await connect();
+      expect(port).toBe("closed");
+      // The popup's own page still has all of it.
+      expect((await opts.evaluate(() => chrome.runtime.sendMessage({ type: "devices" }))).ok).toBe(true);
+    } finally {
+      rmSync(away, { recursive: true, force: true });
+      await opts.close();
+      await lib.close();
+    }
   });
 
   test("every cover says whether its book is on the player, and copies it if not", async () => {
@@ -1197,6 +1296,55 @@ test.describe("a job's failures", () => {
       items: BOOKS.map((b) => ({ key: b.id, ref: b.id, title: b.title, bytes: 2048 })) });
     expect(got).toEqual({ bk1: ["failed", "not in this library"], bk2: ["done", ""] });
     expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
+  });
+
+  /* Removed from a book's own page, a book goes through the queue like one
+   * removed in the popup: in turn behind a running copy, paused with it, and
+   * told to the popup and the toolbar icon. */
+  test("a removal from a book's page is queued, and the page shows how it went", async () => {
+    for (const f of deviceFiles(env.dev)) rmSync(join(env.dev, "AUDIOBOOKS", f), { recursive: true });
+    await run({ op: "pull", items: [{ key: "bk2", ref: "bk2", title: "Holes", bytes: 2048 }] });
+    expect(deviceFiles(env.dev)).toEqual(["Louis Sachar - Holes.m4a"]);
+    const page = await env.ctx.newPage();
+    try {
+      await page.goto(`${env.absUrl}/item/bk2`);
+      const box = page.locator("#absh-item");
+      await box.locator("button", { hasText: "Remove from" }).click({ timeout: 20_000 });
+      await box.locator("button", { hasText: "Yes, remove" }).click();
+      await expect(box.locator("button", { hasText: "Copy to" })).toBeVisible({ timeout: 20_000 });
+      expect(deviceFiles(env.dev)).toEqual([]);
+      const opts = await env.ctx.newPage();
+      await opts.goto(`chrome-extension://${EXT_ID}/options.html`);
+      const { data } = await opts.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }));
+      await opts.close();
+      expect(data.last).toMatchObject({ op: "remove",
+        items: [{ ref: "Louis Sachar - Holes.m4a", state: "done" }] });
+    } finally {
+      await page.close();
+    }
+  });
+
+  /* Both backends read no ids as "the whole library", so a job that names no
+   * book must never reach them. */
+  test("a job that names no book, or no known kind of work, is refused", async () => {
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      const add = (job) => page.evaluate((j) => chrome.runtime.sendMessage({ type: "jobAdd", ...j }), job);
+      for (const job of [{ op: "pull", items: [] }, { op: "pull" },
+                         { op: "pull", items: [{ key: "a", ref: "" }] },
+                         { op: "remove", items: [{ key: "a" }] },
+                         { op: "push", items: [{ key: "a", ref: 7 }] },
+                         { op: "wipe", items: [{ key: "a", ref: "bk1" }] }]) {
+        const r = await add(job);
+        expect(r.ok, JSON.stringify(job)).toBe(false);
+      }
+      const st = await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }));
+      expect(st.data.current).toBeNull();
+      expect(st.data.queue).toEqual([]);
+    } finally {
+      await page.close();
+    }
   });
 
   test("a removal that fails is not reported as removed", async () => {

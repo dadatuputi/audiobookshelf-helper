@@ -631,7 +631,7 @@ at a fixed path rather than the revision Playwright downloads.
 |---|---|
 | `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13: the bundles, the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its three Pythons in turn on one runner |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
-| `extension-unit` | vitest on node 20 / 22 |
+| `extension-unit` | vitest on node 22 / 24 |
 | `e2e` | Playwright, chromium (full loop) + firefox (DOM contract) |
 | `package` | the real release packaging, so a tag can't fail on it |
 
@@ -674,7 +674,17 @@ Once, before the first signed release:
 2. Add it as a repository secret named `RELEASE_SIGNING_KEY` (Settings →
    Secrets and variables → Actions → New repository secret).
 3. Run the **Pin release-signing key** workflow from the Actions tab. It
-   commits the key's public half to `absh/release_keys.py`.
+   opens a pull request adding the key's public half to
+   `absh/release_keys.py`; review and merge it. (If Actions may not open
+   pull requests in this repository, the run pushes the branch and links to
+   where to open it.)
+
+The jobs that read the key, and the store-publishing jobs, run in the
+`release` environment, so the key and the AMO/CWS credentials can be kept
+there (Settings → Environments → release) rather than as repository
+secrets, with a deployment rule allowing only `v*` tags and `main` (the pin
+workflow and dry runs run from `main`). A required reviewer is optional; it
+asks for an approval for each of those jobs in a release run.
 
 A tag build stops before building anything if the secret is missing or its key
 is not pinned, because a helper released without a trusted key can never

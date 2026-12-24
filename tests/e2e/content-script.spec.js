@@ -235,9 +235,14 @@ test.describe("content script behaviour", () => {
                                 { id: "li_2", title: "Two", size: 2 }] };
         }
         if (m.type === "tagsAsk") return { ask: false, write: false };
-        if (m.type === "jobAdd") return { current: null, queue: [], last: null };
-        if (m.type === "remove") return { errors: [] };
-        if (m.type === "push") return { errors: ["The library refused it"] };
+        // A removal is done at once; an upload fails, the library refusing it.
+        if (m.type === "jobAdd") {
+          if (m.op === "pull") return { current: null, queue: [], last: null };
+          const bad = m.op === "push";
+          return { current: null, queue: [], added: 1, last: { id: 1, op: m.op, error: "",
+            items: m.items.map((i) => ({ ...i, state: bad ? "failed" : "done",
+                                         ...(bad ? { error: "The library refused it" } : {}) })) } };
+        }
         return null;
       };
       window.browser = { runtime: {
@@ -275,7 +280,8 @@ test.describe("content script behaviour", () => {
     await page.addStyleTag({ content: readFileSync(resolve(root, "extension/src/content.css"), "utf8") });
     const panel = page.locator("#absh-panel");
     const row = panel.locator(".absh-panel-row", { hasText: "Lost" });
-    const removes = () => page.evaluate(() => SENT.filter((m) => m.type === "remove"));
+    const removes = () => page.evaluate(() =>
+      SENT.filter((m) => m.type === "remove" || (m.type === "jobAdd" && m.op === "remove")));
 
     // The ✕ says what it deletes and from where; a bare "✕" says neither.
     const del = row.getByRole("button", { name: "Delete Lost from the player" });
@@ -330,7 +336,55 @@ test.describe("content script behaviour", () => {
 
     await del.click();
     await row.getByRole("button", { name: "Yes, remove" }).click();
-    await expect.poll(removes).toEqual([{ type: "remove", names: ["Ann - Lost.m4a"] }]);
+    // Queued, as the popup queues one, not sent past the queue.
+    await expect.poll(removes).toMatchObject([{ type: "jobAdd", op: "remove",
+      items: [{ key: "Ann - Lost.m4a", ref: "Ann - Lost.m4a", title: "Lost" }] }]);
+  });
+
+  /* The page's own scripts share the DOM these buttons live in, and can
+   * click them with .click(). Only a person's click, or Playwright's, which
+   * the browser marks as trusted, may copy, upload, delete or save a choice. */
+  test("a click the page's own script makes does nothing", async ({ page }) => {
+    await shelfPage(page, [{ name: "Ann - Lost.m4a", title: "Lost", author: "Ann", bytes: 3e8 }]);
+    const row = page.locator("#absh-panel .absh-panel-row", { hasText: "Lost" });
+    const strip = page.locator("#book-card-0 .absh-badge");
+    await expect(strip).toHaveText("Copy to player");
+    const del = row.getByRole("button", { name: "Delete Lost from the player" });
+    const scripted = (loc) => loc.evaluate((el) => el.click());
+
+    await scripted(strip);
+    await scripted(row.getByRole("button", { name: "Upload" }));
+    await scripted(del);
+    await expect(row).not.toContainText("Delete from the player?");
+    // Asked by a person, then answered by the page: still nothing.
+    await del.click();
+    await scripted(row.getByRole("button", { name: "Yes, remove" }));
+    await page.waitForTimeout(300);
+    const acted = () => page.evaluate(() => SENT.filter((m) => m.type !== "status" && m.type !== "jobState"));
+    expect(await acted()).toEqual([]);
+
+    // A person's click still works.
+    await strip.click();
+    await expect.poll(async () => (await acted()).map((m) => m.type)).toEqual(["tagsAsk", "jobAdd"]);
+  });
+
+  test("the page's own script cannot answer the tags question, or tick its box", async ({ page }) => {
+    await groupPage(page, 40 * GB, { ask: true, write: false });
+    const box = page.locator("#absh-group");
+    await box.locator("button", { hasText: "Copy collection to" }).click();
+    await box.locator("button", { hasText: "Yes, copy 12 books" }).click();
+    const ask = page.locator("#absh-ask");
+    await expect(ask).toContainText("Embed Metadata");
+    // Ticked and answered by script: the question stays, nothing is sent.
+    await ask.locator("input[type=checkbox]").evaluate((cb) => { cb.checked = true; });
+    await ask.locator("button", { hasText: "Embed tags" }).evaluate((b) => b.click());
+    await expect(ask).toBeVisible();
+    // A person answers: the copy goes as they said, and the box the page
+    // ticked is not taken as "don't ask again".
+    await ask.locator("button", { hasText: "Copy as is" }).click();
+    await expect.poll(() => page.evaluate(() => SENT.find((m) => m.type === "jobAdd")))
+      .toMatchObject({ writeTags: false });
+    expect(await page.evaluate(() => SENT.some((m) => m.type === "tagsRemember"))).toBe(false);
   });
 
   /* Two libraries, and a helper that answers each by the library asked
@@ -362,7 +416,6 @@ test.describe("content script behaviour", () => {
         if (m.type === "group") return m.libraryId === "lib_2" ? ["li_8", "li_9"] : ["li_1"];
         if (m.type === "tagsAsk") return { ask: false, write: false };
         if (m.type === "jobAdd") return { current: null, queue: [], last: null };
-        if (m.type === "push") return { errors: [] };
         return null;
       };
       window.browser = { runtime: {
@@ -398,7 +451,8 @@ test.describe("content script behaviour", () => {
       .toMatchObject([{ op: "pull", libraryId: "lib_2", items: [{ ref: "li_8" }] }]);
     // An upload from the panel goes to the library the page shows.
     await page.locator("#absh-panel").getByRole("button", { name: "Upload" }).click();
-    await expect.poll(() => sent(page, "push")).toMatchObject([{ names: ["X.m4a"], libraryId: "lib_2" }]);
+    await expect.poll(async () => (await sent(page, "jobAdd")).filter((m) => m.op === "push"))
+      .toMatchObject([{ items: [{ ref: "X.m4a" }], libraryId: "lib_2" }]);
 
     // Moving to another library without a page load reads the player again, for it.
     await page.evaluate(() => {

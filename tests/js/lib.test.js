@@ -360,3 +360,64 @@ describe("storagePlan", () => {
     expect(p.after).toBe(14 * GB);
   });
 });
+
+/* The API key goes to the helper only with a request that reaches the server. */
+describe("helperSettings", () => {
+  const saved = { absUrl: "https://abs.example", apiKey: "secret", devicePath: "/media/p",
+                  subdir: "AUDIOBOOKS", libraryId: "lib1" };
+  it("gives the server and key to requests that talk to the server", () => {
+    for (const cmd of ["libraries", "folders", "group", "status", "pull", "push"]) {
+      expect(ABSH.helperSettings(cmd, saved)).toMatchObject({ absUrl: saved.absUrl, apiKey: "secret" });
+    }
+  });
+  it("keeps them from those that do not", () => {
+    for (const cmd of ["ping", "devices", "remove", "watch", "update", "update-check", "config"]) {
+      const s = ABSH.helperSettings(cmd, saved);
+      expect(s).not.toHaveProperty("apiKey");
+      expect(s).not.toHaveProperty("absUrl");
+      expect(s.devicePath).toBe("/media/p");
+    }
+  });
+  it("a ping still counts the server and key the extension holds as set", () => {
+    const reply = { configured: false, missing: ["absUrl (your Audiobookshelf URL)",
+                                                  "apiKey (Settings -> API Keys)"] };
+    expect(ABSH.pingConfigured(reply, saved)).toMatchObject({ configured: true, missing: [] });
+    const none = ABSH.pingConfigured(reply, { ...saved, apiKey: "" });
+    expect(none).toMatchObject({ configured: false, missing: ["apiKey (Settings -> API Keys)"] });
+    const player = ABSH.pingConfigured({ configured: false, missing: ["devicePath (where the player mounts)"] }, saved);
+    expect(player.configured).toBe(false);
+  });
+});
+
+describe("joinParts", () => {
+  /* What absh/host.py write_reply sends for a reply over the browser's 1 MB
+   * limit: slices of its JSON text, then a done that counts them. */
+  const split = (obj, size) => {
+    const text = JSON.stringify(obj);
+    const parts = [];
+    for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size));
+    return parts;
+  };
+
+  it("puts a 5,000-book shelf back together", () => {
+    const reply = { ok: true, event: "done", rid: 3,
+                    serverOnly: Array.from({ length: 5000 }, (_, i) => ({ id: `li_${i}`, title: `A Reasonably Long Book Title "${i}" \\ é`, author: "Firstname Lastname, Other Author", narrator: "Some Narrator, Another Narrator" })) };
+    const parts = split(reply, 262144);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(ABSH.joinParts(parts, { event: "done", rid: 3, parts: parts.length })).toEqual(reply);
+  });
+
+  it("refuses a count that does not match what arrived", () => {
+    const parts = split({ ok: true, event: "done", rid: 1 }, 4);
+    expect(() => ABSH.joinParts(parts.slice(1), { event: "done", rid: 1, parts: parts.length }))
+      .toThrow(/parts/);
+  });
+
+  it("refuses parts that do not make a reply to the same request", () => {
+    expect(() => ABSH.joinParts(['{"ok": tr'], { event: "done", rid: 1, parts: 1 })).toThrow();
+    const other = split({ ok: true, event: "done", rid: 2 }, 5);
+    expect(() => ABSH.joinParts(other, { event: "done", rid: 1, parts: other.length }))
+      .toThrow(/request/);
+    expect(() => ABSH.joinParts(["[1]"], { event: "done", rid: 1, parts: 1 })).toThrow();
+  });
+});

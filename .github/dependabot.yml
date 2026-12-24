@@ -1,13 +1,19 @@
 # Weekly update PRs, one per ecosystem per week (grouped), so CI and review
 # see each batch together. The workflows pin actions by commit SHA with the
 # tag in a comment; Dependabot updates both. npm covers the dev and test
-# tooling in package.json; the helper itself is standard-library Python.
+# tooling in package.json; pip covers the hash-pinned tools CI installs
+# (.github/ci-tools). The helper itself is standard-library Python.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    # New releases wait a week before a version update PR, so a
+    # compromised release is likelier to be caught and pulled first.
+    # Security updates are not delayed.
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -15,6 +21,23 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # New releases wait a week before a version update PR, so a
+    # compromised release is likelier to be caught and pulled first.
+    # Security updates are not delayed.
+    cooldown:
+      default-days: 7
     groups:
       npm:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /.github/ci-tools
+    schedule:
+      interval: weekly
+    # New releases wait a week before a version update PR, so a
+    # compromised release is likelier to be caught and pulled first.
+    # Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      ci-tools:
         patterns: ["*"]

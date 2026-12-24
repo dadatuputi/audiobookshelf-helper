@@ -17,9 +17,9 @@
     "lint:chrome": "addons-linter extension/dist/chrome"
   },
   "devDependencies": {
-    "@playwright/test": "^1.47.0",
-    "addons-linter": "^7.0.0",
-    "vitest": "^2.1.0",
-    "web-ext": "^8.3.0"
+    "@playwright/test": "^1.66.0",
+    "addons-linter": "^10.18.0",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.10.0"
   }
 }
