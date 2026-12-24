@@ -18,7 +18,7 @@ from . import device as device_mod
 from . import devices as devices_mod
 from . import sync as sync_mod
 from . import tags as tags_mod
-from .abs_api import AbsError, Client
+from .abs_api import AbsError, Client, key_in_clear
 from .naming import human
 
 BOLD, DIM, GREEN, YELLOW, RED, RESET = (
@@ -453,6 +453,10 @@ def cmd_doctor(args, cfg):
         except AbsError as e:
             print(f"server      {cfg['absUrl']}  {paint('FAILED', RED)}\n            {e}")
             ok = False
+        if key_in_clear(cfg["absUrl"]):
+            # A warning, not a failure: home servers on plain http are common.
+            print(paint("            plain http: the API key travels unencrypted on the "
+                        "network; use https if the server has it", YELLOW))
     else:
         print(paint("server      not configured", YELLOW))
         ok = False

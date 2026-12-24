@@ -1794,6 +1794,66 @@ async function optionsPage(ctx) {
   return page;
 }
 
+/* Plain http to a server on another machine is allowed - home networks are
+ * full of them - but the API key then crosses the network readable. Both
+ * places that name the server say so. */
+test.describe("a server reached over plain http", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension");
+
+  let ctx;
+  const shot = async (loc, name) => {
+    if (!process.env.ABSH_SHOTS) return;
+    await loc.page().emulateMedia({ colorScheme: "light" });
+    await loc.screenshot({ path: join(process.env.ABSH_SHOTS, `${name}.png`) });
+    await loc.page().emulateMedia({ colorScheme: "dark" });
+    await loc.screenshot({ path: join(process.env.ABSH_SHOTS, `${name}-dark.png`) });
+    await loc.page().emulateMedia({ colorScheme: "light" });
+  };
+
+  test.beforeAll(async () => {
+    ctx = await launch(makeProfile(null));
+    const { dev } = makeLibrary();
+    await (await configure(ctx, { absUrl: "http://media.example:13378", dev })).close();
+  });
+
+  test.afterAll(async () => { await ctx?.close(); });
+
+  test("Settings and the popup say the key travels unencrypted", async () => {
+    const page = await optionsPage(ctx);
+    await expect(page.locator("#sum-server")).toContainText("key sent unencrypted");
+    await expect(page.locator("#sec-server")).toHaveAttribute("data-state", "warn");
+    await expect(page.locator("#clearWarn")).toContainText("unencrypted");
+    await shot(page.locator("#sec-server"), "options-server-http");
+
+    // Typing an https address takes the warning away before it is saved.
+    await page.fill("#absUrl", "https://media.example");
+    await expect(page.locator("#clearWarn")).toHaveText("");
+    await page.fill("#absUrl", "http://localhost:13378");
+    await expect(page.locator("#clearWarn")).toHaveText("");
+    await page.close();
+
+    const pop = await ctx.newPage();
+    await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+    await expect(pop.locator("#libPlain")).toHaveText("Unencrypted http", { timeout: 20_000 });
+    await shot(pop.locator(".ends"), "popup-server-http");
+    await pop.close();
+  });
+
+  test("a server on this computer, or on https, gets no warning", async () => {
+    const page = await optionsPage(ctx);
+    for (const absUrl of ["https://media.example", "http://127.0.0.1:13378"]) {
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), absUrl);
+      const pop = await ctx.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#libName")).toHaveText(new URL(absUrl).host);
+      await expect(pop.locator("#libPlain")).toHaveText("");
+      await pop.close();
+    }
+    await page.close();
+  });
+});
+
 /* This repository is a git checkout, so the helper every other test runs is
  * one that must not update itself - the state every developer is in. */
 test.describe("the helper's version, from a checkout", () => {

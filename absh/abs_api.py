@@ -11,6 +11,7 @@ than silently emptying the book list.
 """
 import base64
 import io
+import ipaddress
 import json
 import mimetypes
 import os
@@ -169,6 +170,25 @@ def _origin(url):
     except ValueError:
         return None
     return scheme, (u.hostname or "").lower(), port
+
+
+def key_in_clear(url):
+    """Whether the API key goes to this server unencrypted: plain http to any
+    host but this computer (127.0.0.0/8, ::1, localhost names per RFC 6761).
+
+    Allowed - a server on the home network is often reached over plain http -
+    but anyone on that network can read the key, so doctor says so. The
+    extension draws the same line (extension/src/lib.js keyInClear)."""
+    u = urllib.parse.urlsplit(str(url or "").strip())
+    if u.scheme.lower() != "http" or not u.hostname:
+        return False
+    host = u.hostname.lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        return not ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return True
 
 
 def _keeps_key(old_url, new_url):
