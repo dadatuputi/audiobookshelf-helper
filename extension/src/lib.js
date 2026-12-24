@@ -272,7 +272,27 @@
              url: `https://github.com/${repo}/blob/${ref}/README.md#sandboxed-browsers-on-linux` };
   }
 
-  const lib = { DEFAULTS, baseUrl, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix,
+  /** A reply the helper sent in parts, whole again.
+   *
+   *  The browsers drop any message from the helper over 1 MB, and a big
+   *  library's shelf is bigger, so the helper sends one that size as slices
+   *  of its JSON text and then a done that says how many (absh/host.py
+   *  write_reply). Anything short of every slice, or slices that do not make
+   *  one reply to this same request, is an error rather than half a shelf. */
+  function joinParts(parts, done) {
+    const want = done && done.parts;
+    if (!Array.isArray(parts) || parts.length !== want) {
+      throw new Error(`the helper's answer came in ${(parts || []).length} of ${want} parts`);
+    }
+    const reply = JSON.parse(parts.join(""));
+    if (!reply || typeof reply !== "object" || Array.isArray(reply) ||
+        reply.rid !== done.rid || reply.event !== "done") {
+      throw new Error("the helper's answer in parts is not the reply to this request");
+    }
+    return reply;
+  }
+
+  const lib = { DEFAULTS, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, libraryPattern, libraryPrefix,
                 formatBytes, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
                 updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;
