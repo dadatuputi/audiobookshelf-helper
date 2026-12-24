@@ -112,10 +112,11 @@ def latest(installed):
     try:
         listing = _get_json(url)
     except Exception as e:                      # network, HTTP error, bad JSON
-        raise update_mod.UpdateError(f"could not reach the release feed: {e}")
+        raise update_mod.UpdateError(f"could not reach the release feed: {e}",
+                                     reason="release feed")
     if not isinstance(listing, list):
         raise update_mod.UpdateError("the release feed answered with something "
-                                     "that is not a list of releases")
+                                     "that is not a list of releases", reason="release feed")
 
     stable_only = parse(installed) is not None and not is_prerelease(installed)
     best = None
@@ -130,5 +131,5 @@ def latest(installed):
     if best is None:
         raise update_mod.UpdateError(
             "no stable release has been published yet" if stable_only
-            else "no release has been published yet")
+            else "no release has been published yet", reason="release feed")
     return update_mod.find_release(best)

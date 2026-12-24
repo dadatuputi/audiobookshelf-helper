@@ -28,10 +28,13 @@ DOWNLOAD_TIMEOUT = 900  # a whole audiobook over a slow LAN
 class AbsError(RuntimeError):
     """Anything the server refused, with enough context to act on."""
 
-    def __init__(self, message, status=None, path=None, detail=None):
+    def __init__(self, message, status=None, path=None, detail=None, reason=None):
         super().__init__(message)
         self.status = status
         self.path = path
+        # A fixed word for a failure with no status, for the action log,
+        # which never takes the message: it can hold the server's address.
+        self.reason = reason
         # The body the server sent with a refusal, as it sent it: some
         # statuses mean more than one thing, and only the body says which.
         self.detail = detail
@@ -91,7 +94,7 @@ class _MultipartBody:
                 # Content-Length is already promised; sending fewer bytes would
                 # leave the server waiting and then reject a truncated book.
                 raise AbsError(f"{self._segments[self._i][0]} changed size "
-                               "while it was being uploaded")
+                               "while it was being uploaded", reason="file changed")
             out.append(block)
             self._left -= n
             if want is not None:
@@ -282,7 +285,8 @@ class Client:
             raise AbsError(f"Audiobookshelf {path} responded {e.code}{hint}. {detail}".strip(),
                            status=e.code, path=path, detail=detail)
         except urllib.error.URLError as e:
-            raise AbsError(f"cannot reach Audiobookshelf at {self.base}: {e.reason}", path=path)
+            raise AbsError(f"cannot reach Audiobookshelf at {self.base}: {e.reason}", path=path,
+                           reason="unreachable")
 
     def _json(self, path, **kw):
         with self._request(path, **kw) as r:

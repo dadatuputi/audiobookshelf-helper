@@ -55,7 +55,16 @@ REQUIRED = ("absh_host.py", "absh/__init__.py", "absh/host.py", "absh/version.py
 
 
 class UpdateError(Exception):
-    """Anything that should stop the update with a sentence the user can act on."""
+    """Anything that should stop the update with a sentence the user can act on.
+
+    `reason` is a fixed word or two for what kind of failure it was. The
+    action log records that, not the sentence: the sentence can name the
+    install's folder or carry a network error's words, and the log holds
+    names and kinds, never paths."""
+
+    def __init__(self, message, reason="failed"):
+        super().__init__(message)
+        self.reason = reason
 
 
 # Ceilings on what is read from the feed, all into memory. Each is many times
@@ -75,10 +84,11 @@ def _read_capped(r, limit, what):
     because the header is the sender's claim and the body is what arrives."""
     declared = (r.headers.get("Content-Length") or "").strip()
     if declared.isdigit() and int(declared) > limit:
-        raise UpdateError(f"{what} is {int(declared)} bytes, over the {limit}-byte limit")
+        raise UpdateError(f"{what} is {int(declared)} bytes, over the {limit}-byte limit",
+                          reason="too large")
     raw = r.read(limit + 1)
     if len(raw) > limit:
-        raise UpdateError(f"{what} is over the {limit}-byte limit")
+        raise UpdateError(f"{what} is over the {limit}-byte limit", reason="too large")
     return raw
 
 
@@ -111,9 +121,10 @@ def find_release(tag=None):
     try:
         rel = _get(API + f"/repos/{REPO}/releases/tags/{tag}")
     except Exception as e:                          # network, 404, bad JSON
-        raise UpdateError(f"could not reach the release feed: {e}")
+        raise UpdateError(f"could not reach the release feed: {e}", reason="release feed")
     if not isinstance(rel, dict):
-        raise UpdateError("the release feed answered with something that is not a release")
+        raise UpdateError("the release feed answered with something that is not a release",
+                          reason="release feed")
     # Every signed release stays validly signed for good, so a feed that
     # answers a request for one tag with another release's genuine assets
     # would pass every check after this one - and an update to a newer tag
@@ -122,14 +133,15 @@ def find_release(tag=None):
     if rel.get("tag_name") != tag:
         raise UpdateError(
             f"asked for {tag}, the release feed answered with {rel.get('tag_name') or 'no tag'}; "
-            "refusing a release that is not the one requested")
+            "refusing a release that is not the one requested", reason="release feed")
 
     assets = [a for a in rel.get("assets", [])
               if a.get("name", "").startswith(ASSET_PREFIX)
               and a["name"].endswith(".zip")]
     if not assets:
         raise UpdateError(
-            f"release {rel.get('tag_name', '?')} has no {ASSET_PREFIX}*.zip to install")
+            f"release {rel.get('tag_name', '?')} has no {ASSET_PREFIX}*.zip to install",
+            reason="release feed")
     a = assets[0]
     by_name = {x.get("name"): x.get("browser_download_url")
                for x in rel.get("assets", [])}
@@ -211,7 +223,7 @@ def trusted_keys(root=None):
     except signing.SignatureError as e:
         raise UpdateError(
             f"cannot read the signing keys this copy trusts ({e}); reinstall it "
-            f"from {RELEASES_PAGE}")
+            f"from {RELEASES_PAGE}", reason="signing keys")
     if not keys:
         raise UpdateError(
             "this copy pins no release-signing key, so it cannot tell a genuine "
@@ -220,7 +232,7 @@ def trusted_keys(root=None):
             "`python3 install.py` from it "
             "instead. (Maintainers: add the RELEASE_SIGNING_KEY secret and run the "
             "\"Pin release-signing key\" workflow, which pins its key in "
-            "absh/release_keys.py.)")
+            "absh/release_keys.py.)", reason="signing keys")
     return keys
 
 
@@ -241,14 +253,16 @@ def verify_release(rel, root=None):
             f"release {tag} is not signed (it has no {missing}), so this copy will "
             "not install it. If it was published in the last few minutes, the "
             "signature may not be attached yet - try again later. Releases from "
-            f"before signing began can only be installed by hand from {RELEASES_PAGE}.")
+            f"before signing began can only be installed by hand from {RELEASES_PAGE}.",
+            reason="unsigned")
     try:
         manifest = _get(rel["manifest_url"], binary=True, limit=MAX_SIGNED,
                         what=signing.MANIFEST_NAME)
         signature = _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
                          what=signing.SIGNATURE_NAME)
     except Exception as e:
-        raise UpdateError(f"could not download release {tag}'s signature: {e}")
+        raise UpdateError(f"could not download release {tag}'s signature: {e}",
+                          reason="download")
 
     try:
         kid = signing.verify(manifest, signature, keys)
@@ -257,17 +271,17 @@ def verify_release(rel, root=None):
         raise UpdateError(
             f"release {tag} failed its signature check: {e}. It will not be "
             "installed. If you trust it anyway, install it by hand from "
-            f"{RELEASES_PAGE} - this command will not.")
+            f"{RELEASES_PAGE} - this command will not.", reason="signature")
     if signed_tag != tag:
         # A genuine manifest from one release attached to another: the
         # signature is real, the claim it is making here is not.
         raise UpdateError(
             f"release {tag} carries a signed manifest for {signed_tag}; refusing "
-            "a signature that belongs to a different release")
+            "a signature that belongs to a different release", reason="signature")
     if rel["name"] not in digests:
         raise UpdateError(
             f"the signed manifest for {tag} does not list {rel['name']}, so "
-            "there is nothing signed to install")
+            "there is nothing signed to install", reason="signature")
     return {"sha256": digests[rel["name"]], "key": kid}
 
 
@@ -288,7 +302,8 @@ def _extract(zip_path, dest):
         for info in z.infolist():
             target = (dest / info.filename).resolve()
             if not str(target).startswith(str(dest.resolve()) + os.sep):
-                raise UpdateError(f"archive entry escapes the install: {info.filename}")
+                raise UpdateError(f"archive entry escapes the install: {info.filename}",
+                                  reason="bad archive")
         z.extractall(dest)
         if os.name == "posix":
             for info in z.infolist():
@@ -298,7 +313,7 @@ def _extract(zip_path, dest):
                     target.chmod(target.stat().st_mode | execs)
     missing = [f for f in REQUIRED if not (dest / f).is_file()]
     if missing:
-        raise UpdateError(f"archive is missing {', '.join(missing)}")
+        raise UpdateError(f"archive is missing {', '.join(missing)}", reason="bad archive")
     return dest
 
 
@@ -380,7 +395,7 @@ def apply(tag=None, root=None, on_step=lambda _m: None):
     try:
         out = _apply(tag, root, on_step)
     except UpdateError as e:
-        actionlog.record("update failed", tag=tag, why=str(e))
+        actionlog.record("update failed", tag=tag, why=e.reason)
         raise
     if out["updated"]:
         actionlog.record("update", installed=out["latest"], replaced=out["current"])
@@ -398,7 +413,7 @@ def _apply(tag, root, on_step):
     root = root or install_root()
     why = refuse_reason(root)
     if why:
-        raise UpdateError(why)
+        raise UpdateError(why, reason="not updatable")
 
     from . import releases       # here, not at the top: it imports this module
     current = installed_release(root)
@@ -423,14 +438,14 @@ def _apply(tag, root, on_step):
         blob = _get(rel["url"], binary=True, timeout=120, limit=MAX_ARCHIVE,
                     what=rel["name"])
     except Exception as e:
-        raise UpdateError(f"could not download {rel['name']}: {e}")
+        raise UpdateError(f"could not download {rel['name']}: {e}", reason="download")
 
     got = hashlib.sha256(blob).hexdigest()
     if got != signed["sha256"]:
         raise UpdateError(
             f"downloaded bytes do not match the digest in the signed manifest "
             f"({got[:12]}… vs {signed['sha256'][:12]}…) - this is not the "
-            "archive that was signed, so it will not be installed")
+            "archive that was signed, so it will not be installed", reason="digest mismatch")
     on_step("archive matches the signed manifest")
 
     work = Path(tempfile.mkdtemp(prefix="absh-update-"))
@@ -488,8 +503,10 @@ def _apply(tag, root, on_step):
                 raise UpdateError(
                     f"{problem}, and could not put the previous version back "
                     f"either ({e}). The previous files are in {backup} - copy "
-                    f"them over {root}, or run install.py from a release")
-            raise UpdateError(f"{problem} - put the previous version back")
+                    f"them over {root}, or run install.py from a release",
+                    reason="rollback failed")
+            raise UpdateError(f"{problem} - put the previous version back",
+                              reason="rolled back")
     finally:
         if not keep_work:
             shutil.rmtree(work, ignore_errors=True)

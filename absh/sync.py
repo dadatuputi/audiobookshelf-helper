@@ -1018,8 +1018,10 @@ def push_entry(client, entry, opts, report, emit=_noop):
     except AbsError as e:
         report.fail(title, f"upload failed - {e}")
         # The status alone: the error's words can carry the server's address,
-        # which the log never holds.
-        actionlog.record("push failed", title=title, library=library_id, status=e.status)
+        # which the log never holds. Without one, a fixed word for what went
+        # wrong ("unreachable"), so the line still says something.
+        actionlog.record("push failed", title=title, library=library_id,
+                         status=e.status or e.reason or "failed")
         return None
 
     actionlog.record("push", title=title, files=[n for n, _ in files], library=library_id,
