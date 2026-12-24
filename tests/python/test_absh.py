@@ -951,6 +951,57 @@ class TestIndexWrites(DeviceBase):
         self.assertFalse((self.dev / ".absh" / "index.json").exists())
 
 
+@unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt",
+                     "making a link needs an administrator on Windows")
+class TestLinksOnThePlayer(DeviceBase):
+    """A link in the books folder is not a book. Followed, one to a file
+    elsewhere - ~/.config/absh/config.json, say - was listed as a track,
+    read for tags and uploaded by push. Chrome's folder mode never sees a
+    link, so skipping them is also what it does."""
+
+    def setUp(self):
+        super().setUp()
+        self.books = self.dev / "AUDIOBOOKS"
+        self.secret = self.tmp / "secret.mp3"
+        self.secret.write_bytes(b"not the player's")
+        (self.tmp / "elsewhere").mkdir()
+        (self.tmp / "elsewhere" / "01.mp3").write_bytes(b"not the player's either")
+
+    def test_links_are_not_tracks_or_books(self):
+        book = self.books / "Book"
+        book.mkdir()
+        (book / "01.mp3").write_bytes(b"audio")
+        (book / "02.mp3").symlink_to(self.secret)
+        (book / "Disc 2").symlink_to(self.tmp / "elsewhere", target_is_directory=True)
+        (self.books / "Linked.mp3").symlink_to(self.secret)
+        (self.books / "Linked folder").symlink_to(self.tmp / "elsewhere",
+                                                  target_is_directory=True)
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertEqual([e["name"] for e in entries], ["Book"])
+        self.assertEqual([Path(p).name for p in entries[0]["paths"]], ["01.mp3"])
+        self.assertEqual((entries[0]["files"], entries[0]["bytes"]), (1, 5))
+
+    def test_push_does_not_upload_a_link(self):
+        book = self.books / "Book"
+        book.mkdir()
+        (book / "01.mp3").symlink_to(self.secret)
+        entry = {"name": "Book", "kind": "dir", "title": "Book",
+                 "paths": [str(book / "01.mp3")]}
+        rep = sync.push(self.client, [entry], dict(self.opts, libraryId="l", folderId="f"))
+        self.assertEqual(self.client.uploads, [])
+        self.assertEqual(len(rep["errors"]), 1)
+
+    def test_a_fifo_is_not_a_track(self):
+        book = self.books / "Book"
+        book.mkdir()
+        (book / "01.mp3").write_bytes(b"audio")
+        os.mkfifo(book / "02.mp3")
+        os.mkfifo(self.books / "Pipe.mp3")
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertEqual([e["name"] for e in entries], ["Book"])
+        self.assertEqual(entries[0]["files"], 1)
+
+
 class TestUnplugged(DeviceBase):
     """A player unplugged mid-copy: nothing half-written under a real name,
     the rest of the run reported rather than failed, and a cut-off book

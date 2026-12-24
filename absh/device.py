@@ -12,7 +12,9 @@ counts as device_only once all three have failed to find it on the server -
 otherwise a tagging quirk would offer to upload a book the server already has.
 """
 import math
+import os
 import shutil
+import stat
 from pathlib import Path
 
 from . import index as index_mod
@@ -35,11 +37,27 @@ def hidden(rel):
     return any(part.startswith(".") for part in Path(rel).parts)
 
 
+def regular(p):
+    """Whether `p` is a plain file in its own right: not a link, which could
+    lead anywhere on this machine - a link to ~/.config was listed as a track,
+    read for tags and uploaded by push - and not a pipe or a device. Chrome's
+    folder mode never sees a link either, so the two list the same books."""
+    try:
+        return stat.S_ISREG(os.lstat(p).st_mode)
+    except OSError:
+        return False
+
+
 def _dir_stats(d):
+    """Every plain file under folder `d`, at any depth, without going
+    through a linked folder."""
+    found = []
+    for top, dirs, names in os.walk(d, followlinks=False):
+        found += [Path(top) / n for n in names]
     total = count = 0
     files = []
-    for p in sorted(d.rglob("*")):
-        if p.is_file() and not hidden(p.relative_to(d)):
+    for p in sorted(found):
+        if regular(p) and not hidden(p.relative_to(d)):
             size = p.stat().st_size
             total += size
             count += 1
@@ -82,7 +100,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
     idx = index_mod.load(device_path).get("entries", {})
     out = []
     for p in sorted(root.iterdir()):
-        if p.name.startswith(".") or p.name == INDEX_DIRNAME:
+        if p.name.startswith(".") or p.name == INDEX_DIRNAME or p.is_symlink():
             continue
         if p.is_dir():
             size, count, files = _dir_stats(p)
@@ -90,7 +108,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
                 continue
             entry = {"name": p.name, "kind": "dir", "bytes": size,
                      "files": count, "paths": [str(f) for f in files]}
-        elif p.is_file() and p.suffix.lower() in AUDIO_EXT:
+        elif regular(p) and p.suffix.lower() in AUDIO_EXT:
             entry = {"name": p.name, "kind": "file", "bytes": p.stat().st_size,
                      "files": 1, "paths": [str(p)]}
         else:

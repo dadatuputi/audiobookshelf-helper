@@ -26,7 +26,7 @@ from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
-from .device import device_root, stale
+from .device import device_root, regular, stale
 from .naming import AUDIO_EXT, MAX_NAME, clean, fit, free_name, out_ext, source_ext, target_name
 
 
@@ -880,7 +880,9 @@ def push_entry(client, entry, opts, report, emit=_noop):
         return None
 
     paths = [Path(p) for p in entry.get("paths", [])]
-    paths = [p for p in paths if p.is_file()]
+    # Only plain files: a link put there since the look could lead anywhere
+    # on this machine, and what it leads to would be uploaded.
+    paths = [p for p in paths if regular(p)]
     if not paths:
         report.fail(title, "no audio files found on the device")
         return None
