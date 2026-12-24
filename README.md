@@ -636,7 +636,7 @@ at a fixed path rather than the revision Playwright downloads.
 |---|---|
 | `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13: the bundles, the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its three Pythons in turn on one runner |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
-| `extension-unit` | vitest on node 20 / 22 |
+| `extension-unit` | vitest on node 22 / 24 |
 | `e2e` | Playwright, chromium (full loop) + firefox (DOM contract) |
 | `package` | the real release packaging, so a tag can't fail on it |
 
