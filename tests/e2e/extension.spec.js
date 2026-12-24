@@ -140,6 +140,20 @@ function startAbs() {
             entities: [entity(BOOKS[1])], total: 1 }
         ]);
       }
+      if (req.url.startsWith("/api/libraries/libbig/items")) {
+        // A library of 5,000 books: a shelf too big for one message from the
+        // helper, which the browser would drop along with the connection.
+        return send({
+          results: Array.from({ length: 5000 }, (_, i) => ({
+            id: `big_${i}`, relPath: `Author ${i}/Book ${i}`, size: 123456789,
+            media: { numTracks: 12, duration: 45678.9,
+                     metadata: { title: `A Reasonably Long Book Title, Number ${i}`,
+                                 authorName: "Firstname Lastname, Other Author",
+                                 narratorName: "Some Narrator, Another Narrator",
+                                 seriesName: `A Series Name #${i % 7}` } }
+          }))
+        });
+      }
       if (req.url.includes("/items")) {
         // A second library, which has only Holes.
         const books = req.url.startsWith("/api/libraries/lib2/") ? BOOKS.filter((b) => b.id === "bk2") : BOOKS;
@@ -475,6 +489,23 @@ test.describe("full loop in a real browser", () => {
     await expect(page.locator("#status")).toContainText("helper ok", { timeout: 20_000 });
     await expect(page.locator("#list li")).toHaveCount(BOOKS.length, { timeout: 20_000 });
     await expect(page.locator("#n-server")).toHaveText(String(BOOKS.length));
+    await page.close();
+  });
+
+  test("a library of 5,000 books reaches the extension whole", async () => {
+    // Over 1 MB as one message, which Chrome drops and closes the port on, so
+    // the helper sends it in parts and the background joins them.
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    const ask = (msg) => page.evaluate((m) => chrome.runtime.sendMessage(m), msg);
+    const r = await ask({ type: "status", libraryId: "libbig", readTags: false, probe: true });
+    expect(r.error).toBeUndefined();
+    expect(r.ok).toBe(true);
+    expect(r.data.serverOnly).toHaveLength(5000);
+    expect(r.data.serverOnly[4999].title).toBe("A Reasonably Long Book Title, Number 4999");
+    // And the connection it came over is still up.
+    expect((await ask({ type: "status", readTags: false, probe: true })).data.serverOnly)
+      .toHaveLength(BOOKS.length);
     await page.close();
   });
 

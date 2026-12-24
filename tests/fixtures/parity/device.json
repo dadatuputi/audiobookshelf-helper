@@ -1002,6 +1002,186 @@
   },
   {
    "expect": {
+    "both": [
+     {
+      "itemId": "li_w",
+      "matchedBy": "id",
+      "name": "Time a fraction.m4a"
+     },
+     {
+      "itemId": "li_r",
+      "matchedBy": "id",
+      "name": "Time text.m4a"
+     },
+     {
+      "itemId": "li_h",
+      "matchedBy": "id",
+      "name": "Time true.m4a"
+     }
+    ],
+    "deviceOnly": [
+     "Id a list.m4a",
+     "Id a number.m4a",
+     "Id empty.m4a"
+    ],
+    "index": {
+     "Id a list.m4a": {
+      "itemId": [
+       "li_r"
+      ],
+      "subdir": "AUDIOBOOKS",
+      "title": "L"
+     },
+     "Id a number.m4a": {
+      "itemId": 7,
+      "subdir": "AUDIOBOOKS",
+      "title": "N"
+     },
+     "Id empty.m4a": {
+      "itemId": "",
+      "subdir": "AUDIOBOOKS",
+      "title": "E"
+     },
+     "Time a fraction.m4a": {
+      "itemId": "li_w",
+      "itemUpdatedAt": 5.5,
+      "subdir": "AUDIOBOOKS",
+      "title": "F"
+     },
+     "Time text.m4a": {
+      "itemId": "li_r",
+      "itemUpdatedAt": "x",
+      "subdir": "AUDIOBOOKS",
+      "title": "T"
+     },
+     "Time true.m4a": {
+      "itemId": "li_h",
+      "itemUpdatedAt": true,
+      "subdir": "AUDIOBOOKS",
+      "title": "B"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": null,
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Id a list.m4a",
+      "paths": [
+       "AUDIOBOOKS/Id a list.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "L"
+     },
+     {
+      "author": "",
+      "bytes": 4,
+      "files": 1,
+      "itemId": null,
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Id a number.m4a",
+      "paths": [
+       "AUDIOBOOKS/Id a number.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "N"
+     },
+     {
+      "author": "",
+      "bytes": 5,
+      "files": 1,
+      "itemId": null,
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Id empty.m4a",
+      "paths": [
+       "AUDIOBOOKS/Id empty.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "E"
+     },
+     {
+      "author": "",
+      "bytes": 8,
+      "files": 1,
+      "itemId": "li_w",
+      "itemUpdatedAt": 5.5,
+      "kind": "file",
+      "name": "Time a fraction.m4a",
+      "paths": [
+       "AUDIOBOOKS/Time a fraction.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "F"
+     },
+     {
+      "author": "",
+      "bytes": 6,
+      "files": 1,
+      "itemId": "li_r",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Time text.m4a",
+      "paths": [
+       "AUDIOBOOKS/Time text.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "T"
+     },
+     {
+      "author": "",
+      "bytes": 7,
+      "files": 1,
+      "itemId": "li_h",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Time true.m4a",
+      "paths": [
+       "AUDIOBOOKS/Time true.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "B"
+     }
+    ],
+    "serverOnly": [
+     "li_t",
+     "li_m",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "ids and times that are not ids and times",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IklkIGEgbGlzdC5tNGEiOiB7Iml0ZW1JZCI6IFsibGlfciJdLCAidGl0bGUiOiAiTCJ9LCAiSWQgYSBudW1iZXIubTRhIjogeyJpdGVtSWQiOiA3LCAidGl0bGUiOiAiTiJ9LCAiSWQgZW1wdHkubTRhIjogeyJpdGVtSWQiOiAiIiwgInRpdGxlIjogIkUifSwgIlRpbWUgdGV4dC5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9yIiwgInRpdGxlIjogIlQiLCAiaXRlbVVwZGF0ZWRBdCI6ICJ4In0sICJUaW1lIHRydWUubTRhIjogeyJpdGVtSWQiOiAibGlfaCIsICJ0aXRsZSI6ICJCIiwgIml0ZW1VcGRhdGVkQXQiOiB0cnVlfSwgIlRpbWUgYSBmcmFjdGlvbi5tNGEiOiB7Iml0ZW1JZCI6ICJsaV93IiwgInRpdGxlIjogIkYiLCAiaXRlbVVwZGF0ZWRBdCI6IDUuNX19fQ==",
+    "AUDIOBOOKS/Id a list.m4a": "HyYt",
+    "AUDIOBOOKS/Id a number.m4a": "HyYtNA==",
+    "AUDIOBOOKS/Id empty.m4a": "HyYtNDs=",
+    "AUDIOBOOKS/Time a fraction.m4a": "HyYtNDtCSVA=",
+    "AUDIOBOOKS/Time text.m4a": "HyYtNDtC",
+    "AUDIOBOOKS/Time true.m4a": "HyYtNDtCSQ=="
+   }
+  },
+  {
+   "expect": {
     "both": [],
     "deviceOnly": [
      "x.mp3"

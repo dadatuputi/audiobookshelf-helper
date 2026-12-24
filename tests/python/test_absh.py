@@ -22,6 +22,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from absh import atomic                        # noqa: E402
 from absh import config as config_mod          # noqa: E402
 from absh import device as device_mod          # noqa: E402
 from absh import index as index_mod            # noqa: E402
@@ -316,8 +317,23 @@ class TestTags(unittest.TestCase):
         self.assertEqual(t["title"], "")
         self.assertLessEqual(n, 14)
 
-    def test_reader_is_reported(self):
-        self.assertIn(tags.available(), ("mutagen", "builtin"))
+    def test_the_built_in_readers_are_used_wherever_mutagen_is_installed(self):
+        """With mutagen used when it happened to be installed, a book was
+        matched one way on one machine, another way on the next, and a
+        third way in Chrome's folder mode. The built-in readers are what
+        all of them have."""
+        p = self.tmp / "book.m4b"
+        p.write_bytes(mp4("Holes", "Louis Sachar"))
+        fake = mock.MagicMock()
+        fake.File.return_value.tags = {"title": ["Something else"], "artist": ["Nobody"]}
+        with mock.patch.dict(sys.modules, {"mutagen": fake}):
+            fresh = importlib.reload(tags)
+            got = fresh.read(p)
+            reader = fresh.available()
+        importlib.reload(tags)
+        self.assertEqual((got["title"], got["author"]), ("Holes", "Louis Sachar"))
+        self.assertEqual(reader, "builtin")
+        fake.File.assert_not_called()
 
 
 # ------------------------------------------------------------- abs_api
@@ -862,6 +878,25 @@ class TestPullAndMatch(DeviceBase):
             self.assertEqual(sync.already_on_device(self.opts, ITEMS[0]),
                              "Brian Jacques - Redwall.m4a")
 
+    def test_a_record_with_an_odd_id_or_time_does_not_fail_the_status(self):
+        """The index is the player's own file. An id that is a list could not
+        be looked up and a time that is text could not be compared, and
+        either one failed the whole status, every book with it."""
+        books = self.dev / "AUDIOBOOKS"
+        for n in ("A.m4a", "B.m4a", "C.m4a", "D.m4a"):
+            (books / n).write_bytes(b"x")
+        index_mod.save(str(self.dev), {"entries": {
+            "A.m4a": {"itemId": ["li_1"], "title": "A", "itemUpdatedAt": True},
+            "B.m4a": {"itemId": "li_1", "title": "B", "itemUpdatedAt": "x"},
+            "C.m4a": {"itemId": "", "title": "C", "itemUpdatedAt": [5]},
+            "D.m4a": {"itemId": 7, "title": "D", "itemUpdatedAt": 5.5}}})
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS", read_tags=False)
+        self.assertEqual([(e["itemId"], e["itemUpdatedAt"]) for e in entries],
+                         [(None, 0), ("li_1", 0), (None, 0), (None, 5.5)])
+        st = device_mod.status(str(self.dev), "AUDIOBOOKS",
+                               [dict(ITEMS[0], updatedAt=9)], read_tags=False)
+        self.assertEqual([(b["name"], b["stale"]) for b in st["both"]], [("B.m4a", False)])
+
     def test_non_audio_clutter_is_ignored(self):
         (self.dev / "AUDIOBOOKS" / "player.db").write_bytes(b"x")
         (self.dev / "AUDIOBOOKS" / "cover.jpg").write_bytes(b"x")
@@ -890,6 +925,96 @@ class TestPullAndMatch(DeviceBase):
         self.assertEqual([Path(p).name for p in entry["paths"]], ["01.m4a"])
         self.assertEqual((entry["files"], entry["author"]), (1, "Some Author"))
         self.assertEqual(entry["bytes"], (d / "01.m4a").stat().st_size)
+
+
+class TestIndexWrites(DeviceBase):
+    """On Windows a virus scanner looking at the index it just saw change
+    holds it open, and the swap that saves it fails for a moment. Given up
+    at once, the record was lost without a word and the book was copied
+    again in full next time."""
+
+    def test_a_held_index_is_retried(self):
+        real = os.replace
+        calls = []
+
+        def replace(src, dst, *a, **kw):
+            calls.append(dst)
+            if len(calls) < 3:
+                raise PermissionError(13, "The process cannot access the file")
+            return real(src, dst, *a, **kw)
+        with mock.patch.object(os, "replace", replace), \
+                mock.patch.object(atomic.time, "sleep"):
+            self.assertTrue(index_mod.save(str(self.dev), {"entries": {"A.m4a": {}}}))
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["A.m4a"])
+        self.assertEqual([p.name for p in (self.dev / ".absh").iterdir()], ["index.json"])
+
+    def test_an_index_that_cannot_be_saved_is_a_note_on_the_book(self):
+        real = os.replace
+
+        def replace(src, dst, *a, **kw):
+            if Path(dst).name == "index.json":
+                raise PermissionError(13, "The process cannot access the file")
+            return real(src, dst, *a, **kw)
+        with mock.patch.object(os, "replace", replace), mock.patch.object(atomic.time, "sleep"):
+            rep = sync.pull(self.client, [ITEMS[0]], self.opts)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual(rep["copied"], 1)
+        self.assertEqual(len(rep["notes"]), 1)
+        self.assertIn("index", rep["notes"][0])
+        self.assertIn("li_1", rep["noted"])
+        self.assertFalse((self.dev / ".absh" / "index.json").exists())
+
+
+@unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt",
+                     "making a link needs an administrator on Windows")
+class TestLinksOnThePlayer(DeviceBase):
+    """A link in the books folder is not a book. Followed, one to a file
+    elsewhere - ~/.config/absh/config.json, say - was listed as a track,
+    read for tags and uploaded by push. Chrome's folder mode never sees a
+    link, so skipping them is also what it does."""
+
+    def setUp(self):
+        super().setUp()
+        self.books = self.dev / "AUDIOBOOKS"
+        self.secret = self.tmp / "secret.mp3"
+        self.secret.write_bytes(b"not the player's")
+        (self.tmp / "elsewhere").mkdir()
+        (self.tmp / "elsewhere" / "01.mp3").write_bytes(b"not the player's either")
+
+    def test_links_are_not_tracks_or_books(self):
+        book = self.books / "Book"
+        book.mkdir()
+        (book / "01.mp3").write_bytes(b"audio")
+        (book / "02.mp3").symlink_to(self.secret)
+        (book / "Disc 2").symlink_to(self.tmp / "elsewhere", target_is_directory=True)
+        (self.books / "Linked.mp3").symlink_to(self.secret)
+        (self.books / "Linked folder").symlink_to(self.tmp / "elsewhere",
+                                                  target_is_directory=True)
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertEqual([e["name"] for e in entries], ["Book"])
+        self.assertEqual([Path(p).name for p in entries[0]["paths"]], ["01.mp3"])
+        self.assertEqual((entries[0]["files"], entries[0]["bytes"]), (1, 5))
+
+    def test_push_does_not_upload_a_link(self):
+        book = self.books / "Book"
+        book.mkdir()
+        (book / "01.mp3").symlink_to(self.secret)
+        entry = {"name": "Book", "kind": "dir", "title": "Book",
+                 "paths": [str(book / "01.mp3")]}
+        rep = sync.push(self.client, [entry], dict(self.opts, libraryId="l", folderId="f"))
+        self.assertEqual(self.client.uploads, [])
+        self.assertEqual(len(rep["errors"]), 1)
+
+    def test_a_fifo_is_not_a_track(self):
+        book = self.books / "Book"
+        book.mkdir()
+        (book / "01.mp3").write_bytes(b"audio")
+        os.mkfifo(book / "02.mp3")
+        os.mkfifo(self.books / "Pipe.mp3")
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertEqual([e["name"] for e in entries], ["Book"])
+        self.assertEqual(entries[0]["files"], 1)
 
 
 class TestUnplugged(DeviceBase):
@@ -1009,6 +1134,42 @@ class TestMultiFileDownload(DeviceBase):
         rep = sync.pull(client, [ITEMS[0]], self.opts)
         self.assertEqual(rep["copied"], 0)
         self.assertIn("no audio files", rep["errors"][0])
+
+    def test_the_download_name_is_read_as_rfc_6266_says(self):
+        """filename* (RFC 5987) is decoded and wins over the plain fallback,
+        which Audiobookshelf fills with "?" for anything not ASCII."""
+        name = sync._download_name
+        self.assertEqual(name('attachment; filename="Redwall.m4b"'), "Redwall.m4b")
+        self.assertEqual(name("attachment; filename=\"Caf? .m4b\"; "
+                              "filename*=UTF-8''Caf%C3%A9%20.m4b"), "Caf\u00e9 .m4b")
+        self.assertEqual(name("attachment; filename*=utf-8''b%2Ezip; filename=\"b.m4b\""),
+                         "b.zip")
+        self.assertEqual(name("attachment; filename*=iso-8859-1'en'%A3.mp3"), "\u00a3.mp3")
+        self.assertEqual(name("attachment; filename=plain.mp3"), "plain.mp3")
+        self.assertIsNone(name(""))
+        self.assertIsNone(name("attachment"))
+
+    def test_an_encoded_name_keeps_its_extension(self):
+        client = FakeClient()
+        client.open_download = lambda item_id, timeout=None: FakeResponse(
+            mp4("Redwall", "Brian Jacques"),
+            {"Content-Type": "audio/mp4",
+             "Content-Disposition": "attachment; filename*=UTF-8''Redwall%2Em4b"})
+        rep = sync.pull(client, [ITEMS[0]], self.opts)
+        self.assertEqual(rep["errors"], [])
+        self.assertEqual([p.name for p in (self.dev / "AUDIOBOOKS").iterdir()],
+                         ["Brian Jacques - Redwall.m4a"])
+
+    def test_a_single_file_that_is_not_audio_fails_the_book(self):
+        for disp in ('attachment; filename="notes.txt"', "attachment", ""):
+            client = FakeClient()
+            client.open_download = lambda item_id, timeout=None, d=disp: FakeResponse(
+                b"<html>sign in</html>", {"Content-Type": "text/html", "Content-Disposition": d})
+            rep = sync.pull(client, [ITEMS[0]], self.opts)
+            self.assertEqual((rep["copied"], rep["books"]), (0, 0), disp)
+            self.assertIn("not an audio file", rep["errors"][0])
+            self.assertEqual(list((self.dev / "AUDIOBOOKS").iterdir()), [])
+            self.assertEqual(index_mod.load(str(self.dev))["entries"], {})
 
     def test_a_download_failure_is_reported_not_raised(self):
         class Broken(FakeClient):
@@ -1149,7 +1310,7 @@ class TestConfig(unittest.TestCase):
                 raise PermissionError(13, "The process cannot access the file")
             return real_replace(src, dst, *a, **kw)
         with mock.patch.object(config_mod.os, "replace", replace), \
-                mock.patch.object(config_mod.time, "sleep") as sleep:
+                mock.patch.object(atomic.time, "sleep") as sleep:
             config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
         self.assertEqual(len(calls), 3)
         self.assertEqual(sleep.call_count, 2)
@@ -1159,7 +1320,7 @@ class TestConfig(unittest.TestCase):
         self.path.write_text(json.dumps({"absUrl": "http://old"}))
         with mock.patch.object(config_mod.os, "replace",
                                side_effect=PermissionError(13, "locked")) as rep, \
-                mock.patch.object(config_mod.time, "sleep") as sleep:
+                mock.patch.object(atomic.time, "sleep") as sleep:
             with self.assertRaises(PermissionError):
                 config_mod.save({**config_mod.DEFAULTS, "absUrl": "http://x"}, path=self.path)
         self.assertGreater(rep.call_count, 1)
@@ -1360,6 +1521,17 @@ class TestPlatformRoots(unittest.TestCase):
         found = devices_mod._linux_roots(network={str(tmp / "nas")}, bases=[tmp])
         self.assertIn(tmp / "stick", found)
         self.assertNotIn(tmp / "nas", found)
+
+    def test_a_search_folder_inside_another_is_not_a_player(self):
+        """/media/$USER and /media are both searched, and /media/$USER is a
+        folder in /media: it was listed as a player itself."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        media = tmp / "media"
+        (media / "me" / "PLAYER").mkdir(parents=True)
+        (media / "STICK").mkdir()
+        found = devices_mod._linux_roots(network=set(), bases=[media / "me", media])
+        self.assertEqual(found, [media / "me" / "PLAYER", media / "STICK"])
 
     def test_cannot_tell_means_nothing_is_left_out(self):
         with mock.patch.object(devices_mod.subprocess, "run", side_effect=OSError("no mount")):
