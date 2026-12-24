@@ -1,9 +1,9 @@
 {
   "_comment": "The Audiobookshelf releases this extension supports, oldest to newest, and the two the real-server suite runs against on every push. oldest moves only by decision, with the reason in its commit: it is v2.26.0 because that release added API keys, which is how this extension connects. newest is moved by .github/workflows/upstream.yml when a new release passes the full suite. commits records the commit each end's tag named when it was tested; tests/real/setup.mjs checks its clone against it, because a tag is a name upstream can move.",
   "oldest": "v2.26.0",
-  "newest": "v2.39.0",
+  "newest": "v3.0.1",
   "commits": {
     "v2.26.0": "264ae928a9c1af620487488110eec816b14e23ec",
-    "v2.39.0": "59fedc7ebd3f1b623a335ec14736de6f6d8c0331"
+    "v3.0.1": "a77c777f792148efb6cca180c3dae3c80e61677b"
   }
 }
