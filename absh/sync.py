@@ -31,13 +31,25 @@ from . import embed
 from . import index as index_mod
 from . import tags as tags_mod
 from .abs_api import AbsError
-from .device import books_subdir, device_root, regular, stale
+from .device import books_subdir, device_root, is_link, refuse_links, regular, stale
 from .naming import (AUDIO_EXT, MAX_NAME, clean, fit, free_name, nfc, out_ext, size,
                      source_ext, target_name)
 
 
 def _noop(_ev):
     pass
+
+
+# Where the system has it, a file on the player is opened so that a link in
+# its place fails the open instead of being followed. Every path is checked
+# for links before it is written (device.refuse_links); this closes the
+# moment between that look and the open. Windows has no such flag, and there
+# the look alone stands.
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+def _no_follow(path, flags):
+    return os.open(path, flags | _NOFOLLOW, 0o666)
 
 
 # A file being written to the player has this in front of its name until it is
@@ -84,7 +96,7 @@ def _write_whole(dst, fill, wanted=None):
     """
     part = dst.with_name(PART + dst.name)
     try:
-        with open(part, "wb") as out:
+        with open(part, "wb", opener=_no_follow) as out:
             fill(out)
         if wanted is not None and not wanted(part):
             part.unlink()
@@ -105,6 +117,9 @@ def _sweep_parts(device_path, root, mount=None):
         return
     try:
         for p in list(root.glob(PART + "*")) + list(root.glob("*/" + PART + "*")):
+            # Not in a book folder that is a link: what is there is elsewhere.
+            if is_link(p.parent):
+                continue
             try:
                 p.unlink()
             except OSError:
@@ -379,10 +394,12 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         # One file now, in a folder of its own on the player: it stays
         # there, as _pull_files keeps it, rather than land beside it.
         target = root / name
+        refuse_links(root, target)
         target.mkdir(parents=True, exist_ok=True)
         part = fit(clean(Path(srcname).stem), MAX_NAME - 6 - size(ext))
         dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
                         else f"001 - {part}{ext}")
+        refuse_links(root, dst)
         step(1, 1, dst.name)
         if not dst.exists():
             # Only a file written whole needs room: one there is left be,
@@ -391,6 +408,7 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         _put(dst, lambda: contextlib.nullcontext(r), force, report)
         return [dst], name, "dir", src_ext
     dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
+    refuse_links(root, dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     step(1, 1, dst.name)
     if dst.exists() and not force:
@@ -450,6 +468,7 @@ def _download(client, item, root, name, rename, report, step, device_path, mount
             raise DeviceGone()
         target = root / name
         if have_kind != "file":
+            refuse_links(root, target)
             target.mkdir(parents=True, exist_ok=True)
         written = []
         src_ext = ""
@@ -467,6 +486,7 @@ def _download(client, item, root, name, rename, report, step, device_path, mount
                     _split_on_server(report, title, len(members))
                     return None
                 dst = root / have
+                refuse_links(root, dst)
                 step(1, 1, dst.name)
                 _put(dst, lambda: z.open(members[0]), force, report)
                 return [dst], have, "file", Path(members[0]).suffix.lower()
@@ -479,6 +499,7 @@ def _download(client, item, root, name, rename, report, step, device_path, mount
                 part = fit(clean(Path(member).stem), MAX_NAME - 6 - size(ext))
                 dst = target / (have_names[i - 1] if keep and _valid_name(have_names[i - 1])
                                 else f"{i:03d} - {part}{ext}")
+                refuse_links(root, dst)
                 step(i, len(members), dst.name)
                 # One that exists is complete: a book cut off at file 20
                 # carries on at 21. Forced, only what differs is written.
@@ -578,7 +599,7 @@ def _diff_write(dst, src):
     written = 0
     pos = 0
     try:
-        with open(dst, "r+b") as out:
+        with open(dst, "r+b", opener=_no_follow) as out:
             for block in _blocks(src):
                 out.seek(pos)
                 written += _put_changed(out, pos, block, out.read(len(block)))
@@ -709,6 +730,8 @@ def _drop_leftovers(folder, rec, kept):
     go; anything else in the folder is someone else's. A recorded name that
     differs from a kept one only in case, or that opens the same file, is
     the file just written, and stays."""
+    if is_link(folder):
+        return
     kept_folded = {_fold(k) for k in kept}
     for n in _recorded_names(rec or {}):
         if _fold(n) in kept_folded:
@@ -896,6 +919,10 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
                        _names_there(root, have, rec or {"kind": kind}, files, [d.name for d in dsts]))
     if kind == "file":
         entry_name = dsts[0].name
+    # Before anything is looked at or written: a book folder or file that is
+    # a link would be read, compared and written through to wherever it leads.
+    for d in dsts:
+        refuse_links(root, d)
 
     # A recorded name the player lists only in another case is the file it
     # opens on a case-blind disk (_one_folded), and is taken for it here too.
@@ -1116,6 +1143,10 @@ def remove(names, opts, emit=_noop):
     mount = mount_of(opts["devicePath"])
     if mount is None:
         raise ValueError(f"device not mounted at {opts['devicePath']}")
+    # device_root refused a books folder that is, or is reached through, a
+    # link, so this is the player's own: a book that resolves anywhere but
+    # in it leads off the player. Compared with the folder as it resolves,
+    # not as typed, which on Windows and a Mac may differ only in case.
     root_r = root.resolve()
     report = Report()
     logged = {}
@@ -1135,7 +1166,7 @@ def remove(names, opts, emit=_noop):
             report.fail(name, "refusing a name that is not a single entry")
             continue
         p = root / name
-        if p.is_symlink():
+        if is_link(p):
             report.fail(name, "refusing a symlink")
             continue
         if not p.exists():
@@ -1147,7 +1178,10 @@ def remove(names, opts, emit=_noop):
                 continue
             emit({"event": "item", "title": name, "op": "remove"})
             if p.is_dir():
-                size = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+                # Counted without following a link inside, as rmtree removes it.
+                size = sum(os.lstat(Path(top) / n).st_size
+                           for top, _dirs, files in os.walk(p) for n in files
+                           if regular(Path(top) / n))
                 shutil.rmtree(p)
             else:
                 size = p.stat().st_size

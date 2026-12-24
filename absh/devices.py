@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from .device import books_subdir
+from .device import books_subdir, link_under
 from .naming import AUDIO_EXT, safe_subdir
 
 # Most USB players are a few GB. Anything enormous is far more likely to be a
@@ -244,7 +244,9 @@ def describe(path, subdir="AUDIOBOOKS"):
         return info
 
     target = path / safe_subdir(books_subdir(path, subdir))
-    info["hasSubdir"] = target.is_dir()
+    # A books folder that is a link is none: copy and remove refuse it, and
+    # counted, a link to ~ would show the home folder as the player's books.
+    info["hasSubdir"] = target.is_dir() and link_under(path, target) is None
     if info["hasSubdir"]:
         info["books"] = sum(1 for _ in target.iterdir()) if target.is_dir() else 0
 
