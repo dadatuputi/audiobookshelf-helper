@@ -27,6 +27,7 @@ jobs:
     outputs:
       newer: ${{ steps.check.outputs.newer }}
       latest: ${{ steps.check.outputs.latest }}
+      latest_sha: ${{ steps.check.outputs.latest_sha }}
       pinned: ${{ steps.check.outputs.pinned }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -52,6 +53,7 @@ jobs:
     uses: ./.github/workflows/real-abs.yml
     with:
       abs_ref: ${{ needs.check.outputs.latest }}
+      abs_sha: ${{ needs.check.outputs.latest_sha }}
 
   move-pin:
     name: test against it from now on
@@ -64,9 +66,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LATEST: ${{ needs.check.outputs.latest }}
+          LATEST_SHA: ${{ needs.check.outputs.latest_sha }}
           PINNED: ${{ needs.check.outputs.pinned }}
         run: |
-          python3 tools/check_upstream.py --set-newest "$LATEST"
+          # The commit the suite ran against, not whatever the tag names now.
+          python3 tools/check_upstream.py --set-newest "$LATEST" --sha "$LATEST_SHA"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add extension/abs-versions.json
