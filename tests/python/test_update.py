@@ -18,6 +18,7 @@ the request, the JSON shape and the downloads are all exercised as written.
 Every key is generated here and thrown away.
 """
 import base64
+import io
 import hashlib
 import json
 import os
@@ -420,6 +421,39 @@ class RefusesAnotherTag(UpdateCase):
             U.apply(tag="v1.0.0-alpha.9", root=self.root)
         self.assertIn("asked for v1.0.0-alpha.9", str(e.exception))
         self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.3")
+
+
+class RefusesOversizeDownloads(UpdateCase):
+    """Nothing from the feed is read into memory without a ceiling. The
+    ceilings are lowered here so the tests need not serve 100 MB."""
+
+    def test_an_archive_over_the_cap(self):
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U, "MAX_ARCHIVE", 1000):
+            why = self.assertRefused("over the 1000-byte limit")
+        self.assertIn(native_name("v1.0.0-alpha.2"), why)
+
+    def test_a_manifest_or_signature_over_the_cap(self):
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U, "MAX_SIGNED", 10):
+            self.assertRefused("over the 10-byte limit")
+
+    def test_a_feed_answer_over_the_cap(self):
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U, "MAX_FEED", 50):
+            self.assertRefused("over the 50-byte limit")
+
+    def test_a_body_longer_than_its_header_said_is_still_capped(self):
+        class Lying(io.BytesIO):
+            headers = {"Content-Length": "5"}
+        with self.assertRaises(U.UpdateError) as e:
+            U._read_capped(Lying(b"x" * 100), 50, "a file")
+        self.assertIn("over the 50-byte limit", str(e.exception))
+
+    def test_a_body_at_the_cap_is_read(self):
+        class Exact(io.BytesIO):
+            headers = {}
+        self.assertEqual(U._read_capped(Exact(b"x" * 50), 50, "a file"), b"x" * 50)
 
 
 class Applies(UpdateCase):
