@@ -1073,14 +1073,27 @@ const RESTORED = Promise.resolve(browser.storage.local.get({ jobsSaved: null }))
  * waits for may be back under another drive letter or mount, or picked again
  * as a folder Chrome cannot tell is the same. Only on the person's word - a
  * player chosen since is no reason by itself. What was queued for another
- * player keeps waiting for that one. */
+ * player keeps waiting for that one.
+ *
+ * Only copies move. A removal or an upload names books by their names on
+ * the player it was confirmed for, and the same book has the same name on
+ * any player: moved, "Remove X" from one player deleted X from the next.
+ * Those are dropped instead, each said in the run's summary as not done. */
 async function retargetPaused(player) {
   if (!JOBS.paused || JOBS.current || !JOBS.queue.length) return snapshot();
   const was = JSON.stringify(JOBS.queue[0].target || null);
   const now = await targetNow();
   if (!JOBS.paused || JOBS.current) return snapshot();
-  JOBS.queue = JOBS.queue.map((j) => (JSON.stringify(j.target || null) === was
-    ? { ...j, target: now, ...(player ? { player } : {}) } : j));
+  const theirs = (j) => JSON.stringify(j.target || null) === was;
+  const dropped = JOBS.queue.filter((j) => theirs(j) && j.op !== "pull");
+  for (const j of dropped) {
+    const on = j.player || "the player it was asked for";
+    const error = `not ${j.op === "remove" ? "removed" : "uploaded"}: it was asked for ${on}, ` +
+      "not the player chosen now";
+    if (JOBS.batch) JOBS.batch.finished.push(...j.items.map((i) => ({ ...i, state: "failed", error })));
+  }
+  JOBS.queue = JOBS.queue.filter((j) => !dropped.includes(j))
+    .map((j) => (theirs(j) ? { ...j, target: now, ...(player ? { player } : {}) } : j));
   JOBS.paused = null;
   changed();
   runJobs();
