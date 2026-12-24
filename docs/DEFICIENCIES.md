@@ -738,6 +738,23 @@ fallback decided first. The extension has no OS store to reach.
 **Owner decides:** whether K3 is lifted for `keyring`, and what the helper
 does when no credential store is available (refuse, or fall back to the
 0600 file as now).
+**Who in the browser can read it (2026-12-24):** `storage.local` is open to
+content scripts by default, and the library page's script runs beside the
+page's own code. The background now calls
+`storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })` at
+startup, so in Chrome only the extension's pages and its worker can read
+settings; the page's script asks the background for the player's name
+instead of reading `devicePath`, and no message it may send returns the key.
+An e2e test reads storage from the content script's world and expects a
+refusal (Chromium 159). **Not covered:** Firefox, as far as MDN's
+compatibility data says, has no `setAccessLevel` (not checked in a Firefox
+build here; the call is skipped when absent). `storage.session` is private by default there, but does not survive a
+restart, so the key cannot live in it. There a content script could still
+read the key. Nothing in `content.js` does. Chrome versions that refuse the
+call fall back to the same state, without an error.
+**Plain http:** allowed, since home servers are often reached that way, but
+Settings, the popup and `absh doctor` now say when the key would cross the
+network unencrypted (http to anything but loopback).
 
 ---
 

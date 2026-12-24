@@ -378,7 +378,7 @@ test.describe("content script behaviour", () => {
     await del.click();
     await scripted(row.getByRole("button", { name: "Yes, remove" }));
     await page.waitForTimeout(300);
-    const acted = () => page.evaluate(() => SENT.filter((m) => m.type !== "status" && m.type !== "jobState"));
+    const acted = () => page.evaluate(() => SENT.filter((m) => !["status", "jobState", "playerName"].includes(m.type)));
     expect(await acted()).toEqual([]);
 
     // A person's click still works.

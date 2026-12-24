@@ -777,6 +777,38 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* The API key is in storage.local, which Chrome lets content scripts read
+   * unless told otherwise. A library page's script has no use for it, so
+   * settings are closed to it, and it is told the player's name instead. */
+  test("a library page's script cannot read the saved settings, the API key among them", async () => {
+    const lib = await env.ctx.newPage();
+    await lib.goto(`${env.absUrl}/library/main`);
+    await expect(lib.locator("#absh-sync-btn")).toBeVisible({ timeout: 20_000 });
+    const opts = await env.ctx.newPage();
+    await opts.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      const read = await opts.evaluate(async (url) => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || "").startsWith(url));
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: "ISOLATED",
+          func: () => chrome.storage.local.get(null).then(
+            (s) => ({ keys: Object.keys(s) }), (e) => ({ error: String(e.message || e) })) });
+        return r.result;
+      }, `${env.absUrl}/library/main`);
+      expect(read.keys).toBeUndefined();
+      expect(read.error).toMatch(/access/i);
+      // The extension's own pages still read it.
+      expect(await stored(opts, "apiKey")).toBe("test-key");
+      // And the page still knows what the player is called.
+      const r = await opts.evaluate(() => chrome.runtime.sendMessage({ type: "playerName" }));
+      const saved = String(await stored(opts, "devicePath")).replace(/[\\/]+$/, "");
+      expect(r).toEqual({ ok: true, data: saved.split(/[\\/]/).pop() });
+    } finally {
+      await opts.close();
+      await lib.close();
+    }
+  });
+
   test("every cover says whether its book is on the player, and copies it if not", async () => {
     // Never asserted before this: the stubs carried #book-card- divs, but the
     // only thing checked was the toolbar button, so the badges could be - and

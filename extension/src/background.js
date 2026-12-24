@@ -150,6 +150,25 @@ async function cfg() {
   return browser.storage.local.get(ABSH.DEFAULTS);
 }
 
+/* The settings hold the API key, and Chrome lets content scripts read
+ * storage.local unless told otherwise. A library page's script runs inside a
+ * page the extension does not control and has no use for any of it - it asks
+ * for the player's name instead - so storage is closed to it: extension pages
+ * and this worker only. Said again each time the worker starts rather than
+ * trusted to have lasted. Firefox has no setAccessLevel; there content
+ * scripts can still read it (docs/DEFICIENCIES.md). */
+Promise.resolve()
+  .then(() => browser.storage.local.setAccessLevel &&
+              browser.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }))
+  .catch(() => { /* an older engine: as Firefox */ });
+
+/** The player's name - the last part of its path - for a library page, which
+ *  is told that much and no more. */
+async function playerName() {
+  const { devicePath } = await browser.storage.local.get({ devicePath: "" });
+  return String(devicePath || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+}
+
 /* A book's cover, small, as a data URL the popup can show beside its details;
  * "" when the book has none. Fetched here, where the key is, and kept for the
  * life of the worker so opening a row twice asks the server once. */
@@ -615,6 +634,7 @@ async function route(msg, onProgress) {
       await browser.storage.local.set({ writeTags: msg.value === "always" ? "always" : "never" });
       return { ok: true, data: await tagsAsk() };
     case "jobState":  return { ok: true, data: snapshot() };
+    case "playerName": return { ok: true, data: await playerName() };
     case "jobCancel": return { ok: true, data: cancelPaused() };
     case "jobHere":   return { ok: true, data: await retargetPaused(String(msg.player || "")) };
     case "jobAdopt":  return { ok: true, data: await adoptPaused(String(msg.devicePath || "")) };
@@ -1164,7 +1184,7 @@ const failure = (e) => ({ ok: false, error: String((e && e.message) || e),
  * player or folder of its own - the saved one is the only one it can reach.
  * Anything else, from another extension say, is not answered at all. */
 const EXTENSION_PAGES = browser.runtime.getURL("");
-const PAGE_ASKS = new Set(["jobState", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
+const PAGE_ASKS = new Set(["jobState", "playerName", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
                            "openFolderOptions", "openPicker"]);
 const fromOwnPage = (sender) => !!sender && sender.id === browser.runtime.id &&
   typeof sender.url === "string" && sender.url.startsWith(EXTENSION_PAGES);

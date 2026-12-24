@@ -1098,13 +1098,14 @@
 
   // What to call the player, and where the copy queue stands. Neither may
   // throw: anything that does here takes the whole page UI with it.
+  // Asked of the background, not read from storage: storage holds the API
+  // key, and is closed to this script where the browser allows it.
   try {
-    browser.storage.local.get({ devicePath: "" }).then(({ devicePath }) => {
-      const parts = String(devicePath || "").replace(/[\\/]+$/, "").split(/[\\/]/);
-      if (parts[parts.length - 1]) PLAYER = parts[parts.length - 1];
+    send({ type: "playerName" }).then((name) => {
+      if (name) PLAYER = String(name);
       scheduleRender();
     }).catch(() => {});
-  } catch { /* no storage here; "the player" it is */ }
+  } catch { /* no background here; "the player" it is */ }
   send({ type: "jobState" }).then((job) => { if (job) setJob(job); }).catch(() => {});
 
   render();
