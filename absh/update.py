@@ -39,6 +39,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from . import actionlog
 from . import signing
 from . import version as version_mod
 
@@ -375,6 +376,19 @@ def _self_check(root, timeout=30):
 
 def apply(tag=None, root=None, on_step=lambda _m: None):
     """Download, verify, swap, and prove it starts. Returns a summary dict.
+    What it did, or why it would not, goes in the action log."""
+    try:
+        out = _apply(tag, root, on_step)
+    except UpdateError as e:
+        actionlog.record("update failed", tag=tag, why=str(e))
+        raise
+    if out["updated"]:
+        actionlog.record("update", installed=out["latest"], replaced=out["current"])
+    return out
+
+
+def _apply(tag, root, on_step):
+    """See apply.
 
     Verification happens in full before the install is touched: the
     signature over the manifest by a key this copy already pins, the tag the

@@ -272,6 +272,25 @@ that act on behalf of users") and `server/controllers/ApiKeyController.js` in
 Audiobookshelf, where `expiresIn` (seconds) sets the expiry and the key is
 stored against the chosen `userId`.
 
+### What the helper changed
+
+The helper keeps a record of what it changes: each book removed from the
+player (or refused), each book uploaded to the server, each folder marked as
+the player, and each update of the helper itself. It is `absh.log` beside the
+config file, so `~/.config/absh/absh.log` (or beside `$ABSH_CONFIG` or
+`--config`), kept to 1 MB with three older files (`absh.log.1` to `.3`). Both
+the extension's helper and `absh` on the command line write to it.
+
+A line is a time, the action, and its details:
+
+```
+2026-12-24T10:15:02+0000 remove player="PLAYER" name="AUDIOBOOKS/Brian Jacques - Redwall.m4a"
+2026-12-24T10:16:40+0000 push title="Mossflower" files=["Mossflower.m4b"] library="lib_1" folder="fol_1"
+```
+
+It holds book and file names, the player's folder name, and library and
+folder ids. Never the API key or the server's address.
+
 ### The permission grant
 
 The extension ships with **no host permissions and no content script**. On a
@@ -622,6 +641,7 @@ absh/             THE ENGINE - stdlib only, so the browser can always launch it
   index.py        the sidecar .absh/index.json written on the device
   naming.py       on-device naming, shared by every operation
   sync.py         pull, push, remove
+  actionlog.py    the record of removals, uploads, adopted folders, updates
   config.py       defaults < file < environment < arguments
   cli.py          absh status/ls/pull/push/rm/doctor/config/devices/tui
   tui.py          curses picker

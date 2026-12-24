@@ -35,6 +35,7 @@ import threading
 import traceback
 from pathlib import Path
 
+from . import actionlog
 from . import config as config_mod
 from . import device as device_mod
 from . import devices as devices_mod
@@ -298,6 +299,8 @@ def cmd_adopt(msg, emit):
     if marker.is_symlink() or (marker.exists() and not marker.is_dir()):
         raise ValueError(f"{marker} is a link or a file, not this helper's folder")
     marker.mkdir(exist_ok=True)
+    # The whole path: it is the only name the chosen folder has.
+    actionlog.record("adopt", folder=path)
     return {"ok": True, "devicePath": path}
 
 
@@ -629,6 +632,11 @@ def main():
     in CONCURRENT start at once; everything else waits its turn on this
     thread, which is what keeps a pull from interleaving with a remove.
     """
+    with actionlog.to():
+        _serve()
+
+
+def _serve():
     work = queue.Queue()
     threads = []
     # What the main loop is doing: None, "update" or "other". Only an update

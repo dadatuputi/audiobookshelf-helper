@@ -13,6 +13,7 @@ import getpass
 import sys
 from pathlib import Path
 
+from . import actionlog
 from . import config as config_mod
 from . import device as device_mod
 from . import devices as devices_mod
@@ -597,7 +598,8 @@ def main(argv=None):
                  if k.startswith("o_") and v is not None}
     cfg = config_mod.load(overrides, path=args.config)
     try:
-        return args.fn(args, cfg)
+        with actionlog.to(args.config):
+            return args.fn(args, cfg)
     except AbsError as e:
         die(str(e))
     except KeyboardInterrupt:

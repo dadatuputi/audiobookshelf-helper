@@ -24,6 +24,7 @@ from email.message import Message
 from email.utils import collapse_rfc2231_value
 from pathlib import Path
 
+from . import actionlog
 from . import config as config_mod
 from . import embed
 from . import index as index_mod
@@ -984,8 +985,11 @@ def push_entry(client, entry, opts, report, emit=_noop):
                       series=entry.get("series") or None)
     except AbsError as e:
         report.fail(title, f"upload failed - {e}")
+        actionlog.record("push failed", title=title, library=library_id, why=str(e))
         return None
 
+    actionlog.record("push", title=title, files=[n for n, _ in files], library=library_id,
+                     folder=folder_id)
     report["uploaded"] += 1
     report["books"] += 1
     return title
@@ -1055,6 +1059,14 @@ def remove(names, opts, emit=_noop):
         except OSError as e:
             report.fail(name, str(e))
     report.book = None
+    # Named as the player shows them, under the player's folder name: the
+    # rest of the path says nothing about what was removed.
+    player = Path(opts["devicePath"]).name
+    where = (opts.get("subdir") or "").strip("/\\")
+    for name in report["removed"]:
+        actionlog.record("remove", player=player, name=f"{where}/{name}" if where else name)
+    for name, why in report["failed"].items():
+        actionlog.record("remove refused", player=player, name=name, why=why)
 
     if report["removed"] and device_present(opts["devicePath"], mount):
         index_mod.forget(opts["devicePath"], report["removed"])

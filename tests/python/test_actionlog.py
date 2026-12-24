@@ -1,0 +1,125 @@
+"""The record of what the helper changed: removals, uploads, adopted
+folders and updates of itself. Before it, nothing said afterwards which
+books a remove took off the player, or who asked."""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from absh import actionlog, cli, host, sync, update   # noqa: E402
+from absh.abs_api import AbsError                     # noqa: E402
+
+KEY = "sekrit-api-key-0123456789"
+
+
+class Uploads:
+    def __init__(self, fail=False):
+        self.fail = fail
+
+    def upload(self, library_id, folder_id, title, author, files, series=None):
+        if self.fail:
+            raise AbsError("server said no")
+
+
+class TestActionLog(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.cfg = self.tmp / "conf" / "config.json"
+        p = mock.patch.dict(os.environ, {"ABSH_CONFIG": str(self.cfg)})
+        p.start()
+        self.addCleanup(p.stop)
+        self.dev = self.tmp / "PLAYER"
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        self.opts = {"devicePath": str(self.dev), "subdir": "AUDIOBOOKS",
+                     "folderTemplate": "{author} - {title}", "apiKey": KEY,
+                     "absUrl": "https://abs.example", "libraryId": "lib1", "folderId": "f1"}
+        self.log = self.cfg.parent / "absh.log"
+
+    def lines(self):
+        # Read as bytes and split on \n alone, so a stray \r would show.
+        return self.log.read_bytes().decode("utf-8").split("\n")[:-1]
+
+    def test_it_lives_beside_the_config(self):
+        self.assertEqual(actionlog.log_path(), self.log)
+        self.assertEqual(actionlog.log_path(self.tmp / "x" / "c.json"),
+                         self.tmp / "x" / "absh.log")
+
+    def test_nothing_is_written_unless_a_command_asks(self):
+        (self.dev / "AUDIOBOOKS" / "a.m4a").write_bytes(b"x")
+        sync.remove(["a.m4a"], self.opts)
+        self.assertFalse(self.log.exists())
+
+    def test_remove_names_the_book_on_the_player_not_the_whole_path(self):
+        (self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall.m4a").write_bytes(b"x" * 10)
+        with actionlog.to():
+            sync.remove(["Brian Jacques - Redwall.m4a", "../escape"], self.opts)
+        lines = self.lines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertRegex(lines[0], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\S* remove player="PLAYER" '
+                                   r'name="AUDIOBOOKS/Brian Jacques - Redwall\.m4a"$')
+        self.assertIn('remove refused player="PLAYER" name="../escape"', lines[1])
+        self.assertNotIn(str(self.tmp), self.log.read_text(encoding="utf-8"))
+
+    def test_the_command_line_writes_it(self):
+        (self.dev / "AUDIOBOOKS" / "a.m4a").write_bytes(b"x")
+        with mock.patch("builtins.print"):
+            cli.main(["--device", str(self.dev), "rm", "a.m4a", "--yes"])
+        self.assertIn('remove player="PLAYER" name="AUDIOBOOKS/a.m4a"', self.lines()[0])
+
+    def test_push_names_the_book_and_never_the_key_or_server(self):
+        f = self.dev / "AUDIOBOOKS" / "Redwall.m4a"
+        f.write_bytes(b"x")
+        entry = {"name": f.name, "title": "Redwall\nforged line", "paths": [str(f)]}
+        with actionlog.to():
+            sync.push(Uploads(), [entry], self.opts)
+            sync.push(Uploads(fail=True), [entry], self.opts)
+        lines = self.lines()
+        self.assertEqual(len(lines), 2, "a newline in a title made a line of its own")
+        self.assertIn('push title="Redwall\\nforged line" files=["Redwall.m4b"] '
+                      'library="lib1" folder="f1"', lines[0])
+        self.assertIn('push failed title="Redwall\\nforged line"', lines[1])
+        text = self.log.read_text(encoding="utf-8")
+        self.assertNotIn(KEY, text)
+        self.assertNotIn("abs.example", text)
+
+    def test_adopt(self):
+        with actionlog.to():
+            host.handle({"cmd": "adopt", "devicePath": str(self.dev), "apiKey": KEY})
+        self.assertIn(f'adopt folder="{self.dev}"'.replace("\\", "\\\\"), self.lines()[0])
+        self.assertNotIn(KEY, self.log.read_text(encoding="utf-8"))
+
+    def test_update_refused_and_done(self):
+        checkout = self.tmp / "checkout"
+        (checkout / ".git").mkdir(parents=True)
+        with actionlog.to():
+            with self.assertRaises(update.UpdateError):
+                update.apply(root=checkout)
+            with mock.patch.object(update, "_apply", return_value={
+                    "updated": True, "current": "v1.0.0", "latest": "v1.1.0",
+                    "prerelease": False}):
+                update.apply()
+        lines = self.lines()
+        self.assertIn("update failed why=", lines[0])
+        self.assertIn('update installed="v1.1.0" replaced="v1.0.0"', lines[1])
+
+    def test_a_folder_that_cannot_be_made_does_not_stop_the_command(self):
+        blocker = self.tmp / "file"
+        blocker.write_text("x")
+        with mock.patch("sys.stderr"), actionlog.to(blocker / "c.json"):
+            actionlog.record("remove", name="a")
+
+    def test_a_run_that_changes_nothing_makes_no_folder(self):
+        with actionlog.to():
+            pass
+        self.assertFalse(self.cfg.parent.exists())
+
+if __name__ == "__main__":
+    unittest.main()
