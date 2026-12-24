@@ -397,6 +397,31 @@ class RefusesWithoutProvenance(UpdateCase):
         self.assertRefused("is not signed", tag="v1.0.0-alpha.1")
 
 
+class RefusesAnotherTag(UpdateCase):
+    """The feed answers a request for one tag with another release.
+
+    Every signed release stays validly signed for good, so a feed that
+    answers /tags/v9 with v1's genuine assets would pass every signature
+    check and take the helper back to v1. What was asked for is checked
+    against what came back before anything else is."""
+
+    def test_find_release_refuses_a_release_it_did_not_ask_for(self):
+        self.serve("v1.0.0-alpha.1")
+        with self.assertRaises(U.UpdateError) as e:
+            U.find_release("v1.0.0-alpha.9")
+        self.assertIn("v1.0.0-alpha.9", str(e.exception))
+        self.assertIn("v1.0.0-alpha.1", str(e.exception))
+
+    def test_an_update_by_name_is_not_turned_into_a_downgrade(self):
+        shutil.rmtree(self.root)
+        self.root = self.install("1.0.0-alpha.3")
+        self.serve("v1.0.0-alpha.2")
+        with self.assertRaises(U.UpdateError) as e:
+            U.apply(tag="v1.0.0-alpha.9", root=self.root)
+        self.assertIn("asked for v1.0.0-alpha.9", str(e.exception))
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.3")
+
+
 class Applies(UpdateCase):
     def test_swaps_the_installation_and_reports_it(self):
         self.serve("v1.0.0-alpha.2")

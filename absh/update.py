@@ -84,6 +84,17 @@ def find_release(tag=None):
         rel = _get(API + f"/repos/{REPO}/releases/tags/{tag}")
     except Exception as e:                          # network, 404, bad JSON
         raise UpdateError(f"could not reach the release feed: {e}")
+    if not isinstance(rel, dict):
+        raise UpdateError("the release feed answered with something that is not a release")
+    # Every signed release stays validly signed for good, so a feed that
+    # answers a request for one tag with another release's genuine assets
+    # would pass every check after this one - and an update to a newer tag
+    # would quietly become a downgrade. What came back has to be what was
+    # asked for.
+    if rel.get("tag_name") != tag:
+        raise UpdateError(
+            f"asked for {tag}, the release feed answered with {rel.get('tag_name') or 'no tag'}; "
+            "refusing a release that is not the one requested")
 
     assets = [a for a in rel.get("assets", [])
               if a.get("name", "").startswith(ASSET_PREFIX)
