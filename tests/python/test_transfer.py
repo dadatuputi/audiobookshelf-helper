@@ -1344,6 +1344,17 @@ class TestABookTooBigForThePlayerFailsBeforeAnyIsWritten(unittest.TestCase):
         rep = self.pull(len(book_file()))
         self.assertEqual((rep["errors"], rep["copied"]), ([], 1))
 
+    def test_a_book_there_unrecorded_and_the_same_size_is_skipped_on_a_full_player(self):
+        # The index lost, or a player adopted with books already on it: the
+        # file under this name is the size the server gives, so it is taken
+        # for the book and nothing is written - no room is needed for that.
+        self.pull(len(book_file()))
+        (self.dev / ".absh" / "index.json").unlink()
+        self.read = 0
+        rep = self.pull(0)
+        self.assertEqual((rep["errors"], rep["skipped"], rep["copied"]), ([], 1, 0))
+        self.assertEqual(self.read, 0, "the download was read")
+
     def test_a_forced_copy_writes_over_what_is_there_and_needs_no_room(self):
         self.pull(len(book_file()))
         rep = self.pull(0, force=True)

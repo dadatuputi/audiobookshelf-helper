@@ -318,16 +318,21 @@ def _download_name(disposition):
     return names[0] if names and names[0] else None
 
 
+def _length(r):
+    """The size the response says it is, or None when it does not say."""
+    try:
+        return int(r.headers.get("Content-Length") or "")
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
 def _room_for(r, folder):
     """Fail as a full player does when the response says it is bigger than
     the room left, before any of it is written: filled up and then thrown
     away, a book too big took minutes to fail and left the player full
     meanwhile. With no length given, the copy finds out as it goes."""
-    try:
-        need = int(r.headers.get("Content-Length") or "")
-    except (AttributeError, TypeError, ValueError):
-        return
-    if need > shutil.disk_usage(str(folder)).free:
+    need = _length(r)
+    if need is not None and need > shutil.disk_usage(str(folder)).free:
         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
 
 
@@ -358,22 +363,26 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
         dst = target / (have_names[0] if len(have_names) == 1 and _valid_name(have_names[0])
                         else f"001 - {part}{ext}")
         step(1, 1, dst.name)
-        if not (dst.exists() and force):
+        if not dst.exists():
+            # Only a file written whole needs room: one there is left be,
+            # or, forced, written over in place.
             _room_for(r, target)
         _put(dst, lambda: contextlib.nullcontext(r), force, report)
         return [dst], name, "dir", src_ext
     dst = root / (have if have and list(have_names) == [have] else f"{name}{ext}")
     dst.parent.mkdir(parents=True, exist_ok=True)
     step(1, 1, dst.name)
-    # Forced over a file that is there, only what differs is written in
-    # place, and that needs no room; anything else is written whole beside it.
-    if not (dst.exists() and force):
-        _room_for(r, dst.parent)
     if dst.exists() and not force:
         # A file this tool did not record, under the name this book gets:
         # the same size is taken for the book and left be, as before; any
-        # other is replaced once the download is whole.
+        # other is replaced once the download is whole. When the server
+        # gives that size up front, nothing is read or written for it, and
+        # a full player holding the book still skips it rather than fail.
         size = dst.stat().st_size
+        if _length(r) == size:
+            report["skipped"] += 1
+            return [dst], dst.name, "file", src_ext
+        _room_for(r, dst.parent)
         if _write_whole(dst, lambda out: shutil.copyfileobj(r, out),
                         wanted=lambda part: part.stat().st_size != size):
             report["written"] += dst.stat().st_size
@@ -382,7 +391,10 @@ def _download_one(r, srcname, root, name, rename, report, step, device_path, mou
             report["skipped"] += 1
     else:
         # Forced, it is compared with what is there, and only what differs
-        # is written - a same-size file with the wrong bytes is put right.
+        # is written in place - a same-size file with the wrong bytes is put
+        # right, and that needs no room. Not there, it is written whole.
+        if not dst.exists():
+            _room_for(r, dst.parent)
         _put(dst, lambda: contextlib.nullcontext(r), force, report)
     return [dst], dst.name, "file", src_ext
 
