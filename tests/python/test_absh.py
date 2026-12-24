@@ -3,6 +3,7 @@
 These replace the JavaScript tests for the same logic, which moved into Python
 when the script became the product.
 """
+import argparse
 import builtins
 import contextlib
 import importlib
@@ -513,6 +514,31 @@ class TestClient(unittest.TestCase):
             self.assertTrue(_keeps_key(old, new), (old, new))
         for old, new in drop:
             self.assertFalse(_keeps_key(old, new), (old, new))
+
+    def test_which_urls_send_the_key_in_clear(self):
+        # Plain http to another machine: allowed, but the key is readable on
+        # the network, and doctor says so. The extension draws the same line
+        # (extension/src/lib.js keyInClear).
+        from absh.abs_api import key_in_clear
+        for url in ("http://media.local:13378", "http://192.168.1.20/abs",
+                    "HTTP://Abs.Example.com"):
+            self.assertTrue(key_in_clear(url), url)
+        for url in ("https://abs.example.com", "http://localhost:13378",
+                    "http://abs.localhost", "http://127.0.0.1/abs", "http://127.8.9.10",
+                    "http://[::1]:13378", "", "media.local", "ftp://media.local"):
+            self.assertFalse(key_in_clear(url), url)
+
+    def test_doctor_warns_about_plain_http_without_failing_for_it(self):
+        cfg = {"absUrl": "http://media.local:13378", "apiKey": "k"}
+        with mock.patch.object(cli.Client, "ping", return_value={"user": "me"}), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.cmd_doctor(argparse.Namespace(config=None), cfg)
+        self.assertIn("unencrypted", out.getvalue())
+        cfg["absUrl"] = "https://media.local"
+        with mock.patch.object(cli.Client, "ping", return_value={"user": "me"}), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.cmd_doctor(argparse.Namespace(config=None), cfg)
+        self.assertNotIn("unencrypted", out.getvalue())
 
     def test_multipart_is_valid_and_binary_survives(self):
         body, ctype = _encode_multipart(

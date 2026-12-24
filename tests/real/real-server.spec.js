@@ -195,9 +195,10 @@ test.describe("against a real Audiobookshelf", () => {
     expect(scripts.length).toBe(2);
     // The whole server: Audiobookshelf changes pages without loading them,
     // so a pattern for its library pages missed every library reached from
-    // its home page, and every book's page.
+    // its home page, and every book's page. But only the server: it is
+    // served under a path here, and the rest of that host is not its.
     for (const sc of scripts) {
-      expect(sc.matches).toEqual([`${new URL(state.absUrl).origin}/*`]);
+      expect(sc.matches).toEqual([`${state.absUrl.replace(/\/+$/, "")}/*`]);
     }
     await page.close();
   });

@@ -79,7 +79,7 @@ for r in replies:
     print("  host replied:", json.dumps(r)[:160])
 assert len(replies) == 3, replies
 by = {r["rid"]: r for r in replies}
-assert by[1]["ok"] and by[1]["tags"] in ("mutagen", "builtin"), by
+assert by[1]["ok"] and by[1]["tags"] == "builtin", by
 assert not by[2]["ok"] and "not mounted" in by[2]["error"], by
 assert not by[7]["ok"], by
 print("host OK - protocol, framing, request ids, errors as answers")

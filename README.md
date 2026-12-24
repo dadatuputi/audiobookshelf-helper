@@ -63,10 +63,8 @@ but leaves the key in your shell history and in the process list.
 works without anyone remembering whether this OS mounts it under `/Volumes`,
 `/media/you` or `/run/media/you`.
 
-`pip install mutagen` is optional and improves tag reading on unusual files;
-everything works without it. On Windows, `absh tui` additionally needs
-`pip install windows-curses` — Python does not ship curses there. Every other
-command works without it.
+On Windows, `absh tui` needs `pip install windows-curses` — Python does not
+ship curses there. Every other command works without it.
 
 ### Plus the extension
 
@@ -162,8 +160,6 @@ What you give up:
   to Options, where one click restores it. If Chrome offers *Allow on every
   visit* when you do, choosing it makes access last.
 - **Free space**, which Chrome doesn't report for a folder.
-- **Some tags.** Books only on the player are recognised from MP3 and
-  M4A/M4B tags or their names - what the helper does without `mutagen`.
 - **The command line and the TUI**, which are the helper.
 
 The helper always wins when it is installed and answering, unless you tick
@@ -271,6 +267,27 @@ Sources: the v2.26.0 release notes
 that act on behalf of users") and `server/controllers/ApiKeyController.js` in
 Audiobookshelf, where `expiresIn` (seconds) sets the expiry and the key is
 stored against the chosen `userId`.
+
+### What the helper changed
+
+The helper keeps a record of what it changes: each book removed from the
+player (or refused), each book uploaded to the server, each folder marked as
+the player, and each update of the helper itself. It is `absh.log` beside the
+config file, so `~/.config/absh/absh.log` (or beside `$ABSH_CONFIG` or
+`--config`), kept to 1 MB with three older files (`absh.log.1` to `.3`). Both
+the extension's helper and `absh` on the command line write to it.
+
+A line is a time, the action, and its details:
+
+```
+2026-12-24T10:15:02+0000 remove player="PLAYER" name="AUDIOBOOKS/Brian Jacques - Redwall.m4a"
+2026-12-24T10:16:40+0000 push title="Mossflower" files=["Mossflower.m4b"] library="lib_1" folder="fol_1"
+```
+
+It holds book and file names, the player's folder name, library and folder
+ids, and HTTP statuses and system error messages for what failed. Marking a
+folder as the player logs that folder's full path, on purpose: it is what the
+action changed. Never the API key or the server's address.
 
 ### The permission grant
 
@@ -623,10 +640,11 @@ absh/             THE ENGINE - stdlib only, so the browser can always launch it
   abs_api.py      Audiobookshelf client: libraries, items, download, upload
   device.py       scans the device; produces the three-way diff
   devices.py      finds mounted volumes and ranks them
-  tags.py         embedded metadata; mutagen if present, MP4/ID3 parsers if not
+  tags.py         embedded metadata: MP4 and ID3 readers, stdlib only
   index.py        the sidecar .absh/index.json written on the device
   naming.py       on-device naming, shared by every operation
   sync.py         pull, push, remove
+  actionlog.py    the record of removals, uploads, adopted folders, updates
   config.py       defaults < file < environment < arguments
   cli.py          absh status/ls/pull/push/rm/doctor/config/devices/tui
   tui.py          curses picker

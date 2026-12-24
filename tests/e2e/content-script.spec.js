@@ -237,6 +237,60 @@ test.describe("content script behaviour", () => {
     expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain("MUSICSD");
   });
 
+  /* A server address or an API path is not a folder on this computer, and
+   * hiding the errors that name one hid the useful ones: a wrong key, a
+   * server that does not answer. A local path still never reaches the page,
+   * whatever else the error holds. */
+  const itemError = async (page, error) => {
+    await page.route("**/item/**", (r) => r.fulfill({ status: 200, contentType: "text/html",
+      body: `<!doctype html><html><body><div class="row"><button class="abs-btn bg-success">Play</button></div></body></html>` }));
+    await page.addInitScript((error) => {
+      window.browser = { runtime: {
+        sendMessage: (m) => m.type === "status"
+          ? Promise.resolve({ ok: false, error })
+          : Promise.resolve({ ok: true, data: null }),
+        onMessage: { addListener() {} },
+      } };
+    }, error);
+    // Served under a path, as many reverse-proxied servers are.
+    await page.goto("https://abs.test/audiobookshelf/item/li_1");
+    await page.addScriptTag({ content: readFileSync(contentJs, "utf8") });
+    return page.locator("#absh-item");
+  };
+
+  for (const error of [
+    "Audiobookshelf /api/me responded 401 - check the API key",
+    "cannot reach Audiobookshelf at https://abs.test/audiobookshelf",
+    "GET https://abs.test/audiobookshelf/api/items/li_1 responded 500",
+    "cannot reach Audiobookshelf at http://192.168.1.20:13378 (timed out)",
+  ]) {
+    test(`an error with no local path is shown: ${error.slice(0, 40)}`, async ({ page }) => {
+      await expect(await itemError(page, error)).toContainText(error);
+    });
+  }
+
+  for (const [error, secret] of [
+    ["cannot open file:///home/ann/player/AUDIOBOOKS", "/home/ann"],
+    ["GET https://abs.example.com/api/items failed; wrote /Volumes/MUSICSD/x.m4a", "MUSICSD"],
+    ["device not mounted at E:\\AUDIOBOOKS", "AUDIOBOOKS"],
+    ["Audiobookshelf /api/../../Users/ann responded 404", "Users/ann"],
+    ["cannot reach http://abs.test/x?dir=/home/bob/player", "/home/bob"],
+    // Joined onto an address, a path is still a path: one after the API's
+    // own, or one after the server's that is not the page's own path.
+    ["copy failed: http://h/api/items/x:/Users/ann/Music", "Users/ann"],
+    ["upload to http://h/abs/Volumes/MUSICSD failed", "MUSICSD"],
+    ["copy failed: https://abs.test/audiobookshelf/api/items/x:/Users/ann/Music", "Users/ann"],
+    ["copy failed: https://abs.test/audiobookshelf/api/items/x,/Users/ann/Music", "Users/ann"],
+    ["upload to https://abs.test/audiobookshelf/Volumes/MUSICSD failed", "MUSICSD"],
+    ["upload to https://abs.test/Volumes/MUSICSD failed", "MUSICSD"],
+    ["upload to https://abs.test/audiobookshelf/MUSICSD/.. failed", "MUSICSD"],
+  ]) {
+    test(`an error naming a local path stays off the page: ${error}`, async ({ page }) => {
+      await expect(await itemError(page, error)).toContainText("open the extension to see why");
+      expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(secret);
+    });
+  }
+
   /* A shelf with one cover, and a helper that has two books neither on the
    * player. The page reuses that cover for another book as it scrolls. */
   const shelfPage = async (page, deviceOnly = []) => {
@@ -378,7 +432,7 @@ test.describe("content script behaviour", () => {
     await del.click();
     await scripted(row.getByRole("button", { name: "Yes, remove" }));
     await page.waitForTimeout(300);
-    const acted = () => page.evaluate(() => SENT.filter((m) => m.type !== "status" && m.type !== "jobState"));
+    const acted = () => page.evaluate(() => SENT.filter((m) => !["status", "jobState", "playerName"].includes(m.type)));
     expect(await acted()).toEqual([]);
 
     // A person's click still works.

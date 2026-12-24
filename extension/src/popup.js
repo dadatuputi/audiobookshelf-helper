@@ -718,6 +718,13 @@ async function readPlayer() {
     LIB = "";
   }
   $("#libName").textContent = LIB || "Not set";
+  // Allowed, since a server on the home network is often plain http, but the
+  // key then travels readable by anyone on that network: said where the
+  // server is named, not only in Settings.
+  const plain = ABSH.keyInClear(s.absUrl);
+  $("#libPlain").textContent = plain ? "Unencrypted http" : "";
+  $("#libPlain").title = plain ? "The API key is sent to this server without encryption. " +
+                                 "Use https if the server has it." : "";
   LIB_URL = LIB ? ABSH.baseUrl(s.absUrl) : "";
   libLink(s.libraryId);
 }

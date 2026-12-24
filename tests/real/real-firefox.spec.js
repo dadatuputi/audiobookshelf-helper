@@ -279,7 +279,8 @@ test.describe("Firefox, against a real Audiobookshelf", () => {
     }, { timeout: 30_000 });
     expect(recorded, "the add-on never recorded a registration").toBeTruthy();
     expect(recorded.registrationError || "").toBe("");
-    expect(recorded.registeredPattern).toBe(`${new URL(state.absUrl).origin}/*`);
+    // The server's own path, not the whole host it is served from.
+    expect(recorded.registeredPattern).toBe(`${state.absUrl.replace(/\/+$/, "")}/*`);
 
     // And then the effect, which is what the user sees: the content script,
     // which draws the button, and the MAIN-world hook, which is the only

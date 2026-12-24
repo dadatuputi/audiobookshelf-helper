@@ -150,6 +150,25 @@ async function cfg() {
   return browser.storage.local.get(ABSH.DEFAULTS);
 }
 
+/* The settings hold the API key, and Chrome lets content scripts read
+ * storage.local unless told otherwise. A library page's script runs inside a
+ * page the extension does not control and has no use for any of it - it asks
+ * for the player's name instead - so storage is closed to it: extension pages
+ * and this worker only. Said again each time the worker starts rather than
+ * trusted to have lasted. Firefox has no setAccessLevel; there content
+ * scripts can still read it (docs/DEFICIENCIES.md). */
+Promise.resolve()
+  .then(() => browser.storage.local.setAccessLevel &&
+              browser.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" }))
+  .catch(() => { /* an older engine: as Firefox */ });
+
+/** The player's name - the last part of its path - for a library page, which
+ *  is told that much and no more. */
+async function playerName() {
+  const { devicePath } = await browser.storage.local.get({ devicePath: "" });
+  return String(devicePath || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+}
+
 /* A book's cover, small, as a data URL the popup can show beside its details;
  * "" when the book has none. Fetched here, where the key is, and kept for the
  * life of the worker so opening a row twice asks the server once. */
@@ -198,13 +217,17 @@ async function hasHostPermission(absUrl) {
  * script is only matched against the address a page loaded at. Matching
  * <server>/library/* left nothing on the page for anyone who came in through
  * the home page - which is everyone. The script decides for itself what is on
- * the page, and does nothing where there is nothing for it. */
+ * the page, and does nothing where there is nothing for it.
+ *
+ * The whole server, though, and not the whole host: a server under a path
+ * (https://host/audiobookshelf) gets that path, so other sites behind the
+ * same reverse proxy never run the script. */
 async function syncContentScript() {
   if (!browser.scripting || !browser.scripting.registerContentScripts) return;
   const c = await cfg();
   let pattern = null;
   try {
-    pattern = c.absUrl ? ABSH.originPattern(c.absUrl) : null;
+    pattern = c.absUrl ? ABSH.scriptPattern(c.absUrl) : null;
   } catch {
     pattern = null;
   }
@@ -611,6 +634,7 @@ async function route(msg, onProgress) {
       await browser.storage.local.set({ writeTags: msg.value === "always" ? "always" : "never" });
       return { ok: true, data: await tagsAsk() };
     case "jobState":  return { ok: true, data: snapshot() };
+    case "playerName": return { ok: true, data: await playerName() };
     case "jobCancel": return { ok: true, data: cancelPaused() };
     case "jobHere":   return { ok: true, data: await retargetPaused(String(msg.player || "")) };
     case "jobAdopt":  return { ok: true, data: await adoptPaused(String(msg.devicePath || "")) };
@@ -1112,7 +1136,7 @@ async function refreshStatus() {
 async function tellPages(msg) {
   const { absUrl } = await cfg();
   let pattern;
-  try { pattern = ABSH.originPattern(absUrl); } catch { return; }
+  try { pattern = ABSH.scriptPattern(absUrl); } catch { return; }
   const tabs = await browser.tabs.query({ url: pattern }).catch(() => []);
   const prefix = pattern.replace(/\*$/, "");
   for (const tab of tabs) {
@@ -1160,7 +1184,7 @@ const failure = (e) => ({ ok: false, error: String((e && e.message) || e),
  * player or folder of its own - the saved one is the only one it can reach.
  * Anything else, from another extension say, is not answered at all. */
 const EXTENSION_PAGES = browser.runtime.getURL("");
-const PAGE_ASKS = new Set(["jobState", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
+const PAGE_ASKS = new Set(["jobState", "playerName", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
                            "openFolderOptions", "openPicker"]);
 const fromOwnPage = (sender) => !!sender && sender.id === browser.runtime.id &&
   typeof sender.url === "string" && sender.url.startsWith(EXTENSION_PAGES);
@@ -1234,7 +1258,7 @@ async function injectFallback(tabId, url) {
   const c = await cfg();
   let prefix = null;
   try {
-    prefix = c.absUrl ? ABSH.originPattern(c.absUrl).replace(/\*$/, "") : null;
+    prefix = c.absUrl ? ABSH.scriptPattern(c.absUrl).replace(/\*$/, "") : null;
   } catch {
     return;
   }
@@ -1277,8 +1301,41 @@ browser.runtime.onInstalled.addListener(() => { syncContentScript(); });
 if (browser.runtime.onStartup) {
   browser.runtime.onStartup.addListener(() => { syncContentScript(); });
 }
+/* Access is for the server in use, not every server ever typed in. When the
+ * URL moves to another host, the grant for the old one is given back, so
+ * the extension stops holding access to a server it no longer talks to.
+ * syncContentScript then unregisters the page scripts it no longer wants.
+ *
+ * The same scheme and host keep their grant whatever the path or port: a
+ * pattern with no port covers every port in Chrome, and Firefox's patterns
+ * have no ports at all, so http://media.local/* may be the very grant that
+ * http://media.local:13378 runs on. And if the new server is covered at all
+ * but not by a grant of its own, the old pattern is what covers it, so that
+ * stays too. */
+async function serverMoved({ oldValue, newValue }) {
+  const parse = (u) => {
+    try { return u ? { pattern: ABSH.originPattern(u), url: new URL(ABSH.baseUrl(u)) } : null; }
+    catch { return null; }
+  };
+  const was = parse(oldValue);
+  const now = parse(newValue);
+  if (was && !(now && now.url.protocol === was.url.protocol &&
+               now.url.hostname === was.url.hostname)) {
+    let keep = false;
+    if (now) {
+      try {
+        const covered = await browser.permissions.contains({ origins: [now.pattern] });
+        const own = ((await browser.permissions.getAll()).origins || []).includes(now.pattern);
+        keep = covered && !own;
+      } catch { keep = true; }
+    }
+    if (!keep) await browser.permissions.remove({ origins: [was.pattern] }).catch(() => {});
+  }
+  await syncContentScript();
+}
+
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.absUrl) syncContentScript();
+  if (area === "local" && changes.absUrl) serverMoved(changes.absUrl);
   // The shelf kept for the popup is the saved library's. Saved anew, or
   // unsaved, it is another library's now, and popupShelf would otherwise go
   // on measuring every read against it.

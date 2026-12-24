@@ -79,7 +79,7 @@ class TestDispatch(unittest.TestCase):
         r = self.run_host([{"cmd": "ping"}])[0]
         self.assertTrue(r["ok"])
         self.assertIn("version", r)
-        self.assertIn(r["tags"], ("mutagen", "builtin"))
+        self.assertEqual(r["tags"], "builtin")
 
     def test_ping_is_answered_while_a_slow_request_holds_the_main_loop(self):
         """A server that accepts and never answers holds `status` on the main

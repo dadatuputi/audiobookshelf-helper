@@ -697,9 +697,10 @@ test.describe("full loop in a real browser", () => {
     expect(scripts).toHaveLength(2);
     // The whole server, not just /library/*: Audiobookshelf changes pages
     // without loading them, so a library reached from its home page never
-    // matched, and got nothing.
+    // matched, and got nothing. But only the server: it is served under
+    // /audiobookshelf here, and the rest of that host is not its.
     for (const sc of scripts) {
-      expect(sc.matches).toEqual([`${new URL(env.absUrl).origin}/*`]);
+      expect(sc.matches).toEqual([`${env.absUrl}/*`]);
     }
     expect(scripts.find((sc) => sc.world === "MAIN").js).toEqual(["page-hook.js"]);
     await page.close();
@@ -771,6 +772,38 @@ test.describe("full loop in a real browser", () => {
       expect((await opts.evaluate(() => chrome.runtime.sendMessage({ type: "devices" }))).ok).toBe(true);
     } finally {
       rmSync(away, { recursive: true, force: true });
+      await opts.close();
+      await lib.close();
+    }
+  });
+
+  /* The API key is in storage.local, which Chrome lets content scripts read
+   * unless told otherwise. A library page's script has no use for it, so
+   * settings are closed to it, and it is told the player's name instead. */
+  test("a library page's script cannot read the saved settings, the API key among them", async () => {
+    const lib = await env.ctx.newPage();
+    await lib.goto(`${env.absUrl}/library/main`);
+    await expect(lib.locator("#absh-sync-btn")).toBeVisible({ timeout: 20_000 });
+    const opts = await env.ctx.newPage();
+    await opts.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      const read = await opts.evaluate(async (url) => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || "").startsWith(url));
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id }, world: "ISOLATED",
+          func: () => chrome.storage.local.get(null).then(
+            (s) => ({ keys: Object.keys(s) }), (e) => ({ error: String(e.message || e) })) });
+        return r.result;
+      }, `${env.absUrl}/library/main`);
+      expect(read.keys).toBeUndefined();
+      expect(read.error).toMatch(/access/i);
+      // The extension's own pages still read it.
+      expect(await stored(opts, "apiKey")).toBe("test-key");
+      // And the page still knows what the player is called.
+      const r = await opts.evaluate(() => chrome.runtime.sendMessage({ type: "playerName" }));
+      const saved = String(await stored(opts, "devicePath")).replace(/[\\/]+$/, "");
+      expect(r).toEqual({ ok: true, data: saved.split(/[\\/]/).pop() });
+    } finally {
       await opts.close();
       await lib.close();
     }
@@ -1793,6 +1826,138 @@ async function optionsPage(ctx) {
   await page.goto(`chrome-extension://${EXT_ID}/options.html`);
   return page;
 }
+
+/* Access is for the server in use. When the URL moves to another origin, the
+ * grant for the old one is given back and its page scripts go with it. */
+test.describe("when the server URL changes", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension");
+
+  let ctx, srv, absUrl;
+
+  test.beforeAll(async () => {
+    ({ srv } = await startAbs());
+    absUrl = `http://127.0.0.1:${srv.address().port}${BASE}`;
+    const { dev } = makeLibrary();
+    ctx = await launch(makeProfile(`${new URL(absUrl).origin}/*`));
+    await (await configure(ctx, { absUrl, dev })).close();
+  });
+
+  test.afterAll(async () => { await ctx?.close(); srv?.close(); });
+
+  test("a path on the same server keeps the grant; another server gives it back", async () => {
+    const origin = `${new URL(absUrl).origin}/*`;
+    const page = await optionsPage(ctx);
+    const state = () => page.evaluate(async () => ({
+      origins: (await chrome.permissions.getAll()).origins,
+      scripts: (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.matches[0]),
+    }));
+    await expect.poll(state).toEqual({ origins: [origin], scripts: [`${absUrl}/*`, `${absUrl}/*`] });
+
+    // Same origin, another path: still this server's access.
+    const other = absUrl.replace(BASE, "/abs");
+    await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), other);
+    await expect.poll(state).toEqual({ origins: [origin], scripts: [`${other}/*`, `${other}/*`] });
+
+    // Another origin: the old grant is removed, and nothing stays registered.
+    await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }),
+                        `http://localhost:${srv.address().port}${BASE}`);
+    await expect.poll(state).toEqual({ origins: [], scripts: [] });
+    await page.close();
+  });
+
+  /* A pattern with no port covers every port in Chrome, and Firefox's match
+   * patterns have no ports at all. So a grant for http://127.0.0.1/* is the
+   * one a server at http://127.0.0.1:<port> runs on, and adding a port, or
+   * changing it, must not give it back. */
+  test("the same host with a port added or changed keeps the grant", async () => {
+    const { dev } = makeLibrary();
+    const portless = "http://127.0.0.1/*";
+    const ctx2 = await launch(makeProfile(portless));
+    try {
+      await (await configure(ctx2, { absUrl: "http://127.0.0.1/abs", dev })).close();
+      const page = await optionsPage(ctx2);
+      const state = () => page.evaluate(async () => ({
+        origins: (await chrome.permissions.getAll()).origins,
+        scripts: (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.matches[0]),
+      }));
+      await expect.poll(state).toEqual({ origins: [portless],
+        scripts: ["http://127.0.0.1/abs/*", "http://127.0.0.1/abs/*"] });
+
+      // A port added.
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), absUrl);
+      await expect.poll(state).toEqual({ origins: [portless], scripts: [`${absUrl}/*`, `${absUrl}/*`] });
+
+      // The port changed.
+      const moved = absUrl.replace(`:${srv.address().port}`, ":13999");
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), moved);
+      await expect.poll(state).toEqual({ origins: [portless], scripts: [`${moved}/*`, `${moved}/*`] });
+      await page.close();
+    } finally {
+      await ctx2.close();
+    }
+  });
+});
+
+/* Plain http to a server on another machine is allowed - home networks are
+ * full of them - but the API key then crosses the network readable. Both
+ * places that name the server say so. */
+test.describe("a server reached over plain http", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension");
+
+  let ctx;
+  const shot = async (loc, name) => {
+    if (!process.env.ABSH_SHOTS) return;
+    await loc.page().emulateMedia({ colorScheme: "light" });
+    await loc.screenshot({ path: join(process.env.ABSH_SHOTS, `${name}.png`) });
+    await loc.page().emulateMedia({ colorScheme: "dark" });
+    await loc.screenshot({ path: join(process.env.ABSH_SHOTS, `${name}-dark.png`) });
+    await loc.page().emulateMedia({ colorScheme: "light" });
+  };
+
+  test.beforeAll(async () => {
+    ctx = await launch(makeProfile(null));
+    const { dev } = makeLibrary();
+    await (await configure(ctx, { absUrl: "http://media.example:13378", dev })).close();
+  });
+
+  test.afterAll(async () => { await ctx?.close(); });
+
+  test("Settings and the popup say the key travels unencrypted", async () => {
+    const page = await optionsPage(ctx);
+    await expect(page.locator("#sum-server")).toContainText("key sent unencrypted");
+    await expect(page.locator("#sec-server")).toHaveAttribute("data-state", "warn");
+    await expect(page.locator("#clearWarn")).toContainText("unencrypted");
+    await shot(page.locator("#sec-server"), "options-server-http");
+
+    // Typing an https address takes the warning away before it is saved.
+    await page.fill("#absUrl", "https://media.example");
+    await expect(page.locator("#clearWarn")).toHaveText("");
+    await page.fill("#absUrl", "http://localhost:13378");
+    await expect(page.locator("#clearWarn")).toHaveText("");
+    await page.close();
+
+    const pop = await ctx.newPage();
+    await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+    await expect(pop.locator("#libPlain")).toHaveText("Unencrypted http", { timeout: 20_000 });
+    await shot(pop.locator(".ends"), "popup-server-http");
+    await pop.close();
+  });
+
+  test("a server on this computer, or on https, gets no warning", async () => {
+    const page = await optionsPage(ctx);
+    for (const absUrl of ["https://media.example", "http://127.0.0.1:13378"]) {
+      await page.evaluate((u) => chrome.storage.local.set({ absUrl: u }), absUrl);
+      const pop = await ctx.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#libName")).toHaveText(new URL(absUrl).host);
+      await expect(pop.locator("#libPlain")).toHaveText("");
+      await pop.close();
+    }
+    await page.close();
+  });
+});
 
 /* This repository is a git checkout, so the helper every other test runs is
  * one that must not update itself - the state every developer is in. */

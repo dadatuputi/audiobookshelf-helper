@@ -339,8 +339,17 @@ test.describe("without the helper, the folder backend does what the helper does"
     await expect(box).toContainText("Whenever the helper is installed and answering, it is used instead");
     await page.locator("#folderBox summary").click();
     for (const loss of ["Finding the player", "Plugging in and out", "Staying allowed",
-                        "Free space", "Some tags", "command line"]) {
+                        "Free space", "command line"]) {
       await expect(box.locator("li", { hasText: loss })).toBeVisible();
+    }
+    // The helper reads the same tags folder mode does: no optional extra to name.
+    await expect(box).not.toContainText("mutagen");
+    if (process.env.ABSH_SHOTS) {
+      const section = box.locator("..");
+      await section.screenshot({ path: join(process.env.ABSH_SHOTS, "options-folder-without-helper.png") });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await section.screenshot({ path: join(process.env.ABSH_SHOTS, "options-folder-without-helper-dark.png") });
+      await page.emulateMedia({ colorScheme: "light" });
     }
     await expect(page.locator("#folderState")).toHaveText("No folder chosen.");
     await page.close();

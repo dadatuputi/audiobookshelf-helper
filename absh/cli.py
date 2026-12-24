@@ -13,12 +13,13 @@ import getpass
 import sys
 from pathlib import Path
 
+from . import actionlog
 from . import config as config_mod
 from . import device as device_mod
 from . import devices as devices_mod
 from . import sync as sync_mod
 from . import tags as tags_mod
-from .abs_api import AbsError, Client
+from .abs_api import AbsError, Client, key_in_clear
 from .naming import human
 
 BOLD, DIM, GREEN, YELLOW, RED, RESET = (
@@ -453,6 +454,10 @@ def cmd_doctor(args, cfg):
         except AbsError as e:
             print(f"server      {cfg['absUrl']}  {paint('FAILED', RED)}\n            {e}")
             ok = False
+        if key_in_clear(cfg["absUrl"]):
+            # A warning, not a failure: home servers on plain http are common.
+            print(paint("            plain http: the API key travels unencrypted on the "
+                        "network; use https if the server has it", YELLOW))
     else:
         print(paint("server      not configured", YELLOW))
         ok = False
@@ -597,7 +602,8 @@ def main(argv=None):
                  if k.startswith("o_") and v is not None}
     cfg = config_mod.load(overrides, path=args.config)
     try:
-        return args.fn(args, cfg)
+        with actionlog.to(args.config):
+            return args.fn(args, cfg)
     except AbsError as e:
         die(str(e))
     except KeyboardInterrupt:
