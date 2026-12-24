@@ -813,6 +813,12 @@
     return isPlainObject(r) && Object.keys(r).length && inFolder(r, subdir) ? r : null;
   };
 
+  /* device._item_id and _item_time: the index is the player's own file, so
+     only an id that is text and a time that is a finite number are kept. */
+  const recItemId = (rec) => (typeof rec.itemId === "string" && rec.itemId ? rec.itemId : null);
+  const recItemTime = (rec) => (typeof rec.itemUpdatedAt === "number"
+                                && Number.isFinite(rec.itemUpdatedAt) ? rec.itemUpdatedAt : 0);
+
   async function scan(dev, subdir, template, readTagsToo = true) {
     const sub = safeSubdir(subdir);
     const rootDir = await dirAt(dev, sub);
@@ -841,9 +847,9 @@
       const rec = recOf(idx, name, subdir);
       if (rec) {
         Object.assign(entry, {
-          itemId: rec.itemId === undefined ? null : rec.itemId,
+          itemId: recItemId(rec),
           title: rec.title || stem(name), author: rec.author || "",
-          series: rec.series || "", source: "index", itemUpdatedAt: rec.itemUpdatedAt || 0,
+          series: rec.series || "", source: "index", itemUpdatedAt: recItemTime(rec),
           tagged: Array.isArray(rec.files) && rec.files.length > 0
             && rec.files.filter(isPlainObject).every((f) => !!f.tags) });
       } else if (readTagsToo) {

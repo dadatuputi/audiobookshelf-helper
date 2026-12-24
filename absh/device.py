@@ -11,6 +11,7 @@ there), then from the file's own tags, then from the folder name. A book only
 counts as device_only once all three have failed to find it on the server -
 otherwise a tagging quirk would offer to upload a book the server already has.
 """
+import math
 import shutil
 from pathlib import Path
 
@@ -45,6 +46,26 @@ def _dir_stats(d):
             if p.suffix.lower() in AUDIO_EXT:
                 files.append(p)
     return total, count, files
+
+
+def _item_id(rec):
+    """A record's library item id, or None. An id that is not text cannot be
+    looked up - a list is not even a key - and would fail the whole status
+    rather than the one book. folder.js reads it the same way."""
+    v = rec.get("itemId")
+    return v if isinstance(v, str) and v else None
+
+
+def _item_time(rec):
+    """When the server last changed the book, as the record has it, or 0.
+    Only a finite number: text cannot be compared with the server's time,
+    and a bool is no time. NaN and infinity are not JSON the browser reads,
+    and status goes to the browser."""
+    v = rec.get("itemUpdatedAt")
+    if (isinstance(v, bool) or not isinstance(v, (int, float))
+            or (isinstance(v, float) and not math.isfinite(v))):
+        return 0
+    return v
 
 
 def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=True):
@@ -82,9 +103,9 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         rec = idx.get(p.name)
         if isinstance(rec, dict) and rec and index_mod.in_folder(rec, subdir):
             files = rec.get("files") if isinstance(rec.get("files"), list) else []
-            entry.update({"itemId": rec.get("itemId"), "title": rec.get("title") or p.stem,
+            entry.update({"itemId": _item_id(rec), "title": rec.get("title") or p.stem,
                           "author": rec.get("author") or "", "series": rec.get("series") or "",
-                          "source": "index", "itemUpdatedAt": rec.get("itemUpdatedAt") or 0,
+                          "source": "index", "itemUpdatedAt": _item_time(rec),
                           "tagged": bool(files) and all(
                               f.get("tags") for f in files if isinstance(f, dict))})
         elif read_tags:

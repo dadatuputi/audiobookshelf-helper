@@ -862,6 +862,25 @@ class TestPullAndMatch(DeviceBase):
             self.assertEqual(sync.already_on_device(self.opts, ITEMS[0]),
                              "Brian Jacques - Redwall.m4a")
 
+    def test_a_record_with_an_odd_id_or_time_does_not_fail_the_status(self):
+        """The index is the player's own file. An id that is a list could not
+        be looked up and a time that is text could not be compared, and
+        either one failed the whole status, every book with it."""
+        books = self.dev / "AUDIOBOOKS"
+        for n in ("A.m4a", "B.m4a", "C.m4a", "D.m4a"):
+            (books / n).write_bytes(b"x")
+        index_mod.save(str(self.dev), {"entries": {
+            "A.m4a": {"itemId": ["li_1"], "title": "A", "itemUpdatedAt": True},
+            "B.m4a": {"itemId": "li_1", "title": "B", "itemUpdatedAt": "x"},
+            "C.m4a": {"itemId": "", "title": "C", "itemUpdatedAt": [5]},
+            "D.m4a": {"itemId": 7, "title": "D", "itemUpdatedAt": 5.5}}})
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS", read_tags=False)
+        self.assertEqual([(e["itemId"], e["itemUpdatedAt"]) for e in entries],
+                         [(None, 0), ("li_1", 0), (None, 0), (None, 5.5)])
+        st = device_mod.status(str(self.dev), "AUDIOBOOKS",
+                               [dict(ITEMS[0], updatedAt=9)], read_tags=False)
+        self.assertEqual([(b["name"], b["stale"]) for b in st["both"]], [("B.m4a", False)])
+
     def test_non_audio_clutter_is_ignored(self):
         (self.dev / "AUDIOBOOKS" / "player.db").write_bytes(b"x")
         (self.dev / "AUDIOBOOKS" / "cover.jpg").write_bytes(b"x")
