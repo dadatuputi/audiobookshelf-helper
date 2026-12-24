@@ -746,7 +746,7 @@ function notify(job) {
   const title = failed.length || job.error
     ? `${VERB[job.op]} ${done.length} of ${job.items.length}; ${failed.length || "the rest"} failed`
     : forced ? ABSH.checkSummary(done)
-    : `${VERB[job.op]} ${done.length} ${done.length === 1 ? "book" : "books"} ${job.op === "remove" ? "from" : "to"} ${where}`;
+    : `${VERB[job.op]} ${ABSH.countOf(done.length, "book", "books")} ${job.op === "remove" ? "from" : "to"} ${where}`;
   const noted = job.items.find((i) => i.note);
   const message = job.error ? job.error
     : `${forced ? `${done.length === 1 ? "Book" : "Books"} on ${where} checked` : ABSH.formatBytes(bytes, true)} in ${mins} min.` +
@@ -1023,7 +1023,7 @@ function notifyPaused() {
       : p.why === "not-a-player" ? `Copying paused: is ${p.path} the player?`
       : p.why === "folder" ? `Copying paused: waiting for ${p.player || "its folder"}`
       : `Copying paused: ${p.player || "the player"} disconnected`,
-    message: `${n} ${n === 1 ? "book is" : "books are"} waiting. ` +
+    message: `${ABSH.countOf(n, "book is", "books are")} waiting. ` +
              (p.why === "helper" ? "It carries on when the helper is back."
               : p.why === "not-a-player" ? "Open the extension to say it is."
               : p.why === "folder" ? "Choose that folder again in Settings to carry on."

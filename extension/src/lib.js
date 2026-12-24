@@ -153,13 +153,30 @@
              over: Math.max(0, -after) };
   }
 
-  /** "17.6GB", or "17.6 GB" with `spaced`, as a reader expects in a sentence. */
+  /** "17.6GB", or "17.6 GB" with `spaced`, as a reader expects in a sentence.
+   *
+   *  The number is the browser's own (Intl.NumberFormat), in the reader's
+   *  locale, grouped: "1,023MB" rather than "1023MB". The units are written
+   *  here because they are powers of 1024, as the helper's are
+   *  (absh.naming.human), and Intl's byte units are powers of 1000. */
   function formatBytes(n, spaced = false) {
     n = Number(n) || 0;
     const u = ["B", "KB", "MB", "GB", "TB"];
     let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-    return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)}${spaced ? " " : ""}${u[i]}`;
+    const digits = n < 10 && i > 0 ? 1 : 0;
+    const num = new Intl.NumberFormat(undefined,
+      { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+    return `${num}${spaced ? " " : ""}${u[i]}`;
+  }
+
+  /** "1 book", "2 books", "1,234 books": the number in the reader's locale,
+   *  the word chosen by Intl.PluralRules. The words are English, so the
+   *  rules are too. */
+  const PLURAL = new Intl.PluralRules("en");
+  function countOf(n, one, other) {
+    n = Number(n) || 0;
+    return `${new Intl.NumberFormat().format(n)} ${PLURAL.select(n) === "one" ? one : other}`;
   }
 
   /** The pattern without its trailing star, for a plain prefix test on a URL. */
@@ -369,7 +386,7 @@
   }
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
-                formatBytes, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
+                formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
                 updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;

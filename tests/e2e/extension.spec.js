@@ -839,7 +839,7 @@ test.describe("full loop in a real browser", () => {
       await page.goto(`${env.absUrl}/collection/col1`);
       const box = page.locator("#absh-group");
       await expect(box).toContainText(
-        new RegExp(`Needs 1048576GB; ${basename(env.dev)} has \\S+ free`), { timeout: 20_000 });
+        new RegExp(`Needs 1,048,576GB; ${basename(env.dev)} has \\S+ free`), { timeout: 20_000 });
       await expect(box.locator("button")).toBeDisabled();
       expect(deviceFiles(env.dev), "something was copied anyway").toEqual(before);
 

@@ -124,7 +124,7 @@
     }
     let n = 0;
     for await (const k of d.keys()) if (!k.startsWith(".")) n++;
-    return ` It has your ${parts.join("/")} folder (${n} item${n === 1 ? "" : "s"}).`;
+    return ` It has your ${parts.join("/")} folder (${ABSH.countOf(n, "item", "items")}).`;
   }
 
   async function refresh() {

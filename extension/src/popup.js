@@ -142,7 +142,7 @@ function art(id, title) {
 /** The details under an opened row: label and value, only what is known. */
 function details(r) {
   const i = r.item || {};
-  const files = i.numTracks ? `${i.numTracks} ${i.numTracks === 1 ? "file" : "files"}` : "";
+  const files = i.numTracks ? ABSH.countOf(i.numTracks, "file", "files") : "";
   return [
     ["Title", [r.title, i.subtitle].filter(Boolean).join(": ")],
     ["Author", i.author || r.author],
@@ -291,7 +291,7 @@ function renderJob() {
   bar.firstElementChild.style.width = total ? `${Math.round(100 * moved / total)}%` : "0%";
   let sub = "";
   if (paused) {
-    const n = `${left} ${left === 1 ? "book" : "books"} waiting`;
+    const n = `${ABSH.countOf(left, "book", "books")} waiting`;
     sub = paused.why === "helper" ? `Carries on when the helper is back · ${n}`
       : paused.why === "not-a-player"
         ? `${paused.path} is not where players mount and has not been synced to before. ` +
@@ -302,7 +302,7 @@ function renderJob() {
   } else if (JOB.current && done.length && startedAt) {
     const rate = (moved || 1) / (Date.now() - startedAt);
     const left = Math.round((total - moved) / rate / 60000);
-    sub = left >= 1 ? `About ${left} ${left === 1 ? "minute" : "minutes"} left` : "Under a minute left";
+    sub = left >= 1 ? `About ${ABSH.countOf(left, "minute", "minutes")} left` : "Under a minute left";
   } else if (JOB.current && cur) {
     sub = cur.title;
   } else if (!live) {
@@ -551,7 +551,7 @@ function updateAction() {
     : short > 0 ? `Takes ${size(grow)} · ${size(short)} over` : `Takes ${size(grow)}`;
   $("#againSub").classList.toggle("over", short > 0);
   again.title = pullable.length
-    ? `Check ${pullable.length} ${pullable.length === 1 ? "book" : "books"} against Audiobookshelf ` +
+    ? `Check ${ABSH.countOf(pullable.length, "book", "books")} against Audiobookshelf ` +
       `and write only what differs to ${playerLabel()}`
     : "";
 }
@@ -784,7 +784,7 @@ function updateUse() {
 function evidence(d) {
   if (d.slow) return "Not answering";
   if (!d.hasSubdir) return "No books folder";
-  return `${PLAYER.subdir || "AUDIOBOOKS"}/ · ${d.books} book${d.books === 1 ? "" : "s"}`;
+  return `${PLAYER.subdir || "AUDIOBOOKS"}/ · ${ABSH.countOf(d.books, "book", "books")}`;
 }
 
 function pickRow(d) {

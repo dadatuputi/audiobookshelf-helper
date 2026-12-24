@@ -12,7 +12,7 @@ beforeAll(() => {
   const code = readFileSync(resolve(here, "../../extension/src/lib.js"), "utf8");
   // A bare vm context has the JS builtins but no web APIs; originPattern
   // parses with URL, so hand it in.
-  const sandbox = { module: { exports: {} }, globalThis: {}, URL };
+  const sandbox = { module: { exports: {} }, globalThis: {}, URL, Intl };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
@@ -186,6 +186,20 @@ describe("formatBytes", () => {
     expect(ABSH.formatBytes(1536)).toBe("1.5KB");
     expect(ABSH.formatBytes(1536, true)).toBe("1.5 KB");
     expect(ABSH.formatBytes(0, true)).toBe("0 B");
+  });
+  it("groups the digits of a large number", () => {
+    expect(ABSH.formatBytes(1023 * 1048576)).toBe("1,023MB");
+    expect(ABSH.formatBytes(5 * 1073741824, true)).toBe("5.0 GB");
+  });
+});
+
+describe("countOf", () => {
+  it("picks the word for the number and groups its digits", () => {
+    expect(ABSH.countOf(1, "book", "books")).toBe("1 book");
+    expect(ABSH.countOf(0, "book", "books")).toBe("0 books");
+    expect(ABSH.countOf(2, "book is", "books are")).toBe("2 books are");
+    expect(ABSH.countOf(5000, "book", "books")).toBe("5,000 books");
+    expect(ABSH.countOf(undefined, "file", "files")).toBe("0 files");
   });
 });
 

@@ -797,7 +797,8 @@
       if (GROUP.error) box.append(line(`Audiobookshelf Helper: ${onPage(GROUP.error)}`, true));
       return;
     }
-    const books = (n) => `${n} book${n === 1 ? "" : "s"}`;
+    // As lib.js's countOf, which this script does not load.
+    const books = (n) => `${new Intl.NumberFormat().format(n)} ${new Intl.PluralRules("en").select(n) === "one" ? "book" : "books"}`;
     // A run under way, or paused for its player, says so first: unplugged
     // mid-run, the shelf is gone too, and "not connected" alone hid that the
     // run waits to carry on.
@@ -961,12 +962,16 @@
     if (redraw) renderPanel();
   }
 
+  /* As lib.js's formatBytes, which this script does not load: the number
+   * in the reader's locale, the units powers of 1024. */
   function sizeOf(n) {
     n = Number(n) || 0;
     const u = ["B", "KB", "MB", "GB"];
     let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-    return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)}${u[i]}`;
+    const digits = n < 10 && i > 0 ? 1 : 0;
+    return new Intl.NumberFormat(undefined,
+      { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) + u[i];
   }
 
   /* Why the folder cannot be used, and the way to fix it, kept on screen
