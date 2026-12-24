@@ -721,6 +721,8 @@
       box.append(b, line(!p ? `${on.length} of ${ids.length} on ${PLAYER}`
         : p.why === "helper" ? `Paused · the helper stopped · ${active.length} waiting`
         : p.why === "folder" ? `Paused · waiting for ${its} · ${active.length} waiting`
+        // Only the toolbar popup can say the folder is the player.
+        : p.why === "not-a-player" ? `Paused · is ${p.path} the player? Open the extension to say so`
         : `Paused · plug ${its} back in · ${active.length} waiting`));
       return;
     }

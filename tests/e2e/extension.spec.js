@@ -1165,6 +1165,73 @@ test.describe("full loop in a real browser", () => {
     }
   });
 
+  /* A player can mount where nothing marks it as one - an fstab line such
+   * as /srv/player, a USB SSD Windows calls a fixed disk - and a release
+   * install has no `absh config --device` to set it with. The run waits,
+   * and the popup offers to use the folder as the player. */
+  test("a copy to a folder that is not a known player waits, and carries on once it is said to be one",
+    async () => {
+      const base = mkdtempSync(join(tmpdir(), "absh-fixed-"));
+      const player = join(base, "player");
+      mkdirSync(join(player, "AUDIOBOOKS"), { recursive: true });
+      const page = await env.ctx.newPage();
+      await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+      try {
+        await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), player);
+        await page.evaluate(async (b) => {
+          await chrome.runtime.sendMessage({ type: "jobAdd", op: "pull", player: "player",
+            items: [{ key: b.id, ref: b.id, title: b.title, bytes: 2048 }] });
+        }, BOOKS[0]);
+        await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" })
+          .then((r) => r.data && r.data.paused && r.data.paused.why)), { timeout: 30_000 })
+          .toBe("not-a-player");
+        // Nothing was written: not the book, and not the helper's marker.
+        expect(deviceFiles(player)).toEqual([]);
+        expect(existsSync(join(player, ".absh"))).toBe(false);
+
+        const pop = await env.ctx.newPage();
+        await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+        await expect(pop.locator("#jobHead")).toHaveText("Paused · is this your player?",
+                                                         { timeout: 20_000 });
+        const adopt = pop.locator("#jobAdopt");
+        await expect(adopt).toHaveText(`Use ${player} as the player`);
+        await expect(pop.locator("#jobHere")).toBeHidden();
+        await expect(pop.locator("#jobCancel")).toBeVisible();
+        if (process.env.ABSH_SHOTS) {
+          await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-not-a-player.png") });
+          await pop.emulateMedia({ colorScheme: "dark" });
+          await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-not-a-player-dark.png") });
+          await pop.emulateMedia({ colorScheme: "light" });
+        }
+        await adopt.click();
+        await expect(pop.locator("#jobBox")).toContainText("Copied 1 to", { timeout: 40_000 });
+        expect(deviceFiles(player)).toEqual([`${BOOKS[0].author} - ${BOOKS[0].title}.m4a`]);
+        expect(statSync(join(player, ".absh")).isDirectory()).toBe(true);
+        await expect(adopt).toBeHidden();
+        await pop.close();
+      } finally {
+        await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobCancel" })).catch(() => {});
+        await page.evaluate((d) => chrome.storage.local.set({ devicePath: d }), env.dev);
+        await page.close();
+        rmSync(base, { recursive: true, force: true });
+      }
+    });
+
+  test("only the folder a run waits on can be adopted, and only while it waits", async () => {
+    const base = mkdtempSync(join(tmpdir(), "absh-adopt-"));
+    const page = await env.ctx.newPage();
+    await page.goto(`chrome-extension://${EXT_ID}/options.html`);
+    try {
+      const r = await page.evaluate((d) => chrome.runtime.sendMessage({ type: "jobAdopt", devicePath: d }),
+                                    base);
+      expect(r.ok).toBe(false);
+      expect(existsSync(join(base, ".absh"))).toBe(false);
+    } finally {
+      await page.close();
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test("books queued one at a time are counted as one run, not each as 1 of N", async () => {
     // Clicking cover after cover queues one job per book. The footer counted
     // only what was running and waiting, so a finished book left the count:
