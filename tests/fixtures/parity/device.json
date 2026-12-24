@@ -766,6 +766,124 @@
    "expect": {
     "both": [],
     "deviceOnly": [
+     "Same.m4a"
+    ],
+    "index": {
+     "../Same.m4a": {
+      "itemId": "li_e"
+     },
+     "AUDIOBOOKS/Same.m4a": {
+      "itemId": "li_a",
+      "subdir": "AUDIOBOOKS",
+      "title": "Here"
+     },
+     "Books/Gone.m4a": {
+      "itemId": "li_c",
+      "subdir": "Books"
+     },
+     "Books/Same.m4a": {
+      "itemId": "li_b",
+      "subdir": "Books",
+      "title": "There"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": "li_a",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Same.m4a",
+      "paths": [
+       "AUDIOBOOKS/Same.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "Here"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "two books folders each keep their record of one name",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkFVRElPQk9PS1MvU2FtZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9hIiwgInRpdGxlIjogIkhlcmUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifSwgIkJvb2tzL1NhbWUubTRhIjogeyJpdGVtSWQiOiAibGlfYiIsICJ0aXRsZSI6ICJUaGVyZSIsICJzdWJkaXIiOiAiQm9va3MifSwgIkJvb2tzL0dvbmUubTRhIjogeyJpdGVtSWQiOiAibGlfYyIsICJzdWJkaXIiOiAiQm9va3MifSwgImF1ZGlvYm9va3MvR29uZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9kIiwgInN1YmRpciI6ICJBVURJT0JPT0tTIn0sICIuLi9TYW1lLm00YSI6IHsiaXRlbUlkIjogImxpX2UifX19",
+    "AUDIOBOOKS/Same.m4a": "HyYt",
+    "Books/Same.m4a": "HyYtNDs="
+   }
+  },
+  {
+   "expect": {
+    "both": [],
+    "deviceOnly": [
+     "Same.m4a"
+    ],
+    "index": {
+     "AUDIOBOOKS/Same.m4a": {
+      "itemId": "li_new",
+      "subdir": "AUDIOBOOKS",
+      "title": "New shape"
+     },
+     "Same.m4a": {
+      "itemId": "li_old",
+      "subdir": "AUDIOBOOKS",
+      "title": "Old shape"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": "li_new",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Same.m4a",
+      "paths": [
+       "AUDIOBOOKS/Same.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "New shape"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "a record keyed with its folder wins over one of the old shape",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IlNhbWUubTRhIjogeyJpdGVtSWQiOiAibGlfb2xkIiwgInRpdGxlIjogIk9sZCBzaGFwZSJ9LCAiQVVESU9CT09LUy9TYW1lLm00YSI6IHsiaXRlbUlkIjogImxpX25ldyIsICJ0aXRsZSI6ICJOZXcgc2hhcGUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifX19",
+    "AUDIOBOOKS/Same.m4a": "HyYt"
+   }
+  },
+  {
+   "expect": {
+    "both": [],
+    "deviceOnly": [
      "Elsewhere.m4a"
     ],
     "index": {

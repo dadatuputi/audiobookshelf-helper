@@ -164,13 +164,12 @@ def already_on_device(opts, item):
     """
     root = device_root(opts["devicePath"], opts.get("subdir"))
     listed = _listed(root)
-    for name, rec in index_mod.load(opts["devicePath"]).get("entries", {}).items():
+    # A record of another books folder is of a book there, not here.
+    for name, rec in _folder_records(opts["devicePath"], opts.get("subdir")).items():
         # The key is the player's own, and the name found here is written to
         # and deleted in: one that leads out of the books folder is no place
         # of this book's.
-        # A record of another books folder is of a book there, not here.
-        if (not _valid_name(name) or not isinstance(rec, dict)
-                or not index_mod.in_folder(rec, opts.get("subdir"))):
+        if not _valid_name(name) or not isinstance(rec, dict):
             continue
         # The player's own name is the one the book is reached by: it may
         # list the name decomposed where the record has it composed. Read
@@ -180,6 +179,11 @@ def already_on_device(opts, item):
         if rec.get("itemId") and rec["itemId"] == item.get("id") and nfc(name) in listed:
             return listed[nfc(name)]
     return None
+
+
+def _folder_records(device_path, subdir):
+    """The index's records of the books folder `subdir`, by name."""
+    return index_mod.folder_entries(index_mod.load(device_path).get("entries", {}), subdir)
 
 
 def _listed(root):
@@ -211,8 +215,8 @@ def taken_names(device_path, root, subdir=None):
     listed = _listed(root)
     for n in listed:
         taken[Path(n).stem if (root / listed[n]).is_file() else n] = None
-    for name, rec in index_mod.load(device_path).get("entries", {}).items():
-        if (_valid_name(name) and isinstance(rec, dict) and index_mod.in_folder(rec, subdir)
+    for name, rec in _folder_records(device_path, subdir).items():
+        if (_valid_name(name) and isinstance(rec, dict)
                 and rec.get("itemId") and nfc(name) in listed):
             taken[nfc(Path(name).stem if rec.get("kind") == "file" else name)] = rec["itemId"]
     return taken
@@ -235,7 +239,7 @@ def pull_book(client, item, opts, report, emit=_noop):
 
     force = bool(opts.get("force"))
     have = already_on_device(opts, item)
-    was = (index_mod.find(index_mod.load(opts["devicePath"]).get("entries", {}), have)
+    was = (index_mod.find(_folder_records(opts["devicePath"], opts.get("subdir")), have)
            if have else None)
     was = was if isinstance(was, dict) else {}
     # Changed on the server since it was copied: fetched again and compared,
@@ -860,7 +864,7 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
     files = embed.audio_files(full)
 
     have = already_on_device(opts, item)
-    rec = index_mod.find(index_mod.load(device_path).get("entries", {}), have) if have else None
+    rec = index_mod.find(_folder_records(device_path, opts.get("subdir")), have) if have else None
     rec = rec if isinstance(rec, dict) else None
     kind_now = "file" if len(files) == 1 else "dir"
     if have and rec and rec.get("kind") == "dir" and kind_now == "file":
@@ -1203,5 +1207,5 @@ def remove(names, opts, emit=_noop):
         actionlog.record("remove refused", player=player, name=name, why=logged.get(name, why))
 
     if report["removed"] and device_present(opts["devicePath"], mount):
-        index_mod.forget(opts["devicePath"], report["removed"])
+        index_mod.forget(opts["devicePath"], report["removed"], opts.get("subdir"))
     return report

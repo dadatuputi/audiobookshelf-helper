@@ -876,6 +876,15 @@ def remove_cases():
                    "missing.m4a", "keep.mp3"], "tree": tree},
         {"name": "no books folder at all", "names": ["anything"],
          "tree": {"other/x.mp3": B64(b"x")}},
+        # Only this folder's record goes: a book of the same name in another
+        # folder is still there.
+        {"name": "another folder's record of the same name is kept",
+         "names": ["A - One.m4a"],
+         "tree": {"AUDIOBOOKS/A - One.m4a": B64(audio(10)),
+                  "Books/A - One.m4a": B64(audio(10)),
+                  **index_tree({"AUDIOBOOKS/A - One.m4a": {"itemId": "i1", "subdir": "AUDIOBOOKS"},
+                                "Books/A - One.m4a": {"itemId": "i2", "subdir": "Books"},
+                                "A - One.m4a": {"itemId": "i3", "subdir": "Old"}})}},
         # Named as the player lists it, decomposed; its record is composed.
         {"name": "a name listed decomposed (NFD)",
          "names": [NFD("Лев Толстой - Война и мир.m4a")],
@@ -1037,8 +1046,31 @@ def device_cases():
                       "Gone.m4a": {"itemId": "li_h", "title": "Gone"},
                       "Elsewhere.m4a": {"itemId": "li_w", "subdir": "Old Books"},
                   })}},
-        # The index is keyed by name alone: a record under a name this folder
-        # holds may be of a same-named book in another folder.
+        # Keyed by its folder and name, each folder has its own record of a
+        # name both hold; a record of the old shape, keyed by name alone, says
+        # its folder inside, and is this folder's only if that is this one.
+        {"name": "two books folders each keep their record of one name",
+         "subdir": "AUDIOBOOKS", "template": None, "readTags": False,
+         "tree": {"AUDIOBOOKS/Same.m4a": B64(audio(3)),
+                  "Books/Same.m4a": B64(audio(5)),
+                  **index_tree({
+                      "AUDIOBOOKS/Same.m4a": {"itemId": "li_a", "title": "Here",
+                                              "subdir": "AUDIOBOOKS"},
+                      "Books/Same.m4a": {"itemId": "li_b", "title": "There", "subdir": "Books"},
+                      "Books/Gone.m4a": {"itemId": "li_c", "subdir": "Books"},
+                      "audiobooks/Gone.m4a": {"itemId": "li_d", "subdir": "AUDIOBOOKS"},
+                      "../Same.m4a": {"itemId": "li_e"},
+                  })}},
+        {"name": "a record keyed with its folder wins over one of the old shape",
+         "subdir": "AUDIOBOOKS", "template": None, "readTags": False,
+         "tree": {"AUDIOBOOKS/Same.m4a": B64(audio(3)),
+                  **index_tree({
+                      "Same.m4a": {"itemId": "li_old", "title": "Old shape"},
+                      "AUDIOBOOKS/Same.m4a": {"itemId": "li_new", "title": "New shape",
+                                              "subdir": "AUDIOBOOKS"},
+                  })}},
+        # A record of the old shape under a name this folder holds may be of
+        # a same-named book in another folder.
         {"name": "a same-named book in another folder is not that record's",
          "subdir": "AUDIOBOOKS", "template": None, "readTags": False,
          "tree": {"AUDIOBOOKS/Elsewhere.m4a": B64(audio(3)),

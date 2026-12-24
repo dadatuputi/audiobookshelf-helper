@@ -122,13 +122,61 @@ def _folder_key(subdir):
 def in_folder(rec, subdir):
     """Whether record `rec` is of a book in the books folder `subdir`.
 
-    The index is keyed by name alone, and is the whole player's, so a record
-    under a name the folder looked at holds may be of a book of that name in
-    another folder. A record with no folder is from before records held one,
-    and counts as this folder's, as prune treats it.
+    For a record keyed by name alone, as all were before keys held the
+    folder: the index is the whole player's, so one under a name the folder
+    looked at holds may be of a book of that name in another folder. A
+    record with no folder is from before records held one, and counts as
+    this folder's, as prune treats it.
     """
     f = rec.get("subdir") if isinstance(rec, dict) else None
     return not isinstance(f, str) or _folder_key(f) == _folder_key(subdir)
+
+
+def key(subdir, name):
+    """The key a record of `name` in the books folder `subdir` is kept
+    under: "<folder>/<name>". Keyed by name alone, a book of one name in two
+    books folders had one record, and the second copy wrote over the
+    first's; then the first looked like a book this tool never copied."""
+    return f"{books_folder(subdir)}/{nfc(name)}"
+
+
+def _split(k):
+    """(folder, name) of a key; folder None for one of the old shape, the
+    name alone, and "" for a key no record of this tool's has: one whose
+    folder is not a books folder as books_folder writes it ("../x", say).
+    The index is the player's own file, so anything may be in it."""
+    if not isinstance(k, str):
+        return "", ""
+    if "/" not in k:
+        return None, k
+    folder, name = k.rsplit("/", 1)
+    return (folder, name) if books_folder(folder) == folder else ("", "")
+
+
+def _mine(k, rec, subdir):
+    """The name of key `k` if its record is of the books folder `subdir`,
+    else None."""
+    folder, name = _split(k)
+    if folder is None:
+        return name if in_folder(rec, subdir) else None
+    return name if folder and _folder_key(folder) == _folder_key(subdir) else None
+
+
+def folder_entries(entries, subdir):
+    """The records of the books folder `subdir`, by name. Those keyed with
+    their folder first, in the index's order; then those of the old shape
+    that in_folder says are this folder's, unless one of the first already
+    holds a name that composes alike. folder.js folderEntries does the same."""
+    new, old = {}, {}
+    for k, rec in entries.items():
+        name = _mine(k, rec, subdir)
+        if name is not None:
+            (old if _split(k)[0] is None else new).setdefault(name, rec)
+    seen = {nfc(n) for n in new}
+    for n, rec in old.items():
+        if nfc(n) not in seen:
+            new[n] = rec
+    return new
 
 
 def record(device_path, name, item, files, kind, source_ext="", subdir=None):
@@ -140,10 +188,16 @@ def record(device_path, name, item, files, kind, source_ext="", subdir=None):
 
 def _record(device_path, name, item, files, kind, source_ext, subdir):
     data = load(device_path)
+    entries = data.setdefault("entries", {})
     # Keyed composed, as names are written: the name may be the player's
     # own, listed decomposed (naming.nfc), and the book's record composed.
     name = nfc(name)
-    rec = data.setdefault("entries", {})[name] = {
+    # This book's record of the old shape, keyed by its name alone, is the
+    # one being written now: it goes, so the book does not have two.
+    for k in [k for k in entries if _split(k)[0] is None and nfc(k) == name
+              and in_folder(entries[k], subdir)]:
+        entries.pop(k)
+    rec = entries[key(subdir, name)] = {
         "itemId": item.get("id"),
         "title": item.get("title") or "",
         "author": item.get("author") or "",
@@ -169,15 +223,20 @@ def find(entries, name):
     return next((v for k, v in entries.items() if nfc(k) == nfc(name)), None)
 
 
-def forget(device_path, names):
-    """Drop entries - called after a successful delete."""
+def forget(device_path, names, subdir=None):
+    """Drop the records of `names` in the books folder `subdir` - called
+    after a successful delete. A book of the same name in another books
+    folder is still there, and keeps its record."""
     with _LOCK:
         data = load(device_path)
         entries = data.setdefault("entries", {})
         # The names come as the player lists them, the keys as written.
         gone = {nfc(n) for n in names}
-        dropped = [n for n in list(entries) if nfc(n) in gone
-                   and entries.pop(n, None) is not None]
+        dropped = []
+        for k in list(entries):
+            name = _mine(k, entries[k], subdir)
+            if name is not None and nfc(name) in gone and entries.pop(k, None) is not None:
+                dropped.append(k)
         if dropped:
             save(device_path, data)
         return dropped
@@ -214,13 +273,16 @@ def prune(device_path, present_names, seen=None, subdir=None):
         def unchanged(n):
             return seen is None or seen.get(n) == entries[n]
 
-        mine = [n for n in entries if in_folder(entries[n], subdir)]
-        stale = [n for n in mine if nfc(n) not in present_names and unchanged(n)]
+        # Each key of this folder's, with the name it is of.
+        mine = {k: n for k, n in ((k, _mine(k, entries[k], subdir)) for k in entries)
+                if n is not None}
+        stale = [k for k, n in mine.items() if nfc(n) not in present_names and unchanged(k)]
         for n in stale:
             entries.pop(n, None)
-        claimed = [n for n in mine if nfc(n) in present_names and unchanged(n)
-                   and isinstance(entries[n], dict) and entries[n]
-                   and not isinstance(entries[n].get("subdir"), str)]
+        claimed = [k for k, n in mine.items() if nfc(n) in present_names and unchanged(k)
+                   and _split(k)[0] is None
+                   and isinstance(entries[k], dict) and entries[k]
+                   and not isinstance(entries[k].get("subdir"), str)]
         for n in claimed:
             entries[n]["subdir"] = books_folder(subdir)
         if stale or claimed:

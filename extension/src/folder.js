@@ -848,11 +848,53 @@
    *  this takes them for one; see the Python for why that is accepted. */
   const folderKey = (subdir) => booksFolder(subdir).normalize("NFC").toLowerCase();
   /** index.py in_folder: whether a record is of a book in the books folder
-   *  `subdir`. The index is keyed by name alone, so a record under a name
-   *  this folder holds may be of a same-named book in another folder. One
-   *  with no folder is from before records held one, and is this folder's. */
+   *  `subdir`. For a record keyed by name alone, as all were before keys
+   *  held the folder: one under a name this folder holds may be of a
+   *  same-named book in another folder. One with no folder is from before
+   *  records held one, and is this folder's. */
   const inFolder = (r, subdir) => !(isPlainObject(r) && typeof r.subdir === "string")
     || folderKey(r.subdir) === folderKey(subdir);
+
+  /** index.py key: a record of `name` in the books folder `subdir` is kept
+   *  under "<folder>/<name>", so two folders' books of one name each keep
+   *  their own. */
+  const indexKey = (subdir, name) => `${booksFolder(subdir)}/${nfc(name)}`;
+
+  /** index.py _split: [folder, name] of a key; folder null for one of the
+   *  old shape, the name alone, and "" for one whose folder is no books
+   *  folder as booksFolder writes it. */
+  function splitKey(k) {
+    const i = k.lastIndexOf("/");
+    if (i < 0) return [null, k];
+    const folder = k.slice(0, i);
+    return booksFolder(folder) === folder ? [folder, k.slice(i + 1)] : ["", ""];
+  }
+
+  /** index.py _mine: the name of key `k` if its record is of the books
+   *  folder `subdir`, else null. */
+  function mineOf(k, rec, subdir) {
+    const [folder, name] = splitKey(k);
+    if (folder === null) return inFolder(rec, subdir) ? name : null;
+    return folder && folderKey(folder) === folderKey(subdir) ? name : null;
+  }
+
+  /** index.py folder_entries: the records of the books folder `subdir`, by
+   *  name, as a Map in the index's order: those keyed with their folder,
+   *  then those of the old shape this folder holds under a name none of the
+   *  first composes to. */
+  function folderEntries(entries, subdir) {
+    const fresh = new Map();
+    const old = new Map();
+    for (const [k, rec] of Object.entries(entries)) {
+      const name = mineOf(k, rec, subdir);
+      if (name === null) continue;
+      const m = splitKey(k)[0] === null ? old : fresh;
+      if (!m.has(name)) m.set(name, rec);
+    }
+    const seen = new Set([...fresh.keys()].map(nfc));
+    for (const [n, rec] of old) if (!seen.has(nfc(n))) fresh.set(n, rec);
+    return fresh;
+  }
 
   function recordIndex(dev, name, item, files, kind, srcExt, subdir) {
     return indexChange(() => recordIndexNow(dev, name, item, files, kind, srcExt, subdir));
@@ -863,7 +905,14 @@
     // Keyed composed, as names are written: the name may be the player's
     // own, listed decomposed, and the book's record composed.
     name = nfc(name);
-    data.entries[name] = {
+    // This book's record of the old shape is the one written now: it goes.
+    for (const k of Object.keys(data.entries)) {
+      if (splitKey(k)[0] === null && nfc(k) === name && inFolder(data.entries[k], subdir)) {
+        delete data.entries[k];
+      }
+    }
+    const key = indexKey(subdir, name);
+    data.entries[key] = {
       itemId: item.id === undefined ? null : item.id,
       title: item.title || "", author: item.author || "", series: item.series || "",
       kind, sourceExt: srcExt || "",
@@ -872,23 +921,26 @@
     };
     // No folder given is the default one, where the copy went: safeSubdir
     // says AUDIOBOOKS for nothing, as index.py does.
-    data.entries[name].subdir = booksFolder(subdir);
+    data.entries[key].subdir = booksFolder(subdir);
     return saveIndex(dev, data);
   }
 
-  function forgetIndex(dev, names) {
-    return indexChange(() => forgetIndexNow(dev, names));
+  function forgetIndex(dev, names, subdir) {
+    return indexChange(() => forgetIndexNow(dev, names, subdir));
   }
 
-  async function forgetIndexNow(dev, names) {
+  /** index.py forget: only this books folder's records of `names`; a book
+   *  of the same name in another folder is still there. */
+  async function forgetIndexNow(dev, names, subdir) {
     const data = await loadIndex(dev);
     const dropped = [];
     // The names come as the player lists them, the keys as written.
     const gone = new Set([...names].map(nfc));
-    for (const n of Object.keys(data.entries)) {
-      if (!gone.has(nfc(n))) continue;
-      if (data.entries[n] !== null) dropped.push(n);
-      delete data.entries[n];
+    for (const k of Object.keys(data.entries)) {
+      const name = mineOf(k, data.entries[k], subdir);
+      if (name === null || !gone.has(nfc(name))) continue;
+      if (data.entries[k] !== null) dropped.push(k);
+      delete data.entries[k];
     }
     if (dropped.length) await saveIndex(dev, data);
     return dropped;
@@ -914,12 +966,15 @@
       const entries = data.entries;
       const same = (n) => !seen || (Object.prototype.hasOwnProperty.call(seen, n)
         && JSON.stringify(sortKeys(seen[n])) === JSON.stringify(sortKeys(entries[n])));
-      const mine = Object.keys(entries).filter((n) => inFolder(entries[n], subdir));
-      const stale = mine.filter((n) => !present.has(nfc(n)) && same(n));
-      for (const n of stale) delete entries[n];
-      const claimed = mine.filter((n) => present.has(nfc(n)) && same(n)
-        && isPlainObject(entries[n]) && Object.keys(entries[n]).length
-        && typeof entries[n].subdir !== "string");
+      // Each key of this folder's, with the name it is of.
+      const mine = Object.keys(entries).map((k) => [k, mineOf(k, entries[k], subdir)])
+        .filter(([, n]) => n !== null);
+      const stale = mine.filter(([k, n]) => !present.has(nfc(n)) && same(k)).map(([k]) => k);
+      for (const k of stale) delete entries[k];
+      const claimed = mine.filter(([k, n]) => present.has(nfc(n)) && same(k)
+        && splitKey(k)[0] === null
+        && isPlainObject(entries[k]) && Object.keys(entries[k]).length
+        && typeof entries[k].subdir !== "string").map(([k]) => k);
       for (const n of claimed) entries[n].subdir = booksFolder(subdir);
       if (stale.length || claimed.length) await saveIndex(dev, data);
       return stale;
@@ -930,11 +985,11 @@
    * absh/device.py. Paths are "/"-joined and relative to the device root,
    * which is what the parity fixtures record. */
 
-  /* The index keyed by each name composed: the first of two that compose
-     alike wins, as device.scan has it. */
-  const byNfc = (idx) => {
+  /* A folder's records keyed by each name composed: the first of two that
+     compose alike wins, as device.scan has it. */
+  const byNfc = (recs) => {
     const m = new Map();
-    for (const [k, v] of Object.entries(idx)) if (!m.has(nfc(k))) m.set(nfc(k), v);
+    for (const [k, v] of recs) if (!m.has(nfc(k))) m.set(nfc(k), v);
     return m;
   };
 
@@ -970,7 +1025,7 @@
     const rootDir = await dirAt(dev, sub);
     if (!rootDir) return [];
     const idx = (await loadIndex(dev)).entries;
-    const idxNfc = byNfc(idx);
+    const idxNfc = byNfc(folderEntries(idx, subdir));
     const out = [];
     for (const [name, h] of await sortedChildren(rootDir)) {
       if (name.startsWith(".") || name === INDEX_DIR) continue;
@@ -1268,22 +1323,24 @@
     return m;
   }
 
-  /** index.find: a record by the name as given or composed. */
-  function findRec(entries, name) {
-    if (Object.prototype.hasOwnProperty.call(entries, name)) return entries[name];
-    const k = Object.keys(entries).find((n) => nfc(n) === nfc(name));
-    return k === undefined ? null : entries[k];
+  /** index.find: a record of folderEntries by the name as given or composed. */
+  function findRec(recs, name) {
+    if (recs.has(name)) return recs.get(name);
+    const k = [...recs.keys()].find((n) => nfc(n) === nfc(name));
+    return k === undefined ? null : recs.get(k);
   }
 
+  /** sync._folder_records: the index's records of the books folder `subdir`. */
+  const folderRecords = async (dev, subdir) => folderEntries((await loadIndex(dev)).entries, subdir);
+
   async function alreadyOnDevice(dev, root, item, subdir) {
-    const idx = (await loadIndex(dev)).entries;
     const there = await listed(root);
-    for (const [name, rec] of Object.entries(idx)) {
+    // A record of another books folder is of a book there, not here.
+    for (const [name, rec] of await folderRecords(dev, subdir)) {
       // The key is the player's own, and the name found here is written to
       // and deleted in: one that leads out of the books folder is no place
       // of this book's.
-      // A record of another books folder is of a book there, not here.
-      if (!validName(name) || !inFolder(rec, subdir)) continue;
+      if (!validName(name)) continue;
       // The player's own name is the one the book is reached by: it may
       // list the name decomposed where the record has it composed. Read
       // from the listing, not asked for: on a Mac getFileHandle opens either
@@ -1305,8 +1362,8 @@
       there.add(nfc(name));
       taken.set(nfc(h.kind === "file" ? stem(name) : name), null);
     }
-    for (const [name, rec] of Object.entries((await loadIndex(dev)).entries)) {
-      if (validName(name) && rec && inFolder(rec, subdir) && rec.itemId
+    for (const [name, rec] of await folderRecords(dev, subdir)) {
+      if (validName(name) && rec && rec.itemId
           && there.has(nfc(name))) {
         taken.set(nfc(rec.kind === "file" ? stem(name) : name), rec.itemId);
       }
@@ -1554,7 +1611,7 @@
     const root = await dirAt(dev, sub);
 
     const have = await alreadyOnDevice(dev, root, item, opts.subdir);
-    const got = have ? findRec((await loadIndex(dev)).entries, have) : null;
+    const got = have ? findRec(await folderRecords(dev, opts.subdir), have) : null;
     const rec = isPlainObject(got) ? got : null;
     let kind = files.length === 1 ? "file" : "dir";
     // A one-file book in a folder of its own: how Audiobookshelf's download
@@ -1687,7 +1744,7 @@
     const sub = safeSubdir(opts.subdir);
     const title = item.title || name;
     const have = await alreadyOnDevice(dev, await dirAt(dev, sub), item, opts.subdir);
-    const was = have ? (findRec((await loadIndex(dev)).entries, have) || {}) : null;
+    const was = have ? (findRec(await folderRecords(dev, opts.subdir), have) || {}) : null;
     // Changed on the server since it was copied: fetched again and compared,
     // and only what differs is written, as a forced copy does. Skipping it
     // would leave "Update on player" doing nothing, for good.
@@ -1982,7 +2039,7 @@
       }
     }
     rep.book = null;
-    if (rep.removed.length) await forgetIndex(dev, rep.removed);
+    if (rep.removed.length) await forgetIndex(dev, rep.removed, opts.subdir);
     return rep;
   }
 
