@@ -3,7 +3,7 @@
 
 On Chrome the extension can write to the player itself (extension/src/folder.js)
 instead of asking the helper. That is a second copy of naming, matching, tag
-reading and the zip layout, and a second copy drifts. So the rules stay defined
+reading and the per-file layout, and a second copy drifts. So the rules stay defined
 once, here in Python, and this script records what the real absh code does
 with a set of inputs:
 
@@ -28,13 +28,11 @@ what the browser matches.
 """
 import argparse
 import base64
-import io
 import json
 import shutil
 import struct
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,7 +41,7 @@ sys.path.insert(0, str(ROOT))
 from absh import device as device_mod   # noqa: E402
 from absh import index as index_mod     # noqa: E402
 from absh import naming, sync, tags     # noqa: E402
-from absh.abs_api import normalize_item  # noqa: E402
+from absh.abs_api import AbsError, normalize_item  # noqa: E402
 
 OUT = ROOT / "tests" / "fixtures" / "parity"
 B64 = lambda b: base64.b64encode(b).decode()   # noqa: E731
@@ -90,75 +88,6 @@ def id3(frames, major=3, pad=0):
 
 def latin1(text):
     return b"\x00" + text.encode("latin-1")
-
-
-def zipped(members, *, compression=zipfile.ZIP_STORED, zip64=False):
-    """members: [(name or raw cp437 bytes, payload)]. Fixed timestamps, so the
-    bytes - and the fixture - are the same on every run.
-
-    A bytes name is stored the way old archivers wrote names: cp437, with no
-    UTF-8 flag. zipfile only ever writes non-ASCII names as UTF-8, and the
-    way round that used to be overriding its private _encodeFilenameFlags -
-    which Python 3.13.15 stopped consulting for the local header, so that
-    header claimed UTF-8 while the central directory did not, and the fixture
-    changed with the Python patch release. So such a member is written under
-    an ASCII placeholder of the same byte length, and its real bytes are
-    patched into both headers afterwards: nothing private is relied on, the
-    offsets do not move, and the result is checked before it is returned."""
-    buf = io.BytesIO()
-    legacy = {}                       # index -> raw cp437 name bytes
-    with zipfile.ZipFile(buf, "w", compression=compression) as z:
-        for i, (name, payload) in enumerate(members):
-            if isinstance(name, bytes):
-                legacy[i] = name
-                fill = chr(ord("a") + i % 26)
-                text = (fill * (len(name) - 1) + "/") if name.endswith(b"/") else fill * len(name)
-            else:
-                text = name
-            info = zipfile.ZipInfo(text, date_time=(2020, 1, 1, 0, 0, 0))
-            info.compress_type = compression
-            if text.endswith("/"):
-                z.writestr(info, payload)
-                continue
-            with z.open(info, "w", force_zip64=zip64) as fh:
-                fh.write(payload)
-    data = bytearray(buf.getvalue())
-    if legacy:
-        _patch_names(data, legacy)
-    return bytes(data)
-
-
-def _patch_names(data, legacy):
-    """Put each legacy name's raw bytes into its local and central headers."""
-    import struct
-    zf = zipfile.ZipFile(io.BytesIO(bytes(data)))
-    infos = zf.infolist()
-    pos = zf.start_dir
-    for i, info in enumerate(infos):
-        if data[pos:pos + 4] != b"PK\x01\x02":
-            raise SystemExit(f"parity_vectors: no central entry {i} at {pos}")
-        n, m, k = struct.unpack("<HHH", data[pos + 28:pos + 34])
-        if i in legacy:
-            raw = legacy[i]
-            local = info.header_offset
-            ln = struct.unpack("<H", data[local + 26:local + 28])[0]
-            if n != len(raw) or ln != len(raw):
-                raise SystemExit(f"parity_vectors: name length moved for member {i}")
-            data[pos + 46:pos + 46 + n] = raw
-            data[local + 30:local + 30 + ln] = raw
-            for hdr, flags_at in ((pos, 8), (local, 6)):
-                flags = struct.unpack("<H", data[hdr + flags_at:hdr + flags_at + 2])[0]
-                data[hdr + flags_at:hdr + flags_at + 2] = struct.pack("<H", flags & ~0x800)
-        pos += 46 + n + m + k
-    # Read it back the way absh will: every legacy name decodes as cp437 from
-    # both headers, which zipfile checks against each other when it opens one.
-    check = zipfile.ZipFile(io.BytesIO(bytes(data)))
-    for i, info in enumerate(check.infolist()):
-        if i in legacy:
-            if info.flag_bits & 0x800 or info.filename != legacy[i].decode("cp437"):
-                raise SystemExit(f"parity_vectors: member {i} did not come out as cp437")
-            if not info.filename.endswith("/"):
-                check.read(info)
 
 
 def audio(n, seed=1):
@@ -245,12 +174,28 @@ class FakeResponse:
 
 
 class FakeClient:
-    """Serves the vector's download exactly as the browser will receive it:
-    the same body bytes and the same two headers."""
+    """Serves the vector's books exactly as the browser will receive them:
+    each item in full with its files, and the whole-book download with the
+    same body bytes and the same two headers. A book the vector does not
+    serve in full is refused, as a server that cannot say would refuse it,
+    and the whole-book download is used instead."""
 
-    def __init__(self, downloads=None):
+    def __init__(self, downloads=None, served=None):
         self.downloads = downloads or {}
+        self.served = served or {}
         self.uploads = []
+
+    def item(self, item_id):
+        if item_id not in self.served:
+            raise AbsError(f"Audiobookshelf /api/items/{item_id} responded 404", status=404)
+        return self.served[item_id]["item"]
+
+    def open_file(self, item_id, ino, timeout=None):
+        body = self.served.get(item_id, {}).get("files", {}).get(ino)
+        if body is None:
+            raise AbsError(f"Audiobookshelf /api/items/{item_id}/file/{ino}/download responded 404",
+                           status=404)
+        return FakeResponse(base64.b64decode(body), {})
 
     def open_download(self, item_id, timeout=None):
         d = self.downloads[item_id]
@@ -405,6 +350,60 @@ FIT = [("short", 80), ("x" * 80, 80), ("x" * 81, 80), ("ab cd ef", 5), ("abcdef 
        ("x" * 90 + " (Full Cast)", 80)]
 
 
+def served(parts, extra=(), inos=None):
+    """A book as the server lists it in full (GET /api/items/:id?expanded=1):
+    `parts` its audio files, [(path in the book's folder, bytes)], each with
+    an inode and a time; `extra` its other files. And what each audio file
+    downloads as, by inode."""
+    afs, lfs, files = [], [], {}
+    for i, (rel, body) in enumerate(parts):
+        ino = inos[i] if inos else str(101 + i)
+        meta = {"filename": rel.rsplit("/", 1)[-1], "relPath": rel, "path": f"/books/b/{rel}",
+                "size": len(body), "mtimeMs": 1700000000000 + i}
+        afs.append({"ino": ino, "index": i + 1, "metadata": meta})
+        lfs.append({"ino": ino, "fileType": "audio", "metadata": dict(meta)})
+        files[ino] = B64(body)
+    for i, (rel, body) in enumerate(extra):
+        lfs.append({"ino": str(901 + i), "fileType": "image",
+                    "metadata": {"filename": rel, "relPath": rel, "path": f"/books/b/{rel}",
+                                 "size": len(body), "mtimeMs": 1700000000000}})
+    return {"item": {"media": {"audioFiles": afs}, "libraryFiles": lfs}, "files": files}
+
+
+def recorded(srv, names, size=None):
+    """The record a copy file by file makes of `srv`'s files under `names`."""
+    out = []
+    for af, n in zip(srv["item"]["media"]["audioFiles"], names):
+        m = af["metadata"]
+        out.append({"name": n, "ino": af["ino"], "srcSize": m["size"], "srcMtime": m["mtimeMs"],
+                    "tags": None, "size": m["size"] if size is None else size})
+    return out
+
+
+# Content-Disposition values, as RFC 6266 allows them. Audiobookshelf sends
+# the first form: an ASCII fallback, then the real name percent-encoded.
+DISPOSITIONS = [
+    "attachment; filename=\"Caf?.m4b\"; filename*=UTF-8''Caf%C3%A9.m4b",
+    "attachment; filename*=UTF-8''Caf%C3%A9.m4b; filename=\"Caf?.m4b\"",
+    "attachment; filename*=UTF-8''Caf%C3%A9.mp3",
+    "attachment; filename*=utf-8'en'%E2%98%95%20Tea.mp3",
+    "attachment; filename*=ISO-8859-1''caf%E9.mp3",
+    "attachment; filename*=UTF-8''%FF.mp3",
+    "attachment; filename*=UTF-8''bad%ZZ.mp3",
+    'attachment; filename="Redwall.m4b"',
+    "attachment; filename=Redwall.m4b",
+    'attachment; filename="a \\"b\\" c.mp3"',
+    'attachment; filename="x;y.mp3"',
+    'attachment; FILENAME="Up.mp3"',
+    'attachment; filename = "spaced.mp3"',
+    'attachment; filename=""',
+    'inline; filename="inline.mp3"',
+    "attachment",
+    "",
+    'filename="no type.mp3"',
+]
+
+
 def pull_cases():
     hobbit = {"id": "bk_h", "title": "The Hobbit", "author": "J.R.R. Tolkien", "series": ""}
     redwall = {"id": "bk_r", "title": "Redwall", "author": "Brian Jacques", "series": "Redwall"}
@@ -425,15 +424,17 @@ def pull_cases():
     cast = {**dale, "id": "hp_cast", "narrator": "Full Cast"}
     nobody = {**dale, "id": "hp_other", "narrator": ""}
     stone = "AUDIOBOOKS/J.K. Rowling - Philosopher's Stone"
+    # The audio files' paths in the book's own folder, as the server lists them.
+    parts = [(rel.split("/", 1)[1], body) for rel, body in disc[:4]]
+    cover = ("cover.jpg", b"jpeg")
     return [
         {"name": "two editions of one book: neither replaces the other",
          "items": [dale, cast], "opts": {},
          "downloads": {"hp_dale": single(audio(300), "Stone.m4b"),
                        "hp_cast": single(audio(400, 7), "Stone.m4b")}},
         {"name": "two editions, the second a folder of parts", "items": [dale, cast], "opts": {},
-         "downloads": {"hp_dale": single(audio(300), "Stone.m4b"),
-                       "hp_cast": {"contentType": "application/zip", "disposition": None,
-                                   "body": B64(zipped(disc[:2]))}}},
+         "downloads": {"hp_dale": single(audio(300), "Stone.m4b")},
+         "served": {"hp_cast": served(parts[:2])}},
         {"name": "two editions with no narrator to tell them apart",
          "items": [dale, nobody, {**nobody, "id": "hp_third"}], "opts": {},
          "downloads": {"hp_dale": single(audio(300), "Stone.m4b"),
@@ -468,30 +469,21 @@ def pull_cases():
         {"name": "template and subdir", "items": [redwall],
          "opts": {"folderTemplate": "{series}/{title} by {author}", "subdir": "../Music//Books"},
          "downloads": {"bk_r": single(one, "Redwall.M4B")}},
-        {"name": "zip, stored, discs and a cover", "items": [hobbit], "opts": {},
-         "downloads": {"bk_h": {"contentType": "application/zip",
-                                "disposition": 'attachment; filename="The Hobbit.zip"',
-                                "body": B64(zipped(disc))}}},
-        {"name": "zip, deflated, not renamed", "items": [hobbit], "opts": {"renameM4b": False},
-         "downloads": {"bk_h": {"contentType": "application/zip",
-                                "disposition": 'attachment; filename="The Hobbit.zip"',
-                                "body": B64(zipped(disc, compression=zipfile.ZIP_DEFLATED))}}},
-        {"name": "zip found by its name, not its type", "items": [hobbit], "opts": {},
-         "downloads": {"bk_h": {"contentType": "application/octet-stream",
-                                "disposition": 'attachment; filename="book.ZIP"',
-                                "body": B64(zipped(disc[:2], compression=zipfile.ZIP_DEFLATED))}}},
-        {"name": "zip64 records", "items": [hobbit], "opts": {},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:3], zip64=True,
-                                                   compression=zipfile.ZIP_DEFLATED))}}},
-        {"name": "zip names: legacy cp437 and utf-8", "items": [odd], "opts": {},
-         "downloads": {"bk_o": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped([(b"Caf\x82 \x9a.mp3", audio(90)),
-                                                    ("Crème/brûlée ☕.m4b", audio(80)),
-                                                    ("a/b/c/../Dup?.mp3", audio(70))]))}}},
-        {"name": "zip with no audio", "items": [hobbit], "opts": {},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped([("readme.txt", b"nothing")]))}}},
+        {"name": "a book in parts across discs, with a cover", "items": [hobbit], "opts": {},
+         "served": {"bk_h": served(parts, [cover])}},
+        {"name": "a book in parts, not renamed", "items": [hobbit], "opts": {"renameM4b": False},
+         "served": {"bk_h": served(parts)}},
+        {"name": "file names with accents and marks", "items": [odd], "opts": {},
+         "served": {"bk_o": served([("Café š.mp3", audio(90)), ("Crème/brûlée ☕.m4b", audio(80)),
+                                    ("a/b/Dup?.mp3", audio(70))])}},
+        # The server lists no audio files for the book: the whole-book
+        # download, which is one file that is not audio.
+        {"name": "the server lists no audio files", "items": [hobbit], "opts": {},
+         "served": {"bk_h": served([], [cover])},
+         "downloads": {"bk_h": single(b"%PDF-1.4", "The Hobbit.pdf", "application/pdf")}},
+        {"name": "the server lists no audio files, and the download is one", "items": [hobbit],
+         "opts": {}, "served": {"bk_h": served([], [cover])},
+         "downloads": {"bk_h": single(one, "The Hobbit.m4b")}},
         {"name": "pulled twice: the index skips the second", "items": [redwall, redwall],
          "opts": {}, "downloads": {"bk_r": single(one, "Redwall.m4b")}},
         {"name": "same name and size already there", "items": [redwall], "opts": {},
@@ -501,9 +493,8 @@ def pull_cases():
          "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(b"short")},
          "downloads": {"bk_r": single(one, "Redwall.m4b")}},
         {"name": "long names are cut to fit", "items": [long_book], "opts": {},
-         "downloads": {"bk_long": {"contentType": "application/zip", "disposition": None,
-                                   "body": B64(zipped([("Part " * 30 + "1.m4b", audio(40)),
-                                                       ("Part " * 30 + "2.m4b", audio(41))]))}}},
+         "served": {"bk_long": served([("Part " * 30 + "1.m4b", audio(40)),
+                                       ("Part " * 30 + "2.m4b", audio(41))])}},
         {"name": "copied again in fewer parts: the old ones go, others' files stay",
          "items": [hobbit], "opts": {"force": True},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
@@ -518,8 +509,7 @@ def pull_cases():
                           {"name": "003 - Chapter Three.m4a", "size": 5},
                           {"name": "../J.R.R. Tolkien - Elsewhere.m4a", "size": 5}]}}),
                   "AUDIOBOOKS/J.R.R. Tolkien - Elsewhere.m4a": B64(b"not this")},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2])}},
         # The player is FAT or exFAT, where a name differing only in case
         # opens the file written now: a recorded name like that is not a
         # leftover to delete. The tree holds no file under the recorded
@@ -539,8 +529,7 @@ def pull_cases():
                           {"name": "001 - 01 - CHAPTER ONE.m4a", "size": 5},
                           {"name": "002 - 02 - Chapter Two.m4a", "size": 5},
                           {"name": "003 - Chapter Three.m4a", "size": 5}]}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2])}},
         # Changed on the server since it was copied ("Update on player"):
         # fetched again even without force, and only what differs written.
         {"name": "changed on the server: copied again over it",
@@ -573,34 +562,30 @@ def pull_cases():
                       "itemId": "bk_r", "kind": "dir", "title": "Redwall", "author": "Brian Jacques",
                       "itemUpdatedAt": 100, "files": [{"name": "Redwall, short.m4a", "size": 5}]}})},
          "downloads": {"bk_r": single(one, "Redwall.m4b")}},
-        {"name": "changed on the server, one file in its own folder, zipped with its cover",
+        {"name": "changed on the server, one file in its own folder, with its cover",
          "items": [{**hobbit, "updatedAt": 200}], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/Hobbit.m4a": B64(b"old"),
                   **index_tree({"J.R.R. Tolkien - The Hobbit": {
                       "itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
                       "files": [{"name": "Hobbit.m4a", "size": 3}]}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped([disc[0], disc[4]]))}}},
-        {"name": "changed on the server, one file there, zipped with its cover",
+         "served": {"bk_h": served(parts[:1], [cover])}},
+        {"name": "changed on the server, one file there, with its cover",
          "items": [{**hobbit, "updatedAt": 200}], "opts": {},
          "tree": {"AUDIOBOOKS/Hobbit.m4a": B64(b"old"),
                   **index_tree({"Hobbit.m4a": {"itemId": "bk_h", "kind": "file", "itemUpdatedAt": 100}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped([disc[0], disc[4]]))}}},
+         "served": {"bk_h": served(parts[:1], [cover])}},
         {"name": "changed on the server, one file there, in parts now: says so",
          "items": [{**hobbit, "updatedAt": 200}], "opts": {},
          "tree": {"AUDIOBOOKS/Hobbit.m4a": B64(b"old"),
                   **index_tree({"Hobbit.m4a": {"itemId": "bk_h", "kind": "file", "itemUpdatedAt": 100}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2])}},
         {"name": "changed on the server, parts renamed on the player keep their names",
          "items": [{**hobbit, "updatedAt": 200}], "opts": {},
          "tree": {"AUDIOBOOKS/Hobbit/One.m4a": B64(b"old 1"),
                   "AUDIOBOOKS/Hobbit/Two.m4a": B64(audio(130, 3)),
                   **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
                                            "files": [{"name": "One.m4a"}, {"name": "Two.m4a"}]}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2])}},
         # The index is the player's own file: a key that leads out of the
         # books folder is no place of the book's, to write over or delete in.
         {"name": "an index key leading out of the books folder is not the book",
@@ -609,25 +594,23 @@ def pull_cases():
                   **index_tree({"../Redwall.m4a": {"itemId": "bk_r", "kind": "file",
                                                    "itemUpdatedAt": 100}})},
          "downloads": {"bk_r": single(one, "Redwall.m4b")}},
-        # Copied file by file over the API, the record is in the server's
-        # track order. Paired by place with the zip's sorted parts, chapter
-        # one would be written under chapter two's name.
-        {"name": "changed on the server, parts recorded in another order get this tool's names",
+        # Copied file by file over the API, the record names each file's
+        # inode. Paired by place, chapter one would be written under chapter
+        # two's name; by inode, each goes back to its own.
+        {"name": "changed on the server, parts recorded by inode keep their own names",
          "items": [{**hobbit, "updatedAt": 200}], "opts": {},
          "tree": {"AUDIOBOOKS/Hobbit/001 - 02 - Chapter Two.m4a": B64(b"old 2"),
                   "AUDIOBOOKS/Hobbit/002 - 01 - Chapter One.m4a": B64(b"old 1"),
                   **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
                                            "files": [{"name": "001 - 02 - Chapter Two.m4a", "ino": "2"},
                                                      {"name": "002 - 01 - Chapter One.m4a", "ino": "1"}]}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2], inos=["1", "2"])}},
         {"name": "changed on the server, a record whose files are not a list",
          "items": [{**hobbit, "updatedAt": 200}], "opts": {},
          "tree": {"AUDIOBOOKS/Hobbit/001 - 01 - Chapter One.m4a": B64(b"old 1"),
                   **index_tree({"Hobbit": {"itemId": "bk_h", "kind": "dir", "itemUpdatedAt": 100,
                                            "files": "001 - 01 - Chapter One.m4a"}})},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2])}},
         {"name": "no books folder set copies to the default one, and records it",
          "items": [hobbit], "opts": {"subdir": None},
          "downloads": {"bk_h": single(one, "Hobbit.m4b")}},
@@ -647,11 +630,65 @@ def pull_cases():
                   **index_tree({"J.R.R. Tolkien - The Hobbit.m4a": {
                       "itemId": "bk_other", "kind": "file", "subdir": "Old Books"}})},
          "downloads": {"bk_h": single(one, "Hobbit.m4b")}},
-        {"name": "zip into a folder that has some parts", "items": [hobbit], "opts": {},
+        {"name": "into a folder that has some parts", "items": [hobbit], "opts": {},
          "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a":
                   B64(b"partial")},
-         "downloads": {"bk_h": {"contentType": "application/zip", "disposition": None,
-                                "body": B64(zipped(disc[:2]))}}},
+         "served": {"bk_h": served(parts[:2])}},
+        # File by file: each file's inode, size and time on the server are
+        # recorded, and a file whose three have not changed is not fetched.
+        {"name": "one file, file by file", "items": [redwall], "opts": {},
+         "served": {"bk_r": served([("Redwall.m4b", one)])}},
+        {"name": "not changed on the server: nothing fetched",
+         "items": [{**hobbit, "updatedAt": 100}], "opts": {},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(parts[0][1]),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": B64(parts[1][1]),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "series": "", "itemUpdatedAt": 100,
+                      "files": recorded(served(parts[:2]), ["001 - 01 - Chapter One.m4a",
+                                                            "002 - 02 - Chapter Two.m4a"])}})},
+         "served": {"bk_h": served(parts[:2])}},
+        {"name": "one file changed on the server: only it is fetched",
+         "items": [{**hobbit, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(parts[0][1]),
+                  "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Chapter Two.m4a": B64(b"older"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "itemUpdatedAt": 100,
+                      "files": recorded(served(parts[:2]), ["001 - 01 - Chapter One.m4a",
+                                                            "002 - 02 - Chapter Two.m4a"])[:1]
+                      + [{"name": "002 - 02 - Chapter Two.m4a", "ino": "102", "srcSize": 5,
+                          "srcMtime": 1, "tags": None, "size": 5}]}})},
+         "served": {"bk_h": served(parts[:2])}},
+        {"name": "a file cut short on the player is fetched again",
+         "items": [{**hobbit, "updatedAt": 100}], "opts": {},
+         "tree": {"AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/001 - 01 - Chapter One.m4a": B64(b"cut"),
+                  **index_tree({"J.R.R. Tolkien - The Hobbit": {
+                      "itemId": "bk_h", "kind": "dir", "title": "The Hobbit", "author": "J.R.R. Tolkien",
+                      "itemUpdatedAt": 100,
+                      "files": recorded(served(parts[:1] + parts[1:2]), ["001 - 01 - Chapter One.m4a",
+                                                                         "002 - 02 - Chapter Two.m4a"])}})},
+         "served": {"bk_h": served(parts[:2])}},
+        {"name": "forced: every file fetched again",
+         "items": [{**redwall, "updatedAt": 100}], "opts": {"force": True},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": B64(one),
+                  **index_tree({"Brian Jacques - Redwall.m4a": {
+                      "itemId": "bk_r", "kind": "file", "title": "Redwall", "author": "Brian Jacques",
+                      "series": "Redwall", "itemUpdatedAt": 100,
+                      "files": recorded(served([("Redwall.m4b", one)]),
+                                        ["Brian Jacques - Redwall.m4a"])}})},
+         "served": {"bk_r": served([("Redwall.m4b", one)])}},
+        {"name": "a file the server lists but cannot find", "items": [hobbit], "opts": {},
+         "served": {"bk_h": {**served(parts[:2]),
+                             "files": {"101": served(parts[:2])["files"]["101"]}}}},
+        # The name in the download's Content-Disposition: filename* wins.
+        {"name": "the whole-book download names itself both ways",
+         "items": [{**redwall, "updatedAt": 200}], "opts": {},
+         "tree": {"AUDIOBOOKS/Brian Jacques - Redwall/cover.jpg": B64(b"jpeg"),
+                  **index_tree({"Brian Jacques - Redwall": {
+                      "itemId": "bk_r", "kind": "dir", "itemUpdatedAt": 100, "files": []}})},
+         "downloads": {"bk_r": {"contentType": "audio/mp4", "body": B64(one),
+                                "disposition": DISPOSITIONS[0]}}},
     ]
 
 
@@ -662,7 +699,8 @@ def run_pull(case):
         opts = {"devicePath": str(base), "subdir": "AUDIOBOOKS", "renameM4b": True,
                 "folderTemplate": "{author} - {title}", **case["opts"]}
         events = []
-        rep = sync.pull(FakeClient(case["downloads"]), case["items"], opts, events.append)
+        rep = sync.pull(FakeClient(case.get("downloads"), case.get("served")), case["items"], opts,
+                        events.append)
         return {"report": report_view(rep), "tree": read_tree(base),
                 "index": read_index(base), "events": events}
     finally:
@@ -744,48 +782,8 @@ def run_remove(case):
         shutil.rmtree(base, ignore_errors=True)
 
 
-def same_archive(a_b64, b_b64):
-    """The same members, names, flags, methods and contents - however zlib
-    chose to encode them."""
-    if a_b64 == b_b64:
-        return True
-    try:
-        za = zipfile.ZipFile(io.BytesIO(base64.b64decode(a_b64)))
-        zb = zipfile.ZipFile(io.BytesIO(base64.b64decode(b_b64)))
-        view = lambda z: [(i.filename, i.flag_bits & 0x800, i.compress_type, z.read(i))  # noqa: E731
-                          for i in z.infolist()]
-        return view(za) == view(zb)
-    except (zipfile.BadZipFile, ValueError):
-        return False
-
-
-def pinned(cases, committed):
-    """Keep the committed bytes of an archive that has not really changed.
-
-    The zips are built by this machine's zipfile and zlib, and the bytes of a
-    deflate stream are not promised to be the same across versions. They are
-    inputs, not answers: what has to hold on every OS and Python is what absh
-    does with them. So when a freshly built archive holds exactly what the
-    committed one does, the committed bytes are used, and absh is run over
-    those."""
-    old = {c["name"]: c for c in (committed or [])}
-    out = []
-    for c in cases:
-        prev = (old.get(c["name"]) or {}).get("downloads", {})
-        downloads = {}
-        for item_id, d in c.get("downloads", {}).items():
-            p = prev.get(item_id)
-            same = (p and {k: v for k, v in p.items() if k != "body"} ==
-                    {k: v for k, v in d.items() if k != "body"} and
-                    same_archive(p["body"], d["body"]))
-            downloads[item_id] = p if same else d
-        out.append({**c, "downloads": downloads})
-    return out
-
-
-def naming_vectors(committed=None):
+def naming_vectors():
     p = lambda s: naming.Path(s)   # noqa: E731
-    pulls = pinned(pull_cases(), (committed or {}).get("pull"))
     return {
         "clean": [{"in": s, "out": naming.clean(s)} for s in CLEAN],
         "targetName": [{"book": b, "template": t, "out": naming.target_name(b, t)}
@@ -802,7 +800,8 @@ def naming_vectors(committed=None):
         "freeName": [{"name": n, "item": i, "taken": t, "out": naming.free_name(n, i, t)}
                      for n, i, t in FREE],
         "fit": [{"in": s, "n": n, "out": naming.fit(s, n)} for s, n in FIT],
-        "pull": [{**c, "expect": run_pull(c)} for c in pulls],
+        "downloadName": [{"in": s, "out": sync._download_name(s)} for s in DISPOSITIONS],
+        "pull": [{**c, "expect": run_pull(c)} for c in pull_cases()],
         "push": [{**c, "expect": run_push(c)} for c in push_cases()],
         "remove": [{**c, "expect": run_remove(c)} for c in remove_cases()],
     }
@@ -1094,11 +1093,7 @@ def tag_vectors():
 
 # ------------------------------------------------------------ entry point
 def generate():
-    try:
-        committed = json.loads((OUT / "naming.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        committed = None
-    return {"naming.json": naming_vectors(committed), "device.json": device_vectors(),
+    return {"naming.json": naming_vectors(), "device.json": device_vectors(),
             "tags.json": tag_vectors()}
 
 

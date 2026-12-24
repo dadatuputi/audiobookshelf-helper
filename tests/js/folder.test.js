@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MemDir, unplug } from "./memfs.js";
+import { MemDir, MemFile, unplug } from "./memfs.js";
 import "./parity-runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -60,6 +60,9 @@ describe("naming matches absh/naming.py", () => {
   it.each(NAMING.normKey.map((c) => [label([c.title, c.author]), c]))("norm key %s", (_, c) => {
     expect(F.normKey(c.title, c.author)).toEqual(c.out);
   });
+  it.each(NAMING.downloadName.map((c) => [label(c.in), c]))("download name %s", (_, c) => {
+    expect(F.downloadName(c.in)).toBe(c.out);
+  });
   it.each(NAMING.normalizeItem.map((c) => [label(c.in.id), c]))("normalize item %s", (_, c) => {
     expect(F.normalizeItem(c.in)).toEqual(c.out);
   });
@@ -103,68 +106,31 @@ describe("scan and classification match device.scan and device.diff", () => {
 /* What the fixtures cannot say: behaviour that has no Python counterpart to
  * record, or that the browser does differently on purpose. */
 describe("where the browser differs on purpose", () => {
-  const zipOf = (name, data, crc) => {
-    // One stored member, built by hand so the CRC can be wrong.
-    const n = Buffer.from(name);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(n.length, 26);
-    const cd = Buffer.alloc(46);
-    cd.writeUInt32LE(0x02014b50, 0);
-    cd.writeUInt32LE(crc, 16);
-    cd.writeUInt32LE(data.length, 20);
-    cd.writeUInt32LE(data.length, 24);
-    cd.writeUInt16LE(n.length, 28);
-    const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50, 0);
-    end.writeUInt16LE(1, 8);
-    end.writeUInt16LE(1, 10);
-    end.writeUInt32LE(46 + n.length, 12);
-    end.writeUInt32LE(30 + n.length + data.length, 16);
-    return Buffer.concat([local, n, data, cd, n, end]);
+  /* A server that lists a book of the files `texts` names, and serves each.
+     `seen` collects the inodes fetched. */
+  const perFile = (texts, seen = []) => {
+    const names = Object.keys(texts);
+    return {
+      async item() {
+        return { media: { audioFiles: names.map((n, i) => ({
+          ino: `i${i}`, metadata: { filename: n, relPath: n, size: texts[n].length, mtimeMs: 1 } })) } };
+      },
+      async file(_, ino) {
+        seen.push(ino);
+        return new Blob([Buffer.from(texts[names[Number(ino.slice(1))]])]).stream();
+      },
+    };
   };
-  const client = (body) => ({
-    async download() { return { contentType: "application/zip", disposition: "", blob: new Blob([body]) }; },
-  });
   const book = { id: "b", title: "Book", author: "Au" };
-
-  it("a member whose CRC does not match fails, and leaves no partial file", async () => {
-    const dev = new MemDir();
-    const rep = await F.pull(client(zipOf("a.mp3", Buffer.from("hello"), 12345)), dev, [book],
-                             { subdir: "AUDIOBOOKS" });
-    expect(rep.errors).toEqual(["Book: download failed - Bad CRC-32 for file 'a.mp3'"]);
-    // By id too: two editions can share a title.
-    expect(rep.failed).toEqual({ b: "download failed - Bad CRC-32 for file 'a.mp3'" });
-    const folder = await (await dev.getDirectoryHandle("AUDIOBOOKS")).getDirectoryHandle("Au - Book");
-    // Not even an empty one: a part that exists is skipped next time, so an
-    // empty file left here would keep the book a track short for good.
-    expect([...folder.kids.keys()]).toEqual([]);
-    // And so a second try fetches it again rather than skipping it.
-    const again = await F.pull(client(zipOf("a.mp3", Buffer.from("hello"), 0x3610a686)), dev,
-                               [book], { subdir: "AUDIOBOOKS" });
-    expect([again.copied, again.skipped]).toEqual([1, 0]);
-  });
-
-  it("the same archive with the right CRC lands", async () => {
-    const dev = new MemDir();
-    const rep = await F.pull(client(zipOf("a.mp3", Buffer.from("hello"), 0x3610a686)), dev, [book],
-                             { subdir: "AUDIOBOOKS" });
-    expect(rep.errors).toEqual([]);
-    expect(rep.copied).toBe(1);
-  });
 
   /* JSON has no undefined, so the parity vectors' "no books folder set" is
      null. A setting never saved arrives as undefined: the same default. */
   it("an undefined books folder is the default one, in the record and in a look", async () => {
     const dev = new MemDir();
-    const zip = () => client(zipOf("a.mp3", Buffer.from("hello"), 0x3610a686));
-    await F.pull(zip(), dev, [book], {});
+    await F.pull(perFile({ "a.mp3": "hello" }), dev, [book], {});
     const index = async () => JSON.parse(await (await (await (await dev
       .getDirectoryHandle(".absh")).getFileHandle("index.json")).getFile()).text()).entries;
-    expect((await index())["Au - Book"].subdir).toBe("AUDIOBOOKS");
+    expect((await index())["Au - Book.mp3"].subdir).toBe("AUDIOBOOKS");
     const idx = await index();
     idx["Elsewhere.mp3"] = { itemId: "w", subdir: "Old Books" };
     const h = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
@@ -172,15 +138,16 @@ describe("where the browser differs on purpose", () => {
     await w.write(JSON.stringify({ entries: idx }));
     await w.close();
     await F.scan(dev, undefined, null, false);
-    expect(Object.keys(await index()).sort()).toEqual(["Au - Book", "Elsewhere.mp3"]);
+    expect(Object.keys(await index()).sort()).toEqual(["Au - Book.mp3", "Elsewhere.mp3"]);
   });
 
-  /* Force copy: the book goes back into the place it has, and a
-     file is written only when its bytes differ - even at the same size. */
+  /* Force copy of the whole-book download: the book goes back into the
+     place it has, and a file is written only when its bytes differ - even
+     at the same size. */
   const single = (text) => ({
     async download() {
       return { contentType: "audio/mpeg", disposition: 'attachment; filename="Book.mp3"',
-               blob: new Blob([Buffer.from(text)]) };
+               body: new Blob([Buffer.from(text)]).stream() };
     },
   });
   const textOf = async (dev, ...path) => {
@@ -211,23 +178,27 @@ describe("where the browser differs on purpose", () => {
     expect(again.wrote).toEqual({ [book.id]: 0 });
   });
 
-  it("force copy rewrites only the parts of a folder book that differ", async () => {
+  it("a file the server has not changed is not fetched at all", async () => {
     const dev = new MemDir();
-    const crcHello = 0x3610a686;
-    await F.pull(client(zipOf("a.mp3", Buffer.from("hello"), crcHello)), dev, [book], opts);
-    const same = await F.pull(client(zipOf("a.mp3", Buffer.from("hello"), crcHello)), dev, [book],
-                              { ...opts, force: true });
-    expect([same.copied, same.skipped]).toEqual([0, 1]);
-    // "jello": same length, different bytes.
-    const changed = await F.pull(client(zipOf("a.mp3", Buffer.from("jello"), 0x4cd0f5e6)), dev,
-                                 [book], { ...opts, force: true });
-    expect([changed.copied, changed.errors]).toEqual([1, []]);
-    expect(await textOf(dev, "AUDIOBOOKS", "Au - Book", "001 - a.mp3")).toBe("jello");
+    const seen = [];
+    await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }, seen), dev, [book], opts);
+    expect(seen).toEqual(["i0", "i1"]);
+    const again = await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }, seen), dev, [book], opts);
+    expect(seen).toEqual(["i0", "i1"]);
+    expect([again.copied, again.skipped, again.books]).toEqual([0, 1, 0]);
+    // Forced, each is fetched again and written over.
+    const forced = await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "jolly" }, seen), dev, [book],
+                                { ...opts, force: true });
+    expect(seen).toEqual(["i0", "i1", "i0", "i1"]);
+    expect([forced.copied, forced.updated, forced.errors]).toEqual([0, 2, []]);
+    // Only the one that differs is written; the other was already right.
+    expect(forced.wrote).toEqual({ [book.id]: 5 });
+    expect(await textOf(dev, "AUDIOBOOKS", "Au - Book", "002 - b.mp3")).toBe("jolly");
   });
 
   it("force copy writes over a part renamed on the player, not beside it", async () => {
     const dev = new MemDir();
-    await F.pull(client(zipOf("a.mp3", Buffer.from("hello"), 0x3610a686)), dev, [book], opts);
+    await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
     // Renamed by hand, as a script that shortens names for the player would.
     const folder = await (await dev.getDirectoryHandle("AUDIOBOOKS")).getDirectoryHandle("Au - Book");
     folder.kids.set("Short.mp3", folder.kids.get("001 - a.mp3"));
@@ -238,11 +209,109 @@ describe("where the browser differs on purpose", () => {
     const w = await idx.createWritable();
     await w.write(JSON.stringify(data));
     await w.close();
-    const rep = await F.pull(client(zipOf("a.mp3", Buffer.from("jello"), 0x4cd0f5e6)), dev,
-                             [book], { ...opts, force: true });
-    expect([rep.copied, rep.errors]).toEqual([1, []]);
-    expect([...folder.kids.keys()]).toEqual(["Short.mp3"]);
+    const rep = await F.pull(perFile({ "a.mp3": "jello", "b.mp3": "world" }), dev, [book],
+                             { ...opts, force: true });
+    expect([rep.updated, rep.errors]).toEqual([2, []]);
+    expect([...folder.kids.keys()].sort()).toEqual(["002 - b.mp3", "Short.mp3"]);
     expect(await textOf(dev, "AUDIOBOOKS", "Au - Book", "Short.mp3")).toBe("jello");
+  });
+
+  it("a download cut off part-way fails the book and leaves no partial file", async () => {
+    const dev = new MemDir();
+    const broken = {
+      ...perFile({ "a.mp3": "hello", "b.mp3": "world" }),
+      async file(_, ino) {
+        if (ino === "i0") return new Blob([Buffer.from("hello")]).stream();
+        return new ReadableStream({
+          start(c) { c.enqueue(new Uint8Array([1, 2])); c.error(new TypeError("network error")); },
+        });
+      },
+    };
+    const rep = await F.pull(broken, dev, [book], opts);
+    expect(rep.errors).toEqual(["Book: copy failed - network error"]);
+    const folder = await (await dev.getDirectoryHandle("AUDIOBOOKS")).getDirectoryHandle("Au - Book");
+    // Not even an empty one: a part that exists is taken for whole next time.
+    expect([...folder.kids.keys()]).toEqual(["001 - a.mp3"]);
+    const again = await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
+    // The part already there has no record, so it is fetched again too.
+    expect([again.copied, again.updated, again.errors]).toEqual([1, 1, []]);
+  });
+
+  it("a file that cannot be opened for writing leaves its download cancelled", async () => {
+    // A download left open holds its connection to the server until it is
+    // collected; one per refused file would pile up over a library.
+    const watched = () => {
+      const s = { cancelled: 0 };
+      s.body = new ReadableStream({
+        pull(c) { c.enqueue(new Uint8Array(4)); },
+        cancel() { s.cancelled += 1; },
+      }, { highWaterMark: 0 });
+      return s;
+    };
+    const serve = (bodies) => ({
+      async download() {
+        const s = watched();
+        bodies.push(s);
+        return { contentType: "audio/mpeg", disposition: 'attachment; filename="Book.mp3"', body: s.body };
+      },
+    });
+    const dev = new MemDir();
+    await F.pull(single("aaaa"), dev, [book], opts);
+    const real = MemFile.prototype.createWritable;
+    MemFile.prototype.createWritable = async function () {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    try {
+      // Written over (force) and written new (another book).
+      const bodies = [];
+      const forced = await F.pull(serve(bodies), dev, [book], { ...opts, force: true });
+      const fresh = await F.pull(serve(bodies), dev, [{ ...book, id: "c", title: "Other" }], opts);
+      expect([forced.errors.length, fresh.errors.length]).toEqual([1, 1]);
+      expect(bodies.map((s) => s.cancelled)).toEqual([1, 1]);
+    } finally {
+      MemFile.prototype.createWritable = real;
+    }
+  });
+
+  it("a whole-book download that is a zip is not opened, nor read", async () => {
+    // The helper opens it; this copies file by file, and a zip here means
+    // a book of many files that the server lists none of.
+    const dev = new MemDir();
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream({
+      pull(c) { pulled += 1; c.enqueue(new Uint8Array(1 << 16)); },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 });
+    const c = {
+      async item() { return { media: { audioFiles: [] } }; },
+      async file() { throw new Error("not asked"); },
+      async download() { return { contentType: "application/zip", disposition: "", body }; },
+    };
+    const rep = await F.pull(c, dev, [book], opts);
+    expect(rep.errors).toEqual(["Book: Audiobookshelf lists no audio files for this book"]);
+    expect([pulled, cancelled]).toEqual([0, true]);
+    // Refused outright, it is the server's refusal that is said.
+    const refused = { ...c, async item() { throw new F.AbsError("Audiobookshelf /api/items/b responded 500", 500); } };
+    const r2 = await F.pull(refused, dev, [book], opts);
+    expect(r2.errors).toEqual(["Book: download failed - Audiobookshelf /api/items/b responded 500"]);
+  });
+
+  it("a file kept from the server's same file keeps the tags its record names", async () => {
+    // Audiobookshelf embeds tags only when the helper asks; this never does.
+    // The fingerprint of what was embedded stays with the bytes it describes.
+    const dev = new MemDir();
+    await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
+    const idx = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
+    const data = JSON.parse(await (await idx.getFile()).text());
+    for (const f of data.entries["Au - Book"].files) f.tags = "fp1";
+    data.entries["Au - Book"].files[1].srcMtime = 0;          // changed on the server since
+    const w = await idx.createWritable();
+    await w.write(JSON.stringify(data));
+    await w.close();
+    await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
+    const after = JSON.parse(await (await idx.getFile()).text()).entries["Au - Book"].files;
+    expect(after.map((f) => f.tags)).toEqual(["fp1", null]);
   });
 
   it("on a case-blind player, a leftover named only in another case is the file just written", async () => {
@@ -403,6 +472,24 @@ describe("the commands, with a server and no browser", () => {
     await expect(group("narrators", "x")).rejects.toThrow("unknown kind of group");
   });
 
+  it("asks for a book and its files the way abs_api.py does, and streams them", async () => {
+    const seen = [];
+    const fakeFetch = async (url) => {
+      seen.push(url.replace("http://abs.local", ""));
+      if (url.includes("/file/")) {
+        return url.includes("/gone/") ? new Response("no", { status: 404 }) : new Response("bytes");
+      }
+      return new Response(JSON.stringify({ id: "li 1" }));
+    };
+    const c = F.client({ absUrl: "http://abs.local", apiKey: "k" }, fakeFetch);
+    expect(await c.item("li 1")).toEqual({ id: "li 1" });
+    expect(await new Response(await c.file("li 1", "12")).text()).toBe("bytes");
+    const err = await c.file("li 1", "gone").catch((e) => e);
+    expect([err instanceof F.AbsError, err.status]).toEqual([true, 404]);
+    expect(seen).toEqual(["/api/items/li%201?expanded=1", "/api/items/li%201/file/12/download",
+                          "/api/items/li%201/file/gone/download"]);
+  });
+
   it("explains a refused request in the helper's words", async () => {
     const fakeFetch = async () => new Response("nope", { status: 401 });
     await expect(F.run("libraries", { absUrl: "http://abs.local", apiKey: "k" }, undefined, fakeFetch))
@@ -412,7 +499,7 @@ describe("the commands, with a server and no browser", () => {
 
 describe("pulling by id, as the helper's cmd_pull does", () => {
   const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
-                blob: new Blob([Buffer.from("audio")]) };
+                get body() { return new Blob([Buffer.from("audio")]).stream(); } };
   const client = (ids, seen = {}) => ({
     async items(lib) {
       seen.lib = lib;
@@ -446,7 +533,7 @@ describe("pulling by id, as the helper's cmd_pull does", () => {
 describe("the player unplugged mid-run", () => {
   // absh/sync.py TestUnplugged: stop, say what is left, fail nothing.
   const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
-                blob: new Blob([Buffer.from("audio")]) };
+                get body() { return new Blob([Buffer.from("audio")]).stream(); } };
   const books = ["b1", "b2", "b3"].map((id) => ({ id, title: id, author: "Au" }));
 
   it("stops, lists what was not copied, and fails none of it", async () => {
@@ -483,7 +570,7 @@ describe("an index that cannot be written", () => {
       return real(name, o);
     };
     const one = { contentType: "audio/mpeg", disposition: 'attachment; filename="x.mp3"',
-                  blob: new Blob([Buffer.from("audio")]) };
+                  get body() { return new Blob([Buffer.from("audio")]).stream(); } };
     const rep = await F.pull({ async download() { return one; } }, dev,
                              [{ id: "b1", title: "B", author: "Au" }], { subdir: "AUDIOBOOKS" });
     expect([rep.books, rep.errors]).toEqual([1, []]);
