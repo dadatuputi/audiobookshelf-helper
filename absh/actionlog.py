@@ -11,8 +11,10 @@ host attach a file with to(). The file is absh.log beside the config file
 Each line is a timestamp, the action, and its details as key="value" pairs.
 Values are JSON strings, so a book title with a newline in it cannot forge a
 line of its own. Only names are written: book and file names as they are on
-the player, the player's folder name, and server ids; never the API key or
-the server's address.
+the player, the player's folder name, and server ids, with an HTTP status or
+a system error message (never its path) for what failed. The one full path
+is the folder an adopt marks as the player, which is what it changed. Never
+the API key or the server's address.
 """
 import contextlib
 import json

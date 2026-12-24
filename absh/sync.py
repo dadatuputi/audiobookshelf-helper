@@ -1017,7 +1017,9 @@ def push_entry(client, entry, opts, report, emit=_noop):
                       series=entry.get("series") or None)
     except AbsError as e:
         report.fail(title, f"upload failed - {e}")
-        actionlog.record("push failed", title=title, library=library_id, why=str(e))
+        # The status alone: the error's words can carry the server's address,
+        # which the log never holds.
+        actionlog.record("push failed", title=title, library=library_id, status=e.status)
         return None
 
     actionlog.record("push", title=title, files=[n for n, _ in files], library=library_id,
@@ -1053,6 +1055,7 @@ def remove(names, opts, emit=_noop):
         raise ValueError(f"device not mounted at {opts['devicePath']}")
     root_r = root.resolve()
     report = Report()
+    logged = {}
 
     for name in names:
         name = str(name)
@@ -1090,6 +1093,8 @@ def remove(names, opts, emit=_noop):
             report["removed"].append(name)
         except OSError as e:
             report.fail(name, str(e))
+            # An OSError's words carry the whole path; the log says why alone.
+            logged[name] = e.strerror or type(e).__name__
     report.book = None
     # Named as the player shows them, under the player's folder name: the
     # rest of the path says nothing about what was removed.
@@ -1098,7 +1103,7 @@ def remove(names, opts, emit=_noop):
     for name in report["removed"]:
         actionlog.record("remove", player=player, name=f"{where}/{name}" if where else name)
     for name, why in report["failed"].items():
-        actionlog.record("remove refused", player=player, name=name, why=why)
+        actionlog.record("remove refused", player=player, name=name, why=logged.get(name, why))
 
     if report["removed"] and device_present(opts["devicePath"], mount):
         index_mod.forget(opts["devicePath"], report["removed"])

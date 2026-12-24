@@ -284,8 +284,10 @@ A line is a time, the action, and its details:
 2026-12-24T10:16:40+0000 push title="Mossflower" files=["Mossflower.m4b"] library="lib_1" folder="fol_1"
 ```
 
-It holds book and file names, the player's folder name, and library and
-folder ids. Never the API key or the server's address.
+It holds book and file names, the player's folder name, library and folder
+ids, and HTTP statuses and system error messages for what failed. Marking a
+folder as the player logs that folder's full path, on purpose: it is what the
+action changed. Never the API key or the server's address.
 
 ### The permission grant
 

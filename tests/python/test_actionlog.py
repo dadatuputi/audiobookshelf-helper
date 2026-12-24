@@ -24,7 +24,8 @@ class Uploads:
 
     def upload(self, library_id, folder_id, title, author, files, series=None):
         if self.fail:
-            raise AbsError("server said no")
+            raise AbsError("cannot reach Audiobookshelf at https://abs.example:13378: refused",
+                           path="/api/upload")
 
 
 class TestActionLog(unittest.TestCase):
@@ -85,10 +86,22 @@ class TestActionLog(unittest.TestCase):
         self.assertEqual(len(lines), 2, "a newline in a title made a line of its own")
         self.assertIn('push title="Redwall\\nforged line" files=["Redwall.m4b"] '
                       'library="lib1" folder="f1"', lines[0])
-        self.assertIn('push failed title="Redwall\\nforged line"', lines[1])
+        self.assertIn('push failed title="Redwall\\nforged line" library="lib1"', lines[1])
         text = self.log.read_text(encoding="utf-8")
         self.assertNotIn(KEY, text)
         self.assertNotIn("abs.example", text)
+
+    def test_a_refused_remove_logs_the_reason_not_the_path(self):
+        (self.dev / "AUDIOBOOKS" / "Redwall.m4a").write_bytes(b"x")
+        where = str(self.dev / "AUDIOBOOKS" / "Redwall.m4a")
+        denied = PermissionError(13, "Permission denied", where)
+        with actionlog.to(), mock.patch.object(sync.Path, "unlink", side_effect=denied):
+            rep = sync.remove(["Redwall.m4a"], self.opts)
+        self.assertTrue(rep["errors"])
+        line = self.lines()[0]
+        self.assertIn('remove refused player="PLAYER" name="Redwall.m4a" why="Permission denied"',
+                      line)
+        self.assertNotIn(str(self.tmp), self.log.read_text(encoding="utf-8"))
 
     def test_adopt(self):
         with actionlog.to():
