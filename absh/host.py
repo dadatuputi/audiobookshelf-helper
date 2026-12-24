@@ -1,6 +1,8 @@
 """Native messaging host - the extension's door into the same engine as the CLI.
 
 Protocol: 4-byte little-endian length prefix + UTF-8 JSON, on stdin/stdout.
+A reply over the browser's 1 MB limit crosses in parts when the request says
+"parts": true - see write_reply.
 
     ping     -> version, which tag reader is in play, whether config is usable
     config   -> the stored settings (never the API key)
@@ -43,6 +45,25 @@ VERSION = "2.0.0"
 
 
 # ---------------------------------------------------------------- transport
+# The browsers' own limits. Chrome and Firefox drop a message from the helper
+# over 1 MB and close the port with it, so the extension sees a disconnected
+# helper and none of the answer. Chrome sends at most 64 MiB the other way;
+# a length beyond that is not a request, and reading it would buffer up to
+# 4 GiB on the say-so of four bytes.
+MAX_REPLY = 1024 * 1024
+MAX_REQUEST = 64 * 1024 * 1024
+
+# How much of an oversize reply's JSON text goes in each part. Re-encoded as a
+# JSON string, a part can at most double (every character a quote or a
+# backslash: the text is ASCII, so nothing else is escaped), which keeps each
+# part's frame well inside MAX_REPLY.
+PART_CHARS = 256 * 1024
+
+
+class ReplyTooLarge(ValueError):
+    """A message the browser would drop, taking the connection with it."""
+
+
 def _read_exactly(n, stream=None):
     """A pipe read may return short; that would desynchronise every message
     after it, so keep going until we have what the frame promised."""
@@ -57,13 +78,21 @@ def _read_exactly(n, stream=None):
 
 
 def read_msg(stream=None):
+    """The next request, None at the end of the stream, or ValueError for a
+    frame that is not one: too long, not JSON, or JSON but not an object."""
     raw = _read_exactly(4, stream)
     if raw is None:
         return None
-    body = _read_exactly(struct.unpack("<I", raw)[0], stream)
+    n = struct.unpack("<I", raw)[0]
+    if n > MAX_REQUEST:
+        raise ValueError(f"a frame of {n} bytes is over the {MAX_REQUEST}-byte limit")
+    body = _read_exactly(n, stream)
     if body is None:
         return None
-    return json.loads(body.decode("utf-8"))
+    msg = json.loads(body.decode("utf-8"))
+    if not isinstance(msg, dict):
+        raise ValueError(f"a request must be a JSON object, not {type(msg).__name__}")
+    return msg
 
 
 # The mount watcher writes from its own thread, and a reply interleaved with an
@@ -71,13 +100,52 @@ def read_msg(stream=None):
 _WRITE_LOCK = threading.Lock()
 
 
-def write_msg(obj, stream=None):
+def _encode(obj):
+    # ensure_ascii (the default) is relied on by write_reply's part size.
+    return json.dumps(obj).encode("utf-8")
+
+
+def _write_frame(b, stream=None):
+    if len(b) > MAX_REPLY:
+        raise ReplyTooLarge(f"a {len(b)}-byte message is over the browser's "
+                            f"{MAX_REPLY}-byte limit")
     stream = stream or sys.stdout.buffer
-    b = json.dumps(obj).encode("utf-8")
     with _WRITE_LOCK:
         stream.write(struct.pack("<I", len(b)))
         stream.write(b)
         stream.flush()
+
+
+def write_msg(obj, stream=None):
+    _write_frame(_encode(obj), stream)
+
+
+def write_reply(obj, rid, parts_ok, stream=None):
+    """Send a reply, in parts if it is too big for one message.
+
+    Parts are {"event": "part", "rid", "part": text} frames carrying slices
+    of the reply's JSON text, then {"event": "done", "rid", "parts": count};
+    the extension joins and parses them before it answers its caller. Only a
+    request that says it can take them ("parts": true) gets them: an older
+    extension would hand each part to its progress callback and then resolve
+    with a done that has no answer in it. That one gets a refusal it can show
+    instead, which is still better than a port closed with no reason.
+    """
+    try:
+        return write_msg(obj, stream)
+    except ReplyTooLarge:
+        pass
+    text = _encode(obj).decode("ascii")
+    if not parts_ok or rid is None:
+        return write_msg({"ok": False, "event": "done", "rid": rid,
+                          "error": f"this answer is {len(text) / 1e6:.1f} MB, over the "
+                                   "1 MB a browser takes from its helper at once; "
+                                   "update the extension so it can take the answer "
+                                   "in parts"}, stream)
+    pieces = [text[i:i + PART_CHARS] for i in range(0, len(text), PART_CHARS)]
+    for piece in pieces:
+        write_msg({"event": "part", "rid": rid, "part": piece}, stream)
+    write_msg({"event": "done", "rid": rid, "parts": len(pieces)}, stream)
 
 
 # ------------------------------------------------------------------ helpers
@@ -402,12 +470,18 @@ def handle(msg, emit=None):
                 "trace": traceback.format_exc()[-800:]}
 
 
-def _replier(rid):
+def _replier(rid, parts_ok=False):
     # Bound per request rather than closing over the loop's variable: a reply
     # sent from a thread after the loop has moved on must still carry its own
     # request's id.
     def send(ev):
-        write_msg({**ev, "rid": rid} if rid is not None else ev)
+        ev = {**ev, "rid": rid} if rid is not None else ev
+        if ev.get("event") == "done":
+            write_reply(ev, rid, parts_ok)
+        else:
+            # Progress is small by construction; one too big for a frame
+            # raises here, inside the command, and comes back as its error.
+            write_msg(ev)
     return send
 
 
@@ -433,15 +507,27 @@ def main():
     gate = threading.Lock()
 
     def reader():
+        try:
+            read_requests()
+        finally:
+            # However reading ended, the main loop is told, or it waits on
+            # this queue for good and the helper hangs instead of exiting.
+            work.put(None)      # stdin closed: finish what is queued, then stop
+
+    def read_requests():
         while True:
             try:
                 msg = read_msg()
-            except (struct.error, ValueError, UnicodeDecodeError) as e:
-                write_msg({"ok": False, "error": f"malformed message: {e}", "event": "done"})
+            except Exception as e:
+                # Not JSON, not an object, too long, or nested past what the
+                # parser will follow (RecursionError). Nothing after it on the
+                # pipe can be trusted to be framed, so this ends the reading.
+                write_msg({"ok": False, "error": f"malformed message: {e}"[:2000],
+                           "event": "done"})
                 break
             if msg is None:
                 break
-            send = _replier(msg.get("rid"))
+            send = _replier(msg.get("rid"), msg.get("parts") is True)
             emit = send if msg.get("progress") else None
             # Held back, it waits behind the update. If that restarts, what
             # waited is never answered here, and the next connection asks a
@@ -457,7 +543,6 @@ def main():
                     threads.append(t)
             if not concurrent:
                 work.put((msg, send, emit))
-        work.put(None)                  # stdin closed: finish what is queued, then stop
 
     threading.Thread(target=reader, name="absh-reader", daemon=True).start()
     while True:
