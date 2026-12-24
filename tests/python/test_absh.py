@@ -1137,6 +1137,53 @@ def _link(link, target):
         raise unittest.SkipTest(f"this account may not make symlinks here ({e})")
 
 
+def _dir_link(link, target, kind):
+    """Make folder `link` lead to folder `target` as a Windows junction or a
+    POSIX symlink, or skip where that kind cannot be made here. A junction
+    needs no privilege, so any Windows account can leave one on a player."""
+    if kind == "junction":
+        if os.name != "nt":
+            raise unittest.SkipTest("junctions exist only on Windows")
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        if os.name == "nt" or not hasattr(os, "symlink"):
+            raise unittest.SkipTest("a folder symlink needs an administrator on Windows")
+        os.symlink(target, link, target_is_directory=True)
+
+
+class TestLinkedFolderInsideABook(DeviceBase):
+    """A linked folder inside a book is not walked into. os.walk's
+    followlinks=False does not stop at a Windows junction, so a book's size
+    counted whatever the junction led to, and remove reported those bytes as
+    freed though rmtree left them where they were."""
+
+    def setUp(self):
+        super().setUp()
+        self.book = self.dev / "AUDIOBOOKS" / "Book"
+        self.book.mkdir()
+        (self.book / "01.mp3").write_bytes(b"audio")
+        self.elsewhere = self.tmp / "elsewhere"
+        self.elsewhere.mkdir()
+        (self.elsewhere / "02.mp3").write_bytes(b"x" * 100)
+
+    def check(self, kind):
+        _dir_link(self.book / "Disc 2", self.elsewhere, kind)
+        entries = device_mod.scan(str(self.dev), "AUDIOBOOKS")
+        self.assertEqual([e["name"] for e in entries], ["Book"])
+        self.assertEqual((entries[0]["files"], entries[0]["bytes"]), (1, 5))
+        self.assertEqual([Path(p).name for p in entries[0]["paths"]], ["01.mp3"])
+        rep = sync.remove(["Book"], self.opts)
+        self.assertEqual((rep["removed"], rep["freed"]), (["Book"], 5))
+        self.assertTrue((self.elsewhere / "02.mp3").exists())
+
+    def test_a_junction_is_not_walked_into(self):
+        self.check("junction")
+
+    def test_a_folder_symlink_is_not_walked_into(self):
+        self.check("symlink")
+
+
 class TestIsLink(unittest.TestCase):
     """is_link is read from the reparse tag, not the reparse-point attribute:
     OneDrive placeholders and deduplicated files carry the attribute too, and

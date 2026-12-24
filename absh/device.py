@@ -136,6 +136,8 @@ def _dir_stats(d):
     through a linked folder."""
     found = []
     for top, dirs, names in os.walk(d, followlinks=False):
+        # followlinks=False still walks into a Windows junction.
+        dirs[:] = [n for n in dirs if not is_link(Path(top) / n)]
         found += [Path(top) / n for n in names]
     total = count = 0
     files = []

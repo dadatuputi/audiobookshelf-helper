@@ -1178,10 +1178,13 @@ def remove(names, opts, emit=_noop):
                 continue
             emit({"event": "item", "title": name, "op": "remove"})
             if p.is_dir():
-                # Counted without following a link inside, as rmtree removes it.
-                size = sum(os.lstat(Path(top) / n).st_size
-                           for top, _dirs, files in os.walk(p) for n in files
-                           if regular(Path(top) / n))
+                # Counted without following a link inside, as rmtree removes
+                # it; os.walk would still walk into a Windows junction.
+                size = 0
+                for top, dirs, files in os.walk(p):
+                    dirs[:] = [n for n in dirs if not is_link(Path(top) / n)]
+                    size += sum(os.lstat(Path(top) / n).st_size
+                                for n in files if regular(Path(top) / n))
                 shutil.rmtree(p)
             else:
                 size = p.stat().st_size
