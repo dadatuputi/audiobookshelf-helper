@@ -1195,8 +1195,9 @@ test.describe("full loop in a real browser", () => {
                                                          { timeout: 20_000 });
         const adopt = pop.locator("#jobAdopt");
         await expect(adopt).toHaveText(`Use ${player} as the player`);
-        // The saved path may just have been wrong: the player chosen since is offered too.
-        await expect(pop.locator("#jobHere")).toBeVisible();
+        // The refused folder is the one chosen now, so "use the player chosen
+        // now" would only be refused again: not offered beside adopting it.
+        await expect(pop.locator("#jobHere")).toBeHidden();
         await expect(pop.locator("#jobCancel")).toBeVisible();
         if (process.env.ABSH_SHOTS) {
           await pop.locator("#jobBox").screenshot({ path: join(process.env.ABSH_SHOTS, "popup-paused-not-a-player.png") });

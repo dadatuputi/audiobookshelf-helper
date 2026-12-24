@@ -47,6 +47,11 @@
      it ends. */
   const running = (j) => !!(j && (j.current || (j.queue && j.queue.length)));
   let asking = null;
+  /* What each box last showed, kept here rather than in a data- attribute:
+   * the page's own scripts can read the DOM, and these hold error text that
+   * can name a folder on this computer. */
+  const SIGS = new WeakMap();
+
   function setJob(job) {
     const was = running(JOB);
     JOB = job;
@@ -505,8 +510,8 @@
     const sig = JSON.stringify([id, PLAYER, !!down, down && STATUS && STATUS.error, here && here.name,
       here && here.stale,
       st && st.it.state, st && st.it.error, asking, STATUS && STATUS.free && STATUS.free.free]);
-    if (el.dataset.sig === sig) return;
-    el.dataset.sig = sig;
+    if (SIGS.get(el) === sig) return;
+    SIGS.set(el, sig);
     el.textContent = "";
     if (down) {
       el.append(line(STATUS && STATUS.error ? `Audiobookshelf Helper: ${STATUS.error}` : "", true));
@@ -696,8 +701,8 @@
     const asking = !!(GCONFIRM && GCONFIRM.key === g.key);
     const sig = JSON.stringify([GROUP.key, PLAYER, ids && ids.length, GROUP.error, !!down,
       on.length, active.length, left.length, need, free, asking, JOB.paused]);
-    if (box.dataset.sig === sig) return;
-    box.dataset.sig = sig;
+    if (SIGS.get(box) === sig) return;
+    SIGS.set(box, sig);
     box.textContent = "";
 
     // Nothing to offer yet, or nothing on the page to copy.
@@ -716,7 +721,7 @@
       // be the one this page shows now.
       const p = JOB.paused;
       const its = (p && p.player) || PLAYER;
-      box.append(b, line(!p ? `${on.length} of ${ids.length} on ${PLAYER}`
+      box.append(b, line(!p ? (down ? `${active.length} waiting` : `${on.length} of ${ids.length} on ${PLAYER}`)
         : p.why === "helper" ? `Paused · the helper stopped · ${active.length} waiting`
         : p.why === "folder" ? `Paused · waiting for ${its} · ${active.length} waiting`
         // Only the toolbar popup can say the folder is the player. The
@@ -784,8 +789,8 @@
     // has, or the focus on Keep and a click on a button would be lost to it.
     const sig = JSON.stringify([PLAYER, PCONFIRM && PCONFIRM.name,
       only.map((e) => [e.name, e.title, e.author, e.bytes])]);
-    if (panel.dataset.sig === sig) return;
-    panel.dataset.sig = sig;
+    if (SIGS.get(panel) === sig) return;
+    SIGS.set(panel, sig);
     panel.innerHTML = "";
 
     const head = document.createElement("div");
