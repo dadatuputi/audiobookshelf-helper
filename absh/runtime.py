@@ -290,19 +290,27 @@ def _lock_pid(lock):
         return None
 
 
-def _building(root):
-    """Whether a live build holds the lock."""
-    lock = env_base(root) / LOCK
+def _lock_seen(lock):
+    """(identity, held) of the lock file as it is now, or None if there is
+    none. The identity tells this lock file from one made after it: a
+    takeover checks it after moving the lock aside (_take_lock)."""
     try:
-        age = time.time() - lock.stat().st_mtime
+        st = Path(lock).stat()
     except OSError:
-        return False
-    if age >= STALE_LOCK:
-        return False
+        return None
     pid = _lock_pid(lock)
+    ident = (st.st_ino, st.st_mtime_ns, pid)
+    if time.time() - st.st_mtime >= STALE_LOCK:
+        return ident, False
     # A lock with no pid yet is one being written this instant; one from
     # a build that predates pids has only its age to go on.
-    return pid is None or _alive(pid)
+    return ident, pid is None or _alive(pid)
+
+
+def _building(root):
+    """Whether a live build holds the lock."""
+    seen = _lock_seen(env_base(root) / LOCK)
+    return bool(seen and seen[1])
 
 
 def _remove_orphans(root):
@@ -400,17 +408,51 @@ def _take_lock(root):
         try:
             fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            if _building(root):
-                return None
-            try:
-                lock.unlink()                   # stale: its builder died
-            except OSError:
+            if not _take_over(lock):
                 return None
             continue
         os.write(fd, str(os.getpid()).encode("ascii"))
         os.close(fd)
         return lock
     return None
+
+
+def _take_over(lock):
+    """Remove a stale lock, and only that one. Whether it is free for the
+    O_EXCL create that follows.
+
+    Unlinking the lock after finding it stale is not safe: between the two,
+    another process may take it over and make a fresh lock of its own, and
+    that is the one the unlink would remove. So the lock is first renamed
+    to a name only this process uses - of two renames, only one gets the
+    file - and what was renamed is checked to be the very file found stale.
+    If it is not, it is someone's fresh lock, and it is put back.
+    """
+    seen = _lock_seen(lock)
+    if seen is None:
+        return True                             # gone already: try again
+    ident, held = seen
+    if held:
+        return False
+    aside = lock.with_name(f".{lock.name}.{os.getpid()}.tmp")
+    try:
+        os.replace(lock, aside)
+    except FileNotFoundError:
+        return True                             # another process took it first
+    except OSError:
+        return False
+    moved = _lock_seen(aside)
+    if moved is not None and moved[0] == ident:
+        try:
+            aside.unlink()
+        except OSError:
+            pass
+        return True
+    try:
+        os.replace(aside, lock)                 # a live lock: put it back
+    except OSError:
+        pass
+    return False
 
 
 def _run(argv, log, timeout, cwd):

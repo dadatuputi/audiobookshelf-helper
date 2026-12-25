@@ -276,6 +276,38 @@ class Lock(RuntimeCase):
         self.assertNotEqual(runtime.status(self.root)["state"], "building")
         self.assertIsNotNone(runtime._take_lock(self.root))
 
+    def test_two_takeovers_of_one_stale_lock_do_not_both_win(self):
+        # B finds a dead builder's lock. Before B acts on that, A takes it
+        # over and makes its own. B must not then remove A's fresh lock and
+        # make a third: that would leave two builds each sure it holds it.
+        lock = self.lock(dead_pid())
+        real = runtime._lock_pid
+        other = os.getppid()                    # alive, and not this process
+        swapped = []
+
+        def lock_pid(path):
+            pid = real(path)
+            if not swapped:
+                swapped.append(True)
+                lock.unlink()                   # A: takes the stale lock over
+                fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(other).encode("ascii"))
+                os.close(fd)
+            return pid
+
+        with mock.patch.object(runtime, "_lock_pid", side_effect=lock_pid):
+            self.assertIsNone(runtime._take_lock(self.root))
+        self.assertEqual(int(lock.read_text()), other)
+        left = sorted(p.name for p in runtime.env_base(self.root).iterdir())
+        self.assertEqual(left, [runtime.LOCK])
+
+    def test_a_stale_takeover_leaves_nothing_behind(self):
+        self.lock(dead_pid(), age=runtime.STALE_LOCK + 1)
+        lock = runtime._take_lock(self.root)
+        self.assertEqual(int(lock.read_text()), os.getpid())
+        left = sorted(p.name for p in runtime.env_base(self.root).iterdir())
+        self.assertEqual(left, [runtime.LOCK])
+
     def test_a_live_builders_lock_is_held(self):
         self.lock(os.getpid())
         self.assertTrue(runtime._building(self.root))
