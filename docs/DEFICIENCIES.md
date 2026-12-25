@@ -481,8 +481,28 @@ on the player. **Done in the helper** (CLI, TUI, extension through the helper):
   to digest what an embed would write. A book is embedded again only when that
   digest differs from the one recorded on the player.
 - A failed embed looks finished: Audiobookshelf takes a failed task off
-  `/api/tasks` in the same moment it marks it failed (2.26 through 3.0.1), so
-  polling never sees `isFailed`. So after the copy each file is read back with
+  `/api/tasks` in the same moment it marks it failed (2.26 through 3.0.1:
+  `AudioMetadataManager.runMetadataEmbed` calls `setFailed` then
+  `handleTaskFinished`, whose `TaskManager.taskFinished` filters it out of
+  the list), so polling never sees `isFailed`; only the `task_finished`
+  socket event carries it. Neither the item's `updatedAt` nor its audio
+  files' `mtimeMs` tell the two apart: the embed does not touch the database,
+  and both move only on an edit or a later rescan. So once the task has gone,
+  the helper asks the server what each file the embed wrote now holds:
+  `GET /api/items/:id/ffprobe/:ino` (admins only, as the embed is; present
+  from 2.26 through 3.0.1) runs ffprobe on the audio entry's own path, which
+  is the path the embed wrote to. Its `format.tags` are compared the same way
+  as below, for .m4b/.m4a/.mp4/.mp3. A file that does not hold what was asked
+  for - nor what the item holds after the embed - stops the copy of that
+  book before anything is downloaded: the report fails it with "Audiobookshelf
+  could not write the tags ... so the book was not copied" and the likely
+  cause, and the next copy asks for the embed again. A file the server cannot
+  probe (the probe failed, or a 404 for an inode it no longer lists) says
+  nothing either way and is left to the read-back below. Checked against real
+  v2.39.0 and v3.0.1 servers, .m4b and two-file .mp3 books, with a file made
+  unwritable (chmod, or chattr +i for a server running as root): the task
+  was gone within a second in both, and the probe showed the old tags.
+- After the copy each file is also read back with
   the built-in reader (headers only) and compared with what the embed was
   asked to write: title, album, artist, album artist, composer (narrators),
   genre and grouping (series) - from `moov/udta/meta/ilst` in .m4b/.m4a/.mp4,
@@ -494,7 +514,7 @@ on the player. **Done in the helper** (CLI, TUI, extension through the helper):
   stored in a form the reader does not decode. A file counts as tagged if it
   matches either the item fetched before the embed or the one fetched after
   it, since a book edited in Audiobookshelf in between holds the newer
-  details. If a file differs, the copy stands, the report says "copied without
+  details. This catches what the server could not be asked about. If a file differs, the copy stands, the report says "copied without
   tags" ("N of M files were copied without tags" when only some differ), adds
   that Audiobookshelf needs write access to the book's folder and to check its
   logs, and no digest is recorded, so the next copy asks again - and, while the

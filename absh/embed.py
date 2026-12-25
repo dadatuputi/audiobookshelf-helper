@@ -88,13 +88,35 @@ def _parts(s, sep):
     return sorted(p for p in (_norm(x) for x in str(s).split(sep)) if p)
 
 
+# What ffprobe reports of an ID3v2 tag (.mp3) is not always what is in it.
+# Its reader, read_ttag in ffmpeg's libavformat/id3v2.c (6.1 through 8.0),
+# takes a genre (TCON) that starts with a number from 0 to 191 - "20th
+# Century", "3 Minute Reads", "(9) Metal" - for an old ID3v1 genre code and
+# reports the name for that code instead: "Alternative", "Dance", "Metal".
+# So a genre Audiobookshelf wrote correctly can come back different from
+# the server, and the probe would take a good embed for a failed one. The
+# probe leaves the genre of an .mp3 out; the read-back after the copy reads
+# TCON as it is written and still checks it. No other checked key is
+# changed that way: read_ttag rewrites only TCON (and splits TXXX into its
+# name and value), and the frames it merges - the date from TYER, TDAT and
+# TIME - and the track and disc numbers are not checked here.
+NOT_PROBED = {".mp3": {"genre"}}
+
+
+def _differ(full, got, skip=()):
+    """The checked keys of what Embed Metadata writes for `full` that `got`,
+    {key: [values]}, does not hold, but for those in `skip`."""
+    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED and k not in skip}
+    return [k for k, v in want.items()
+            if not any(_parts(g, CHECKED[k]) == _parts(v, CHECKED[k]) for g in got.get(k, []))]
+
+
 def unwritten(full, paths):
     """The files among `paths` (copies of the book's audio) whose tags are not
     what Embed Metadata writes for `full`, each with the keys that differ:
     [(path, [key, ...])]. A file this cannot read - another format, which
     Audiobookshelf tags in ways not checked here, or a tag stored in a form
     the reader does not decode - is left out: no answer is not a wrong one."""
-    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED}
     out = []
     for path in paths:
         if Path(path).suffix.lower() not in TAGGED_EXT:
@@ -105,10 +127,32 @@ def unwritten(full, paths):
             got = None
         if got is None:
             continue
-        bad = [k for k, v in want.items()
-               if not any(_parts(g, CHECKED[k]) == _parts(v, CHECKED[k]) for g in got.get(k, []))]
+        bad = _differ(full, got)
         if bad:
             out.append((path, bad))
+    return out
+
+
+def missing(full, tags, name):
+    """The keys of what Embed Metadata writes for `full` that the file `name`
+    on the server does not hold, by `tags` as ffprobe reports them there:
+    one string a key, the keys lower-cased. The keys ffprobe does not report
+    as written for a file of that format (NOT_PROBED) are not compared."""
+    skip = NOT_PROBED.get(Path(name).suffix.lower(), ())
+    return _differ(full, {k: [v] for k, v in tags.items()}, skip)
+
+
+def embedded_files(full):
+    """The audio files an embed of `full` writes into, as (ino, filename):
+    each audio entry the book includes, by its own inode - the one
+    Audiobookshelf finds the file to embed by, and to probe by - and only
+    those of a format whose tags are checked."""
+    out = []
+    for af in (full.get("media") or {}).get("audioFiles") or []:
+        name = (af.get("metadata") or {}).get("filename") or ""
+        if af.get("exclude") or af.get("ino") is None or Path(name).suffix.lower() not in TAGGED_EXT:
+            continue
+        out.append((str(af["ino"]), name))
     return out
 
 
