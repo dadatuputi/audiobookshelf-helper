@@ -85,7 +85,7 @@ async function serverRow() {
   // Before the key: a server too old has no API Keys page to get one from.
   const v = await serverVersion(s.absUrl);
   const oldest = (globalThis.ABSH_CONFIG || {}).absOldest;
-  if (v && oldest && ABSH.compareVersions(v, oldest) < 0) {
+  if (ABSH.serverTooOld(v, oldest)) {
     // What to do first: the row ends in an ellipsis when it runs long.
     return setRow("server", "err", `Needs Audiobookshelf ${oldest.replace(/^v/, "")} or newer · this is ${v}`);
   }
@@ -422,12 +422,14 @@ $("update").addEventListener("click", async () => {
     UPDATING = false;
     // Asking again reaches a fresh helper started from the new files, so the
     // version it reports is the one now installed - which is the proof the
-    // swap took, rather than the old process's word for it.
+    // swap took, rather than the old process's word for it. `from` is the
+    // release the old files said, read the same way the new helper reads its
+    // own, so a different release is the new version (ABSH.updateLanded).
     const st = await refreshHelper(false);
     const now = st && st.helper && st.helper.ok ? st.helper.release : "";
     if (!r.updated) {
       note($("updateState"), "Already on the latest release.", "ok");
-    } else if (ABSH.compareVersions(now, r.to) === 0) {
+    } else if (ABSH.updateLanded(now, r.from)) {
       note($("updateState"), `Updated to ${r.to}. The helper restarted on the new version.`, "ok");
     } else if (now) {
       note($("updateState"), `${r.to} is installed, but the helper still reports ` +

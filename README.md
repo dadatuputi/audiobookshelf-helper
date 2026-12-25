@@ -338,6 +338,10 @@ Know what that means before you say yes:
   rewritten them. Only the sectors that differ are written to the player, but
   the download is the whole book. A book is embedded again only when its
   details change.
+- **If the embed fails, the book is not copied.** Afterwards the helper asks
+  the server what the book's files now hold, and a book whose files lack the
+  details is left off the player, with the reason. Most often Audiobookshelf
+  cannot write to the book's folder; fix that, or copy that book without tags.
 
 `pull` asks the first time (`[y]es, [n]o, [a]lways, ne[v]er`; always and never
 are saved). `--tags` and `--no-tags` answer for one run, and `absh config

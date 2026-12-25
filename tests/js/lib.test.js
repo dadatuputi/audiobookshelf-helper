@@ -145,28 +145,24 @@ describe("formatBytes", () => {
   });
 });
 
-describe("compareVersions", () => {
-  // The order semver gives, oldest first. Every pair is checked both ways, so
-  // this is the whole ordering rather than a few spot checks.
-  const ORDER = ["0.9.0", "1.0.0-alpha.1", "1.0.0-alpha.3", "1.0.0-alpha.10",
-                 "1.0.0-alpha.beta", "1.0.0-beta.1", "1.0.0-rc.1", "1.0.0",
-                 "1.0.1", "1.10.0", "2.0.0"];
-
-  it("orders prereleases the way semver does, not the way strings sort", () => {
-    ORDER.forEach((a, i) => ORDER.forEach((b, j) => {
-      expect(ABSH.compareVersions(a, b), `${a} vs ${b}`).toBe(Math.sign(i - j));
-    }));
+describe("serverTooOld", () => {
+  // Audiobookshelf releases are plain major.minor.patch. The ordering is the
+  // browser's own numeric collation, not a semver copy kept here.
+  it("orders the numbers as numbers, not as text", () => {
+    expect(ABSH.serverTooOld("2.25.1", "v2.26.0")).toBe(true);
+    expect(ABSH.serverTooOld("2.9.0", "v2.26.0")).toBe(true);
+    expect(ABSH.serverTooOld("2.26.0", "v2.26.0")).toBe(false);
+    expect(ABSH.serverTooOld("2.100.0", "v2.26.0")).toBe(false);
+    expect(ABSH.serverTooOld("10.0.0", "v2.26.0")).toBe(false);
+    expect(ABSH.serverTooOld("v3.0.1", "v2.26.0")).toBe(false);
   });
 
-  it("reads a tag's leading v as the tag, not the version", () => {
-    expect(ABSH.compareVersions("v1.0.0-alpha.10", "1.0.0-alpha.9")).toBe(1);
-    expect(ABSH.compareVersions("v1.0.0", "1.0.0")).toBe(0);
-  });
-
-  it("says nothing about dev or unknown - neither is behind a release", () => {
-    for (const odd of ["dev", "unknown", "", null, undefined, "1.0", "1.0.0.1"]) {
-      expect(ABSH.compareVersions("9.9.9", odd)).toBeNull();
-      expect(ABSH.compareVersions(odd, "1.0.0")).toBeNull();
+  it("blocks nothing it cannot read", () => {
+    // Saying "too old" wrongly would stop someone at the first step; saying
+    // nothing only leaves the next check to fail.
+    for (const odd of ["", null, undefined]) {
+      expect(ABSH.serverTooOld(odd, "v2.26.0")).toBe(false);
+      expect(ABSH.serverTooOld("2.0.0", odd)).toBe(false);
     }
   });
 });
@@ -267,8 +263,11 @@ describe("updateCheckDue", () => {
 describe("updateState", () => {
   const helper = (over = {}) => ({ ok: true, release: "1.0.0-alpha.1",
                                    updateRefused: null, ...over });
+  // The cached update-check answer: the helper's own ordering of latest
+  // against the copy it was asked about.
   const check = (over = {}) => ({ checkedAt: 1, installed: "1.0.0-alpha.1",
                                   latest: "v1.0.0-alpha.2", prerelease: true,
+                                  newer: true, ahead: false, versioned: true,
                                   error: "", ...over });
 
   it("offers a newer release to a copy that can take it", () => {
@@ -304,24 +303,73 @@ describe("updateState", () => {
     expect(s.refused).toBe(why);
   });
 
-  it("works out 'newer' from the live helper, not the cached answer", () => {
-    // Just updated: the cache still names alpha.2 as latest, and that is now
-    // what is installed.
-    expect(ABSH.updateState(helper({ release: "1.0.0-alpha.2" }), check()).kind)
-      .toBe("current");
+  it("takes 'newer' and 'ahead' from the helper's answer", () => {
+    expect(ABSH.updateState(helper(), check({ newer: false })).kind).toBe("current");
+    const s = ABSH.updateState(helper(), check({ newer: false, ahead: true,
+                                                 latest: "v0.9.0" }));
+    expect(s.kind).toBe("current");
+    expect(s.ahead).toBe(true);
+  });
+
+  it("an answer about another copy says nothing about this one", () => {
+    // Just updated: the cache still names alpha.2 as newer than alpha.1, and
+    // alpha.2 is now what is installed. A check is due, and until it comes
+    // back there is nothing to offer.
+    const s = ABSH.updateState(helper({ release: "1.0.0-alpha.2" }), check());
+    expect(s.kind).toBe("unchecked");
+    expect(ABSH.updateState(helper({ release: "1.0.0-alpha.2" }),
+                            check({ error: "offline" })).kind).toBe("failed");
   });
 
   it("a checkout is neither behind nor current", () => {
     const s = ABSH.updateState(helper({ release: "dev", updateRefused: "a git checkout" }),
-                               check());
+                               check({ installed: "dev", newer: false, versioned: false }));
     expect(s.kind).toBe("unversioned");
     expect(s.refused).toBe("a git checkout");
+    expect(s.latest).toBe("v1.0.0-alpha.2");
+  });
+
+  it("a checkout whose check failed is still a checkout", () => {
+    const s = ABSH.updateState(helper({ release: "dev" }),
+                               { checkedAt: 1, installed: "dev", versioned: false,
+                                 error: "offline" });
+    expect(s.kind).toBe("unversioned");
+  });
+
+  it("a checkout running a helper from before 'versioned' is still a checkout", () => {
+    // That helper sends no `versioned`, and its `newer` for "dev" is false,
+    // which on its own would read as "Up to date."
+    const why = "this copy reports itself as \"dev\", so there is no version to update from";
+    const s = ABSH.updateState(helper({ release: "dev", updateRefused: why }),
+                               check({ installed: "dev", newer: false, versioned: undefined }));
+    expect(s.kind).toBe("unversioned");
+    expect(ABSH.updateState(helper({ release: "unknown", updateRefused: why }),
+                            { checkedAt: 1, installed: "unknown", error: "offline" }).kind)
+      .toBe("unversioned");
+  });
+
+  it("a release from before 'versioned' that cannot update itself is still current", () => {
+    // Refused for another reason - a folder it cannot write - but it has a
+    // version, so the helper's `newer` means what it says.
+    const s = ABSH.updateState(helper({ updateRefused: "/opt/absh is not writable by you" }),
+                               check({ newer: false, versioned: undefined }));
+    expect(s.kind).toBe("current");
   });
 
   it("a failed check keeps whatever it knew before", () => {
     expect(ABSH.updateState(helper(), check({ error: "offline" })).kind).toBe("available");
     expect(ABSH.updateState(helper(), check({ latest: "", error: "offline" })).kind)
       .toBe("failed");
+  });
+
+  it("an answer cached by the previous extension says nothing about an update", () => {
+    // The previous version worked the ordering out itself and cached only
+    // latest, so its answer has no `newer`. Read as "not newer" it would say
+    // "Up to date." while an update was waiting.
+    const old = { checkedAt: 1, installed: "1.0.0-alpha.1",
+                  latest: "v1.0.0-alpha.2", prerelease: true, error: "" };
+    expect(ABSH.updateState(helper(), old).kind).toBe("unchecked");
+    expect(ABSH.updateState(helper(), { ...old, error: "offline" }).kind).toBe("failed");
   });
 
   it("a helper older than in-browser updates says so", () => {
@@ -331,6 +379,50 @@ describe("updateState", () => {
   it("an unreachable helper is its own state", () => {
     expect(ABSH.updateState({ ok: false, error: "not found" }, null))
       .toEqual({ kind: "unreachable", error: "not found" });
+  });
+});
+
+describe("updateLanded", () => {
+  it("a release other than the one updated from is the new version", () => {
+    expect(ABSH.updateLanded("1.0.0-alpha.2", "1.0.0-alpha.1")).toBe(true);
+    expect(ABSH.updateLanded("v1.0.0", "v1.0.0-rc.1")).toBe(true);
+  });
+
+  it("the same release means the old helper is still running", () => {
+    expect(ABSH.updateLanded("1.0.0-alpha.1", "1.0.0-alpha.1")).toBe(false);
+  });
+
+  it("a helper with no version to report is no proof the update took", () => {
+    // The new files' version stamp could not be read: "unknown" differs from
+    // `from`, but says nothing about which version is running.
+    expect(ABSH.updateLanded("unknown", "1.0.0-alpha.1")).toBe(false);
+    expect(ABSH.updateLanded("dev", "1.0.0-alpha.1")).toBe(false);
+    expect(ABSH.updateLanded("", "1.0.0-alpha.1")).toBe(false);
+    expect(ABSH.updateLanded(undefined, "1.0.0-alpha.1")).toBe(false);
+  });
+});
+
+describe("keptCheck", () => {
+  const answer = (over = {}) => ({ checkedAt: 1, installed: "1.0.0-alpha.1",
+                                   latest: "v1.0.0-alpha.2", newer: true,
+                                   ahead: false, versioned: true, ...over });
+
+  it("keeps the last answer about the same copy", () => {
+    expect(ABSH.keptCheck(answer(), "1.0.0-alpha.1")).toEqual(answer());
+  });
+
+  it("drops an answer about another copy", () => {
+    expect(ABSH.keptCheck(answer(), "1.0.0-alpha.2")).toEqual({});
+  });
+
+  it("drops an answer cached by the previous extension, which has no 'newer'", () => {
+    const old = answer();
+    delete old.newer;
+    expect(ABSH.keptCheck(old, "1.0.0-alpha.1")).toEqual({});
+  });
+
+  it("copes with nothing cached", () => {
+    expect(ABSH.keptCheck(null, "1.0.0-alpha.1")).toEqual({});
   });
 });
 

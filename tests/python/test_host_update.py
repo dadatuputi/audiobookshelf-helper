@@ -313,7 +313,22 @@ class UpdateCheck(HostCase):
         r = self.done(self.host([{"cmd": "update-check", "rid": 1}]), 1)
         self.assertTrue(r["ok"])
         self.assertFalse(r["newer"])
+        self.assertFalse(r["ahead"])
+        self.assertTrue(r["versioned"])
         self.assertEqual(r["latest"], "v1.0.0-alpha.1")
+
+    def test_a_copy_ahead_of_the_latest_release_says_so(self):
+        # The page words this "newer than the latest release"; the ordering
+        # is the helper's, so the extension keeps no second copy of it.
+        (self.root / "absh" / "version.py").write_text(
+            'RELEASE = "1.0.0-alpha.3"\n'
+            'def release():\n    return RELEASE\n'
+            'def is_release():\n    return True\n')
+        self.serve([("v1.0.0-alpha.2", True, False)])
+        r = self.done(self.host([{"cmd": "update-check", "rid": 1}]), 1)
+        self.assertFalse(r["newer"])
+        self.assertTrue(r["ahead"])
+        self.assertTrue(r["versioned"])
 
     def test_a_checkout_says_why_it_cannot_be_updated(self):
         """The state every developer and this repo's own e2e suite is in."""
@@ -323,6 +338,8 @@ class UpdateCheck(HostCase):
         self.assertTrue(r["ok"])
         self.assertEqual(r["installed"], "dev")
         self.assertFalse(r["newer"], "a checkout is not behind a release")
+        self.assertFalse(r["ahead"], "nor ahead of one")
+        self.assertFalse(r["versioned"])
         self.assertIn("git checkout", r["refused"])
         # Still says what the latest is: that much is true either way.
         self.assertEqual(r["latest"], "v1.0.0-alpha.2")
@@ -334,6 +351,8 @@ class UpdateCheck(HostCase):
         self.assertTrue(r["ok"])
         self.assertIsNone(r["latest"])
         self.assertFalse(r["newer"])
+        # Local, so known even when the feed is not.
+        self.assertTrue(r["versioned"])
         self.assertEqual(r["installed"], "1.0.0-alpha.1")
         self.assertIn("could not reach the release feed", r["checkError"])
 

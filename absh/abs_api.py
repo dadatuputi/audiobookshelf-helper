@@ -396,6 +396,21 @@ class Client:
                      for q in (d.get("queuedTaskData") or {}).get("embedMetadata") or [])
         return running or queued
 
+    def file_tags(self, item_id, ino):
+        """The tags one of a book's audio files holds on the server's disk now,
+        {name: value} with the names lower-cased, or None when the server
+        could not read the file. Audiobookshelf runs ffprobe on it, by the
+        audio entry's inode (admins only, as embedding is): what the files
+        hold after an embed, without downloading them."""
+        d = self._json(f"/api/items/{_seg(item_id)}/ffprobe/{_seg(ino)}")
+        fmt = d.get("format") if isinstance(d, dict) else None
+        if not isinstance(fmt, dict):
+            return None             # the probe failed: {"error": ...}
+        tags = fmt.get("tags") or {}
+        if not isinstance(tags, dict):
+            return None
+        return {str(k).lower(): str(v) for k, v in tags.items()}
+
     def upload(self, library_id, folder_id, title, author, files, series=None,
                timeout=DOWNLOAD_TIMEOUT):
         """Create a new library item from local files.

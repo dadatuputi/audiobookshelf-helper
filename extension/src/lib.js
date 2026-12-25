@@ -188,43 +188,25 @@
 
   /* ------------------------------------------------------- helper updates
    *
-   * The helper answers what is installed and what the latest release is; the
-   * page has to decide, from a cached copy of the second, whether to say an
-   * update is waiting and whether it is time to ask again. Same ordering rule
-   * as absh/releases.py. */
+   * The helper answers what is installed, what the latest release is, and
+   * how the two compare (absh/releases.py); the page decides, from a cached
+   * copy of that answer, whether to say an update is waiting and whether it
+   * is time to ask again. The ordering stays in the helper, so there is one
+   * semver implementation, not one per language. */
 
-  const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+  // Numeric collation, built into every browser: "2.9" sorts before "2.26".
+  const NUMERIC = new Intl.Collator("en", { numeric: true });
 
-  /** [major, minor, patch, prerelease ids], or null for anything that is not
-   *  a version - "dev" and "unknown" are not older or newer than a release. */
-  function parseVersion(v) {
-    const m = SEMVER.exec(String(v == null ? "" : v).trim());
-    if (!m) return null;
-    const pre = m[4] ? m[4].split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : [];
-    return [Number(m[1]), Number(m[2]), Number(m[3]), pre];
-  }
-
-  /** -1, 0 or 1 as a is older than, the same as, or newer than b; null when
-   *  either is not a version. Semver order: alpha.10 after alpha.9, and
-   *  1.0.0 after every 1.0.0-something. */
-  function compareVersions(a, b) {
-    const pa = parseVersion(a);
-    const pb = parseVersion(b);
-    if (!pa || !pb) return null;
-    for (let i = 0; i < 3; i++) {
-      if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
-    }
-    const x = pa[3];
-    const y = pb[3];
-    if (!x.length || !y.length) return Math.sign(y.length - x.length) || 0;
-    for (let i = 0; i < Math.min(x.length, y.length); i++) {
-      if (x[i] === y[i]) continue;
-      const xn = typeof x[i] === "number";
-      const yn = typeof y[i] === "number";
-      if (xn !== yn) return xn ? -1 : 1;     // numeric identifiers sort first
-      return x[i] < y[i] ? -1 : 1;
-    }
-    return Math.sign(x.length - y.length) || 0;
+  /** Whether an Audiobookshelf server is older than the oldest this
+   *  extension supports. Audiobookshelf releases are plain major.minor.patch,
+   *  which numeric collation orders correctly without a semver library -
+   *  the extension has no bundler to bring one in. Anything missing is not
+   *  "too old": wrongly refusing a server would stop setup at its first
+   *  step, while a server that really is too old fails its next check. */
+  function serverTooOld(version, oldest) {
+    if (!version || !oldest) return false;
+    const plain = (v) => String(v).trim().replace(/^v/, "");
+    return NUMERIC.compare(plain(version), plain(oldest)) < 0;
   }
 
   /* How often to ask. The release feed is GitHub's unauthenticated API: 60
@@ -261,10 +243,12 @@
    *  `helper` is the ping answer, which is always fresh: the installed release
    *  and whether this copy can replace itself (`refused` - a checkout, a
    *  folder it cannot write, no signing key pinned). `check` is the cached
-   *  feed answer, including whether this copy would accept the latest release
-   *  (`releaseRefused` - unsigned, or signed by a key it does not trust).
-   *  Either one means no button. Whether an update is waiting is worked out
-   *  here rather than cached, so it is right the moment the helper changes.
+   *  update-check answer, including whether this copy would accept the
+   *  latest release (`releaseRefused` - unsigned, or signed by a key it does
+   *  not trust). Either one means no button. Whether an update is waiting is
+   *  the helper's `newer`, which is about the copy that was asked: once the
+   *  helper changes, the cached answer says nothing until it is asked again,
+   *  which updateCheckDue makes happen at once.
    *
    *  kind: unreachable | unsupported | unversioned | unchecked | failed |
    *        available | current */
@@ -283,13 +267,53 @@
       checkedAt: typeof check.checkedAt === "number" ? check.checkedAt : null,
     };
     if (check.unsupported) return { ...s, kind: "unsupported" };
-    if (!parseVersion(s.installed)) return { ...s, kind: "unversioned" };
-    const c = s.latest ? compareVersions(s.latest, s.installed) : null;
-    if (c === null) return { ...s, kind: s.error ? "failed" : "unchecked" };
-    if (c === 1) {
+    const aboutThisCopy = check.installed === helper.release;
+    // A helper from before `versioned` does not say. Its own refusal does:
+    // a copy that reports "dev" or "unknown" refuses to update because it
+    // has no version (absh/update.py refuse_reason), and those two names are
+    // the helper's markers for that, not versions to order. A copy refused
+    // for another reason - a folder it cannot write - still has a version.
+    const versioned = typeof check.versioned === "boolean" ? check.versioned
+      : !(s.refused && (helper.release === "dev" || helper.release === "unknown"));
+    if (aboutThisCopy && !versioned) return { ...s, kind: "unversioned" };
+    // An answer cached by the previous extension has `latest` but no
+    // `newer`: that version worked the ordering out itself. Read as "not
+    // newer" it would say "Up to date." with an update waiting, so it counts
+    // as no answer until the helper is asked again.
+    if (!aboutThisCopy || !s.latest || typeof check.newer !== "boolean") {
+      return { ...s, kind: s.error ? "failed" : "unchecked" };
+    }
+    if (check.newer) {
       return { ...s, kind: "available", canUpdate: !s.refused && !s.releaseRefused };
     }
-    return { ...s, kind: "current", ahead: c === -1 };
+    return { ...s, kind: "current", ahead: !!check.ahead };
+  }
+
+  // The shape of a release the helper reports, as absh/releases.py's
+  // _SEMVER matches it. Only the shape: which release is newer is the
+  // helper's to say.
+  const RELEASE_SHAPE = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+  /** Whether an update took, from the release a fresh helper reports
+   *  afterwards (`now`) and the one the update replaced (`from`). A
+   *  different release is the new one, so no ordering is needed; but it has
+   *  to be a release - "unknown", when the new files' stamp could not be
+   *  read, differs from `from` without saying what is running. */
+  function updateLanded(now, from) {
+    const v = String(now == null ? "" : now).trim();
+    return RELEASE_SHAPE.test(v) && v !== from;
+  }
+
+  /** What a failed update check keeps of the answer before it. A failed
+   *  check is no evidence that an update found yesterday has gone away, so
+   *  the last answer stays - but only one about the same copy, since the
+   *  helper's `newer` was about the copy it was asked from, and only one
+   *  that has a `newer` at all: an answer cached by the previous extension
+   *  has none, and carried forward it would read as "Up to date." */
+  function keptCheck(previous, installed) {
+    if (!previous || previous.installed !== installed) return {};
+    if (typeof previous.newer !== "boolean") return {};
+    return previous;
   }
 
   /** Whether a native-messaging error means the helper was never installed,
@@ -449,8 +473,8 @@
   }
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
-                formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
-                updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers, within };
+                formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, serverTooOld, updateCheckDue,
+                updateState, keptCheck, updateLanded, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers, within };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);
