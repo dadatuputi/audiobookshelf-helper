@@ -17,7 +17,7 @@
     "lint:chrome": "addons-linter extension/dist/chrome"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "addons-linter": "^10.18.0",
     "chrome-webstore-upload": "6.0.1",
     "chrome-webstore-upload-cli": "4.0.2",
