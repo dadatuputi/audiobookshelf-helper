@@ -534,7 +534,8 @@ def _take_over(lock):
     that is the one the unlink would remove. So the lock is first renamed
     to a name only this process uses - of two renames, only one gets the
     file - and what was renamed is checked to be the very file found stale.
-    If it is not, it is someone's fresh lock, and it is put back.
+    If it is not, it is someone's fresh lock, and it is put back unless
+    another lock has been made meanwhile.
     """
     seen = _lock_seen(lock)
     if seen is None:
@@ -556,8 +557,24 @@ def _take_over(lock):
         except OSError:
             pass
         return True
+    # A live lock: put it back, but only where no lock is. Another process
+    # may have made one while this one held it aside, and os.replace would
+    # overwrite that, leaving its builder sure of a lock nobody else can
+    # see. So the same pid goes into a lock created with O_EXCL, as any
+    # lock is; if one is there already, the one held aside is dropped: of
+    # the two, the one on disk is the one every other process can see.
+    if moved is not None:
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except OSError:
+            pass
+        else:
+            try:
+                os.write(fd, str(moved[0][2] or "").encode("ascii"))
+            finally:
+                os.close(fd)
     try:
-        os.replace(aside, lock)                 # a live lock: put it back
+        aside.unlink()
     except OSError:
         pass
     return False

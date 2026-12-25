@@ -585,6 +585,41 @@ class Lock(RuntimeCase):
         left = sorted(p.name for p in runtime.env_base(self.root).iterdir())
         self.assertEqual(left, [runtime.LOCK])
 
+    def test_a_lock_made_while_one_is_put_back_is_kept(self):
+        # B moves a lock aside to take it over, finds it is A's fresh one,
+        # and puts it back. If C made a lock in between, putting A's back
+        # must not overwrite C's: C would build sure it holds the lock while
+        # it is gone. A's goes instead; A carries on, its lock no longer on
+        # disk, rather than two locks claiming one name.
+        lock = self.lock(dead_pid())
+        real = runtime._lock_pid
+        sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(sleeper.wait)
+        self.addCleanup(sleeper.kill)
+        a, c = os.getppid(), sleeper.pid
+        calls = []
+
+        def make(pid):
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(pid).encode("ascii"))
+            os.close(fd)
+
+        def lock_pid(path):
+            pid = real(path)
+            calls.append(path)
+            if len(calls) == 1:
+                lock.unlink()                   # A: takes the stale lock over
+                make(a)
+            elif len(calls) == 2:
+                make(c)                         # C: the lock is free; takes it
+            return pid
+
+        with mock.patch.object(runtime, "_lock_pid", side_effect=lock_pid):
+            self.assertIsNone(runtime._take_lock(self.root))
+        self.assertEqual(int(lock.read_text()), c)
+        left = sorted(p.name for p in runtime.env_base(self.root).iterdir())
+        self.assertEqual(left, [runtime.LOCK])
+
     def test_a_stale_takeover_leaves_nothing_behind(self):
         self.lock(dead_pid(), age=runtime.STALE_LOCK + 1)
         lock = runtime._take_lock(self.root)
