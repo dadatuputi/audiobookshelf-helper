@@ -36,7 +36,7 @@ RV = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(RV)
 
 sys.path.insert(0, str(ROOT))
-from absh import signing  # noqa: E402  (stdlib-only, like the rest of absh)
+from absh import signing  # noqa: E402  (manifests only: needs no PyNaCl)
 
 from absh import layout  # noqa: E402
 
@@ -171,7 +171,10 @@ def main():
     print(f"and {signing.MANIFEST_NAME}, which the release workflow signs "
           f"(tools/sign_release.py ci-sign).")
 
-    if not signing.read_pinned(ROOT / NATIVE_PACKAGE / "release_keys.py"):
+    # Parsed only: this runs on CI runners without the helper's requirements,
+    # and only asks whether any key is pinned. The updater, which verifies
+    # with the list, checks each key properly.
+    if not signing.read_pinned(ROOT / NATIVE_PACKAGE / "release_keys.py", check_points=False):
         # Not fatal, so the pipeline and its tests run before a key exists -
         # but a helper shipped like this refuses every update after it, so
         # whoever is cutting the release should hear about it here first.

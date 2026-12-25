@@ -43,7 +43,7 @@ tags inside the file, and can be uploaded into your library.
 
 ### Just the command line
 
-Nothing to install. Python 3.9+ and the repository is enough:
+Python 3.9+ and the repository are enough to copy books:
 
 ```bash
 git clone https://github.com/dadatuputi/audiobookshelf-helper.git
@@ -66,6 +66,18 @@ works without anyone remembering whether this OS mounts it under `/Volumes`,
 
 On Windows, `absh tui` needs `pip install windows-curses` — Python does not
 ship curses there. Every other command works without it.
+
+Two things need the helper's own dependencies (`absh/requirements.txt`, every
+version and file pinned by sha256): keeping the API key in the system keychain
+(`keyring`), and checking a release's signature (`PyNaCl`), without which
+`absh update` installs nothing. `install.py` sets them up in an environment of
+the helper's own (below). In a checkout, install them into a virtual
+environment of yours:
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
+```
 
 ### Plus the extension
 
@@ -102,9 +114,33 @@ Then load the extension:
 copy too). A checkout is registered where it is, so what you edit is what
 runs. The browser is pointed at a generated launcher — a `.bat` on Windows,
 which cannot execute a `.py` directly, and a shell script elsewhere — that
-names the Python you installed with, falls back to `/usr/bin/python3` if that
-one goes, and says on stderr (Firefox's Browser Console) if the helper's files
-are missing.
+runs the helper's own Python environment, falls back to the Python you
+installed with and then `/usr/bin/python3` if that one goes, and says on
+stderr (Firefox's Browser Console) if the helper's files are missing.
+
+**The helper's Python environment.** `install.py` makes a virtual environment
+in the helper's folder (`absh-venv/`, from the Python you run it with) and
+installs `absh/requirements.txt` into it with `pip install --require-hashes
+--only-binary=:all:`: only the versions and files the repository pinned, no
+compiling. It first installs the pip pinned in `absh/requirements-pip.txt`,
+the same way, since the pip a new environment starts with can be too old for
+the pinned wheels. Each step runs isolated (`python -I`, `pip --isolated`), so
+neither the folder it runs from nor `PIP_*` settings or `pip.conf` change what
+is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network once, and on Debian and Ubuntu the
+`python3-venv` package (`sudo apt install python3-venv`). If it cannot be
+built, `install.py` says why and the helper still works, without the keychain
+and without updating itself; the helper tries again by itself (at most every
+six hours), and `python3 -m absh.cli doctor` in its folder says how it stands.
+The environment is rebuilt beside the old one whenever the requirements or
+your Python's version change, or the Python it was made from is uninstalled,
+and kept across a reinstall.
+
+Updating the helper by itself needs this environment, because it checks each
+release's signature with PyNaCl. Where it cannot be built, the helper keeps
+working but cannot update itself: on Debian and Ubuntu without
+`python3-venv`, install that package; on platforms PyNaCl publishes no wheels
+for (32-bit ARM, ppc64le), update by hand — download the new helper app and
+run its `install.py` again.
 
 ### Sandboxed browsers on Linux
 
@@ -208,6 +244,16 @@ Update button only ever goes forward. After swapping the files it
 starts the new helper and has it list a test device; if that fails, the
 previous version is put back.
 
+Updating from v1.0.0-beta.8 or earlier: those releases' updater knows
+nothing of the helper's Python environment, so the new helper builds it
+itself, in the background, the first time it starts (its log is
+`absh-venv/build.log`). Until it is ready the helper runs on the Python it
+was installed with: the API key stays in the config file, and **Update**
+says it cannot check signatures yet. The launcher those releases wrote stays
+as it is; the helper moves into its environment by itself once it is ready.
+Each later update sets up the new version's environment before its
+self-check, and puts the previous version back if that fails.
+
 There is no switch to skip the signature check. Releases from before signing
 began (`v1.0.0-alpha.3` and earlier) are not signed, so `absh update` refuses
 them; to install one, download its helper app zip and run `python3 install.py`,
@@ -230,9 +276,28 @@ the same file.
 
 ### Which API key to use
 
-The key is stored as plain text: in `~/.config/absh/config.json` (readable
-only by you) and in the extension's own storage. Anything running as you can
-read it, so give it as little as it needs and an end date:
+The helper keeps the key in your system's credential store — the macOS
+Keychain, Windows Credential Manager, or the Secret Service on Linux (GNOME
+Keyring, or KDE's wallet where it offers the Secret Service) — through `keyring`, and `~/.config/absh/config.json` then
+says `"apiKeyStore": "keychain"` in its place. A key already in that file is
+moved to the store the first time the helper finds one that works, and only
+once the store has given the same key back; until then, and wherever no store
+answers (no Secret Service on a headless Linux machine, a session without a
+desktop, the helper's environment not built yet), the key stays in the file,
+readable only by you, as before. A key in the file wins over one in the
+store, so setting it where the store cannot be reached (`absh config --key`)
+always takes. A file named with `--config` or `$ABSH_CONFIG` keeps its own key.
+`ABSH_KEYRING=off` keeps the key in the file. `absh config` and `absh doctor`
+say where the key is. Going back to v1.0.0-beta.8 or earlier with `absh update
+--tag` moves the key back into the file first, since those read it only
+there. `install.py --uninstall` removes the key from the store (and the
+config file's `apiKeyStore` line; the rest of the file stays); if the store
+does not answer within its time limit it says so, and the entry named
+`audiobookshelf-helper` can be removed by hand.
+
+The extension keeps its own copy in its storage, as plain text. Anything
+running as you can read one or the other, so give the key as little as it
+needs and an end date:
 
 - **Make it for a regular user, not an admin.** An admin creates the key in
   Settings → API Keys and picks the user it acts as. A regular user who can
@@ -618,7 +683,7 @@ left alone rather than showing badges that might be wrong.
 <summary><b>Layout</b></summary>
 
 ```
-absh/             THE ENGINE - stdlib only, so the browser can always launch it
+absh/             THE ENGINE - standard library, plus requirements.txt where noted
   abs_api.py      Audiobookshelf client: libraries, items, download, upload
   device.py       scans the device; produces the three-way diff
   devices.py      finds mounted volumes and ranks them
@@ -627,13 +692,16 @@ absh/             THE ENGINE - stdlib only, so the browser can always launch it
   naming.py       on-device naming, shared by every operation
   sync.py         pull, push, remove
   actionlog.py    the record of removals, uploads, adopted folders, updates
-  config.py       defaults < file < environment < arguments
+  config.py       defaults < file < environment < arguments; the key in the keychain
   cli.py          absh status/ls/pull/push/rm/doctor/config/devices/tui
   tui.py          curses picker
   host.py         the native-messaging protocol
   update.py       absh update: verify the signature, swap, self-check, roll back
   releases.py     which release is latest, by semver, prereleases included
-  signing.py      the signed-release format; ed25519.py verifies it, stdlib only
+  signing.py      the signed-release format; Ed25519 by PyNaCl (libsodium)
+  runtime.py      the helper's own Python environment: build, find, move into
+  requirements.txt  PyNaCl and keyring, every file pinned by sha256
+  requirements-pip.txt  the pip that installs them, pinned the same way
   release_keys.py the signing keys an installed copy trusts
 extension/
   identity.json   the add-on id, host name and Chrome key - one source of truth
@@ -654,7 +722,9 @@ docs/             the diagrams above, and DEFICIENCIES.md
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests/python -p 'test_*.py' -v   # no deps
+python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
+python3 -m unittest discover -s tests/python -p 'test_*.py' -v
+ABSH_UPGRADE_TEST=1 python3 -m unittest tests/python/test_update_from_release.py -v
 npm install && npx vitest run                                    # unit
 npx playwright install --with-deps chromium firefox
 npx playwright test                                              # e2e
@@ -683,6 +753,7 @@ at a fixed path rather than the revision Playwright downloads.
 | CI job | Coverage |
 |---|---|
 | `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13: the bundles, the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its three Pythons in turn on one runner |
+| `update-from-release` | ubuntu × macos × windows: installs the newest published release, has its own updater install a release built from this commit (signed with a test key it is given to trust), waits for the helper to build its environment, checks the config, the key (moved to a stand-in keychain) and a player's index survive, then updates once more with the new updater |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
 | `extension-unit` | vitest on node 22 / 24 |
 | `e2e` | Playwright, chromium (full loop) + firefox (DOM contract) |

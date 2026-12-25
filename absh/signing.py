@@ -23,6 +23,14 @@ old and a new key at once while installed copies move from one to the other:
     # audiobookshelf-helper release signature v1
     ed25519 <key id> <base64 signature>
 
+The arithmetic is PyNaCl's (libsodium), installed in the helper's own
+environment (absh/runtime.py). libsodium refuses a public key or an R of
+small order, which matters here: OpenSSL's Ed25519 accepts the identity
+point as a key with one fixed signature for every message. Pinned keys are
+also checked to be points of the prime-order group. Without PyNaCl nothing
+verifies and nothing signs: the error says why, and `absh update` refuses
+rather than fall back to anything weaker.
+
 Nothing here decides which keys to trust. That is the installed copy's
 absh/release_keys.py, read by the updater from the installation it is about
 to replace - never from the release being installed, which would let a
@@ -35,7 +43,79 @@ import hashlib
 import re
 from pathlib import Path
 
-from . import ed25519
+
+class SignatureError(Exception):
+    """A manifest, signature or key that cannot be accepted, and why."""
+
+
+def _nacl():
+    """PyNaCl's signing module and low-level bindings, or SignatureError.
+
+    Imported when first needed, not with this module: the CLI's other
+    commands, and tools that only read a manifest, work without it.
+    """
+    try:
+        import nacl.bindings
+        import nacl.exceptions
+        import nacl.signing
+    except ImportError as e:
+        raise SignatureError(
+            "the library that checks release signatures (PyNaCl) is not "
+            f"available to this Python ({e}). It is installed in the helper's "
+            "own environment, which is built when the helper is installed or "
+            "first started; `absh doctor` says what state it is in")
+    return nacl
+
+
+def available():
+    """Whether signatures can be checked here at all."""
+    try:
+        _nacl()
+    except SignatureError:
+        return False
+    return True
+
+
+def is_valid_public_key(public):
+    """True if `public` encodes a point of the prime-order group, other than
+    the neutral element - the only keys a real private key can produce. A key
+    of small order lets anyone forge signatures under it."""
+    if not isinstance(public, bytes) or len(public) != 32:
+        return False
+    return bool(_nacl().bindings.crypto_core_ed25519_is_valid_point(public))
+
+
+def public_key(secret):
+    """The 32-byte public key for a 32-byte private key (RFC 8032's seed)."""
+    if not isinstance(secret, bytes) or len(secret) != 32:
+        raise ValueError("an Ed25519 private key is 32 bytes")
+    return bytes(_nacl().signing.SigningKey(secret).verify_key)
+
+
+def sign(secret, message):
+    """The 64-byte RFC 8032 signature. Deterministic, so the same key and
+    manifest give the same bytes whichever correct implementation made them."""
+    if not isinstance(secret, bytes) or len(secret) != 32:
+        raise ValueError("an Ed25519 private key is 32 bytes")
+    return _nacl().signing.SigningKey(secret).sign(message).signature
+
+
+def verify_one(public, message, signature):
+    """True only for a valid signature by `public` over `message`; malformed
+    input of any kind is False. Raises SignatureError only when there is no
+    library to ask."""
+    nacl = _nacl()
+    if not isinstance(public, bytes) or not isinstance(signature, bytes):
+        return False
+    if len(public) != 32 or len(signature) != 64:
+        return False
+    if not is_valid_public_key(public):
+        return False
+    try:
+        nacl.signing.VerifyKey(public).verify(message, signature)
+    except (nacl.exceptions.BadSignatureError, ValueError, TypeError):
+        return False
+    return True
 
 MANIFEST_NAME = "SHA256SUMS"
 SIGNATURE_NAME = "SHA256SUMS.sig"
@@ -44,10 +124,6 @@ SIGNATURE_HEADER = "# audiobookshelf-helper release signature v1"
 KEY_PREFIX = "ed25519:"
 
 _LINE = re.compile(r"^([0-9a-f]{64})  ([^\s/\\]+)$")
-
-
-class SignatureError(Exception):
-    """A manifest, signature or key that cannot be accepted, and why."""
 
 
 # ----------------------------------------------------------------- keys
@@ -74,7 +150,7 @@ def key_id(public):
     return hashlib.sha256(public).hexdigest()[:16]
 
 
-def read_pinned(path):
+def read_pinned(path, check_points=True):
     """The keys listed in a release_keys.py, without executing it.
 
     Parsed rather than imported because the file being read is usually not
@@ -89,11 +165,18 @@ def read_pinned(path):
         return []
     except OSError as e:
         raise SignatureError(f"cannot read {path}: {e}")
-    return parse_pinned(source, path)
+    return parse_pinned(source, path, check_points)
 
 
-def parse_pinned(source, path="release_keys.py"):
-    """read_pinned over text already in hand, such as a tagged revision's."""
+def parse_pinned(source, path="release_keys.py", check_points=True):
+    """read_pinned over text already in hand, such as a tagged revision's.
+
+    With check_points false the list is only parsed - each entry must still
+    be a well-formed 32-byte key - and PyNaCl is not needed. That is for
+    tools that only count the keys, such as packaging on a runner without
+    the helper's requirements. Nothing is lost for whoever verifies with
+    such a list: verify_one refuses a key that is not of prime order.
+    """
     try:
         tree = ast.parse(source, filename=str(path))
     except SyntaxError as e:
@@ -113,7 +196,7 @@ def parse_pinned(source, path="release_keys.py"):
                 if not isinstance(entry, str):
                     raise SignatureError(f"KEYS in {path} holds {entry!r}, not a key string")
                 k = parse_key(entry)
-                if not ed25519.is_valid_public_key(k):
+                if check_points and not is_valid_public_key(k):
                     # A small-order key would accept a forged signature for
                     # any release, so a line like that is an error to read,
                     # not a key that quietly never matches.
@@ -184,8 +267,8 @@ def sign_manifest(secrets, manifest):
     """Signature-file text: one line per private key in `secrets`."""
     lines = [SIGNATURE_HEADER]
     for secret in secrets:
-        pub = ed25519.public_key(secret)
-        sig = ed25519.sign(secret, manifest)
+        pub = public_key(secret)
+        sig = sign(secret, manifest)
         lines.append(f"ed25519 {key_id(pub)} {base64.b64encode(sig).decode('ascii')}")
     return "\n".join(lines) + "\n"
 
@@ -228,7 +311,7 @@ def verify(manifest, signature, keys):
     lines = parse_signature(signature)
     for kid, sig in lines:
         k = pinned.get(kid)
-        if k is not None and ed25519.verify(k, manifest, sig):
+        if k is not None and verify_one(k, manifest, sig):
             return kid
     known = [kid for kid, _ in lines if kid in pinned]
     if known:

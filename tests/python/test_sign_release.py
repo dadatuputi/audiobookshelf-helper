@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from absh import ed25519, signing  # noqa: E402
+from absh import signing  # noqa: E402
 from absh import update as U  # noqa: E402
 from test_update import UpdateCase  # noqa: E402
 
@@ -63,7 +63,7 @@ class Keygen(unittest.TestCase):
         line = next(ln for ln in p.stdout.splitlines() if '"ed25519:' in ln)
         # The printed line drops straight into KEYS and names the same key.
         pinned = signing.parse_pinned(f"KEYS = [\n{line}\n]\n")
-        self.assertEqual(pinned, [ed25519.public_key(SR.load_key(out))])
+        self.assertEqual(pinned, [signing.public_key(SR.load_key(out))])
         if os.name == "posix":
             self.assertEqual(out.stat().st_mode & 0o777, 0o600)
 
@@ -118,8 +118,8 @@ class Sign(unittest.TestCase):
     def test_signs_a_release_that_is_what_it_says(self):
         manifest, sig = self.sign()
         self.assertEqual(manifest, (self.dir / signing.MANIFEST_NAME).read_bytes())
-        self.assertEqual(signing.verify(manifest, sig.encode(), [ed25519.public_key(self.key)]),
-                         signing.key_id(ed25519.public_key(self.key)))
+        self.assertEqual(signing.verify(manifest, sig.encode(), [signing.public_key(self.key)]),
+                         signing.key_id(signing.public_key(self.key)))
 
     def test_refuses_a_manifest_for_another_tag(self):
         self.manifest("v1.0.0-alpha.8")

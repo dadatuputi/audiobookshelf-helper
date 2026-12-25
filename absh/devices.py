@@ -8,7 +8,8 @@ the list and you choose.
 
 Set ABSH_DEVICE_ROOTS to search somewhere else entirely - see _env_roots.
 
-Deliberately stdlib-only, like everything the native host can reach.
+Deliberately stdlib-only: the helper must find a player with or without its
+own environment (absh/runtime.py), which may not be built yet.
 """
 import os
 import re

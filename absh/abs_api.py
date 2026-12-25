@@ -1,9 +1,10 @@
 """Audiobookshelf REST client.
 
 Standard library only, deliberately: this module is imported by the native
-messaging host, which the browser launches with whatever Python happens to be
-on PATH. A missing `requests` there is a bug report that reads "the extension
-does nothing and says nothing".
+messaging host, which may be running on the Python it was installed with
+while its own environment (absh/runtime.py) is still being built. A missing
+`requests` there is a bug report that reads "the extension does nothing and
+says nothing".
 
 The endpoints and fields used here are pinned in tests/fixtures/abs/contract.json
 and asserted by the contract tests, so an upstream change fails a build rather

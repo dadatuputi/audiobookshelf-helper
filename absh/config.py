@@ -4,12 +4,28 @@ Precedence, lowest first: built-in defaults, the config file, environment
 variables, explicit arguments. That order is what lets the extension pass its
 own settings down to the host per-request while the CLI reads them from disk.
 
-The file lives at ~/.config/absh/config.json (or $ABSH_CONFIG). It holds an API
-key, so it is written with owner-only permissions.
+The file lives at ~/.config/absh/config.json (or $ABSH_CONFIG). It is written
+with owner-only permissions, because it can hold the API key.
+
+Where the API key is kept: in the system's credential store (the macOS
+Keychain, Windows Credential Manager, the Secret Service on Linux) through
+`keyring`, when the helper's environment has it and a store answers. The file
+then says "apiKeyStore": "keychain" in place of the key. Where no store
+answers - keyring not installed yet, a Linux machine with no Secret Service,
+a session with no desktop - the key stays in the file, as it always was.
+
+A key already in the file moves to the store only once the store has taken
+it and given the same key back; then, and only then, is it removed from the
+file. A key in the file wins over one in the store, so a key saved where the
+store could not be reached is the key used. A file named with --config or
+$ABSH_CONFIG keeps its key in itself: that is a file someone chose on
+purpose - a script's, a container's, a test's - and the store has one entry
+per user, not per file.
 """
 import json
 import os
 import tempfile
+import threading
 from pathlib import Path
 
 from . import atomic
@@ -45,6 +61,131 @@ ENV = {k: "ABSH_" + "".join("_" + c.lower() if c.isupper() else c for c in k).up
 
 SECRET_KEYS = {"apiKey"}
 
+KEYRING_SERVICE = "audiobookshelf-helper"
+KEYRING_USER = "apiKey"
+STORE_FIELD = "apiKeyStore"
+KEYCHAIN = "keychain"
+# A store can wait on a person: a locked Secret Service collection, or a
+# Keychain asking whether this Python may read an item. The helper must not
+# hang on that, so a store that does not answer in time is treated as absent.
+KEYRING_TIMEOUT = 10
+
+
+class _Keychain:
+    """The credential store, or why there is none. One per process."""
+
+    def __init__(self):
+        self.problem = None
+        self._backend = None
+        self._probed = False
+        self._lock = threading.Lock()
+
+    def _call(self, fn, *args):
+        box = {}
+
+        def run():
+            try:
+                box["value"] = fn(*args)
+            except Exception as e:              # any backend failure is "no store"
+                box["error"] = e
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        t.join(KEYRING_TIMEOUT)
+        if t.is_alive():
+            self.problem = "the system keychain did not answer"
+            self._backend = None
+            raise TimeoutError(self.problem)
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")
+
+    def backend(self):
+        with self._lock:
+            if self._probed:
+                return self._backend
+            self._probed = True
+            if os.environ.get("ABSH_KEYRING", "").lower() in ("off", "0", "no"):
+                self.problem = "turned off by ABSH_KEYRING"
+                return None
+            try:
+                import keyring
+            except ImportError:
+                self.problem = ("keyring is not installed here (the helper's "
+                                "environment is not ready)")
+                return None
+            try:
+                kr = self._call(keyring.get_keyring)
+            except Exception as e:
+                self.problem = self.problem or f"no usable system keychain: {e}"
+                return None
+            # keyring's fail and null backends have priority 0 or below:
+            # present, but nowhere to keep anything.
+            try:
+                priority = float(getattr(kr, "priority", 0))
+            except Exception:
+                priority = 0
+            if priority <= 0:
+                self.problem = (f"no system keychain answers here "
+                                f"({type(kr).__module__}.{type(kr).__name__})")
+                return None
+            self._backend = kr
+            return kr
+
+    def get(self):
+        kr = self.backend()
+        if kr is None:
+            return None
+        try:
+            return self._call(kr.get_password, KEYRING_SERVICE, KEYRING_USER)
+        except Exception as e:
+            self.problem = f"the system keychain could not be read: {e}"
+            return None
+
+    def put(self, value):
+        """Store `value` and read it back; True only if it came back equal."""
+        kr = self.backend()
+        if kr is None:
+            return False
+        try:
+            self._call(kr.set_password, KEYRING_SERVICE, KEYRING_USER, value)
+            back = self._call(kr.get_password, KEYRING_SERVICE, KEYRING_USER)
+        except Exception as e:
+            self.problem = f"the system keychain could not store the key: {e}"
+            return False
+        if back != value:
+            self.problem = "the system keychain gave back a different key"
+            return False
+        return True
+
+    def delete(self):
+        """Remove the entry. True if the store answered - whether or not
+        there was one to remove - and False, with `problem` set, if not."""
+        kr = self.backend()
+        if kr is None:
+            return False
+        try:
+            self._call(kr.delete_password, KEYRING_SERVICE, KEYRING_USER)
+        except TimeoutError:
+            return False
+        except Exception as e:
+            try:
+                from keyring.errors import PasswordDeleteError
+            except ImportError:
+                PasswordDeleteError = ()
+            if PasswordDeleteError and isinstance(e, PasswordDeleteError):
+                return True                     # nothing there to remove
+            self.problem = f"the system keychain could not remove the key: {e}"
+            return False
+        return True
+
+
+keychain = _Keychain()
+
+
+def _uses_keychain(path):
+    """Only the per-user file; see the module docstring."""
+    return not path and not os.environ.get("ABSH_CONFIG")
+
 
 def config_path(path=None):
     """The file in use: the one given with --config, else $ABSH_CONFIG, else
@@ -57,16 +198,32 @@ def config_path(path=None):
     return Path(base) / "absh" / "config.json"
 
 
-def load(overrides=None, path=None):
-    """Merge defaults, file, environment and explicit overrides."""
-    cfg = dict(DEFAULTS)
-    p = config_path(path)
+def _read(p):
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            cfg.update({k: v for k, v in data.items() if k in DEFAULTS})
     except (OSError, ValueError):
-        pass
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load(overrides=None, path=None, secret=True):
+    """Merge defaults, file, environment and explicit overrides.
+
+    secret=False leaves out a key kept in the keychain - for a caller that
+    only wants the other settings, so it does not ask the store for nothing.
+    The key is not looked up when the environment or the overrides give one.
+    """
+    cfg = dict(DEFAULTS)
+    p = config_path(path)
+    data = _read(p)
+    cfg.update({k: v for k, v in data.items() if k in DEFAULTS})
+
+    given = (overrides or {}).get("apiKey") or os.environ.get(ENV["apiKey"])
+    if _uses_keychain(path) and not given:
+        if data.get("apiKey"):
+            _migrate(p, data)
+        elif secret and data.get(STORE_FIELD) == KEYCHAIN:
+            cfg["apiKey"] = keychain.get() or ""
 
     for key, env in ENV.items():
         if os.environ.get(env) is not None:
@@ -86,7 +243,8 @@ def _coerce(default, raw):
 
 
 def save(cfg, path=None):
-    return _write({k: cfg.get(k, v) for k, v in DEFAULTS.items()}, config_path(path))
+    """Write every setting in `cfg`, the key where update() would put it."""
+    return update({k: cfg.get(k, v) for k, v in DEFAULTS.items()}, path=path)
 
 
 def _write(data, p):
@@ -125,6 +283,87 @@ def remember(key, value, path=None):
     return update({key: value}, path=path)
 
 
+def _migrate(p, data):
+    """Move a key from the file into the keychain, if the keychain will
+    hold it. The file is rewritten only after the keychain has given the
+    same key back; any failure leaves the file as it was."""
+    if keychain.backend() is None or not keychain.put(data["apiKey"]):
+        return False
+    fresh = _read(p)
+    if fresh.get("apiKey") != data["apiKey"]:
+        return False                            # changed under us: next time
+    fresh.pop("apiKey", None)
+    fresh[STORE_FIELD] = KEYCHAIN
+    try:
+        _write(fresh, p)
+    except OSError:
+        return False
+    return True
+
+
+def key_storage(path=None):
+    """Where the stored key is: "keychain", "file" or "none", and why a
+    keychain is not used, for `absh config` and `absh doctor`."""
+    data = _read(config_path(path))
+    if data.get("apiKey"):
+        if not _uses_keychain(path):
+            return "file", "a file named with --config or $ABSH_CONFIG keeps its own key"
+        return "file", None if keychain.backend() else keychain.problem
+    if data.get(STORE_FIELD) == KEYCHAIN:
+        return KEYCHAIN, None if keychain.backend() else keychain.problem
+    return "none", None
+
+
+class KeyUnavailable(Exception):
+    """The file says the key is in the keychain, and the keychain did not
+    give it back."""
+
+
+def export_key_to_file(path=None):
+    """Put a key kept in the keychain back in the file, for a release that
+    predates the keychain and would otherwise find no key. Returns whether
+    there was one to move.
+
+    Raises KeyUnavailable if the key is in the keychain and cannot be had:
+    going back to such a release then would leave it with no key at all, so
+    the caller should not.
+    """
+    p = config_path(path)
+    data = _read(p)
+    if data.get(STORE_FIELD) != KEYCHAIN or data.get("apiKey"):
+        return False
+    value = keychain.get()
+    if not value:
+        if keychain.problem:
+            raise KeyUnavailable(
+                f"the API key is in the system keychain, which could not give "
+                f"it: {keychain.problem}")
+        raise KeyUnavailable("the config file says the API key is in the system "
+                             "keychain, but the keychain holds no key for the helper")
+    data["apiKey"] = value
+    data.pop(STORE_FIELD, None)
+    _write(data, p)
+    return True
+
+
+def forget_keychain_key():
+    """Remove the helper's API key from the system keychain, for uninstall,
+    and stop the config file saying it is there. None when done (or there
+    was nothing to remove); otherwise why not, and nothing is changed.
+
+    The rest of the config file stays, as uninstall leaves it. Only the
+    per-user file's key is ever in the keychain (_uses_keychain).
+    """
+    if not keychain.delete():
+        return keychain.problem or "the system keychain did not answer"
+    p = config_path()
+    data = _read(p)
+    if data.get(STORE_FIELD) == KEYCHAIN:
+        data.pop(STORE_FIELD)
+        _write(data, p)
+    return None
+
+
 def update(changes, path=None):
     """Change some settings in the file, leaving the rest of the file as it
     was. The merged settings a run works with also hold the environment and
@@ -139,6 +378,20 @@ def update(changes, path=None):
         data = {}
     if not isinstance(data, dict):
         data = {}
+    changes = dict(changes)
+    if "apiKey" in changes:
+        value = changes.pop("apiKey")
+        if value and _uses_keychain(path) and keychain.put(value):
+            data.pop("apiKey", None)
+            data[STORE_FIELD] = KEYCHAIN
+        else:
+            # Into the file: no store, a chosen file, or the key cleared. A
+            # stale copy in the store must not outlive it, though the key in
+            # the file would win over it anyway.
+            data["apiKey"] = value
+            if data.pop(STORE_FIELD, None) == KEYCHAIN or not value:
+                if _uses_keychain(path):
+                    keychain.delete()
     data.update(changes)
     return _write(data, p)
 
@@ -159,7 +412,13 @@ def missing(cfg, need_server=True, need_device=True):
         if not cfg.get("absUrl"):
             gaps.append("absUrl (your Audiobookshelf URL)")
         if not cfg.get("apiKey"):
-            gaps.append("apiKey (Settings -> API Keys)")
+            if (_uses_keychain(None) and keychain.problem
+                    and _read(config_path()).get(STORE_FIELD) == KEYCHAIN):
+                gaps.append(f"apiKey (it is kept in the system keychain, which "
+                            f"cannot be read here: {keychain.problem}; give it "
+                            "again with `absh config --key` to keep it in the file)")
+            else:
+                gaps.append("apiKey (Settings -> API Keys)")
     if need_device and not cfg.get("devicePath"):
         gaps.append("devicePath (where the player mounts)")
     return gaps

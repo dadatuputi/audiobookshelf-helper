@@ -104,9 +104,33 @@ class TestBatQuoting(unittest.TestCase):
         quoted = INSTALL.bat_quote(host)
         body = self.write(host)
         lines = [l for l in body.split("\r\n") if "absh_host.py" in l]
-        self.assertEqual(len(lines), 3)          # exists check, run, py -3 fallback
+        # exists check; run in the environment, with the recorded Python,
+        # with py -3
+        self.assertEqual(len(lines), 4)
         for line in lines:
             self.assertIn(quoted, line)
+
+    def test_the_helpers_environment_comes_first(self):
+        # The folder absh-venv\current names, with %V% left for cmd to
+        # expand and the percent in the path itself still doubled.
+        body = self.write("C:\\Users\\A 100%\\absh_host.py")
+        env_py = '"C:\\Users\\A 100%%\\absh-venv\\%V%\\Scripts\\python.exe"'
+        self.assertIn('set /p V=<"C:\\Users\\A 100%%\\absh-venv\\current"', body)
+        lines = body.split("\r\n")
+        run_env = lines.index(f'{env_py} "C:\\Users\\A 100%%\\absh_host.py" %*')
+        run_base = next(i for i, l in enumerate(lines) if l.startswith('"C:\\Python 3'))
+        self.assertLess(run_env, run_base)
+
+    def test_the_environment_is_taken_only_while_its_base_python_is_there(self):
+        body = self.write("C:\\Users\\A 100%\\absh_host.py")
+        rec = '"C:\\Users\\A 100%%\\absh-venv\\%V%\\absh-base"'
+        lines = body.split("\r\n")
+        read = lines.index(f"if exist {rec} set /p B=<{rec}")
+        check = lines.index('if not exist "%B%" goto base')
+        run_env = next(i for i, l in enumerate(lines) if l.startswith('"C:\\Users\\A 100%%\\absh-venv'))
+        self.assertLess(lines.index('set "B="'), read)
+        self.assertLess(read, lines.index("if not defined B goto base"))
+        self.assertLess(check, run_env)
 
     def test_spaces_dollars_and_backticks_pass_through(self):
         body = self.write("C:\\a b\\$x `y`\\absh_host.py")
@@ -152,6 +176,85 @@ class TestBatLauncherRuns(unittest.TestCase):
         p = subprocess.run([str(self.launcher)], capture_output=True, timeout=60)
         self.assertEqual(p.returncode, 1)
         self.assertIn(b"files are gone", p.stderr)
+
+
+class TestLauncherRunsTheEnvironment(unittest.TestCase):
+    """The launcher's own branch for the helper's environment, run for real
+    on each OS: a real venv, its folder named in `current` by the code that
+    writes it for the helper (absh/runtime.py), and a host that reports the
+    Python it runs in. On Windows this is the .bat's `set /p V=<current`,
+    which is what has to read the file as runtime.py writes it."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.remove, str(ROOT))
+        from absh import runtime
+        self.runtime = runtime
+        self.home = tmpdir(self) / "home (Work) dir"
+        self.home.mkdir()
+        self.host = self.home / "absh_host.py"
+        self.host.write_text("import sys\nsys.stdout.write(sys.prefix)\n")
+        self.key = "0123456789abcdef"
+        self.env = runtime.env_base(self.home) / self.key
+        subprocess.run([sys.executable, "-I", "-m", "venv", "--without-pip", str(self.env)],
+                       check=True, capture_output=True, timeout=120)
+        runtime.record_base(self.env, sys.executable)
+        runtime._point(self.home, self.key)
+
+    def launch(self):
+        if os.name == "nt":
+            launcher = INSTALL.write_windows_launcher(
+                self.home / "absh_host.bat", self.host, sys.executable,
+                env=self.runtime.env_base(self.home))
+        else:
+            launcher = INSTALL.write_posix_launcher(
+                self.home / "absh_host.sh", self.host, sys.executable,
+                env=self.runtime.env_base(self.home))
+        p = subprocess.run([str(launcher)], capture_output=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return Path(p.stdout.decode("utf-8").strip())
+
+    def test_the_helper_runs_in_the_environment_current_names(self):
+        self.assertEqual(os.path.normcase(self.launch().resolve()),
+                         os.path.normcase(self.env.resolve()))
+
+    def test_without_the_environment_the_installed_python_runs_it(self):
+        shutil.rmtree(self.env)
+        self.assertNotEqual(os.path.normcase(self.launch().resolve()),
+                            os.path.normcase(self.env.resolve()))
+
+    def test_once_the_python_it_came_from_is_gone_the_installed_python_runs_it(self):
+        # A Windows venv's python.exe is a redirector that outlives the
+        # Python it names and then exits 103, "No Python at ...". So the
+        # launcher checks the recorded base, not only that python.exe is
+        # there. A folder with cmd syntax in its name, as the path is
+        # expanded inside the .bat.
+        gone = self.home / "Python (old) 100% & !x" / Path(sys.executable).name
+        self.runtime.record_base(self.env, str(gone))
+        self.assertTrue(self.runtime.env_python(self.env).exists())
+        self.assertNotEqual(os.path.normcase(self.launch().resolve()),
+                            os.path.normcase(self.env.resolve()))
+
+    def test_without_the_base_record_the_installed_python_runs_it(self):
+        (self.env / self.runtime.BASE).unlink()
+        self.assertNotEqual(os.path.normcase(self.launch().resolve()),
+                            os.path.normcase(self.env.resolve()))
+
+    def test_a_recorded_base_with_cmd_syntax_in_it_is_read_intact(self):
+        # A base that exists, in a folder named with cmd and sh syntax. The
+        # launchers only check that it is there (the environment's own
+        # python runs the real one), so on Windows any file will do; sh
+        # checks that it is executable, so there it is a link to Python.
+        odd = self.home / "Py (Work) 100% & !x $y"
+        odd.mkdir()
+        base = odd / Path(sys.executable).name
+        if os.name == "nt":
+            base.write_bytes(b"")
+        else:
+            os.symlink(sys.executable, base)
+        self.runtime.record_base(self.env, str(base))
+        self.assertEqual(os.path.normcase(self.launch().resolve()),
+                         os.path.normcase(self.env.resolve()))
 
 
 class TestWindowsManifestPlace(unittest.TestCase):

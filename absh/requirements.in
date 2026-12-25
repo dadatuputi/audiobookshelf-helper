@@ -1,0 +1,15 @@
+# The helper's own dependencies, installed into its Python environment
+# (absh/runtime.py) from requirements.txt, which pins each one, and each of
+# their dependencies, by version and sha256. Regenerate it after editing this:
+#
+#   uv pip compile --universal --python-version 3.9 --generate-hashes \
+#       absh/requirements.in -o absh/requirements.txt
+#
+# --universal resolves for every OS at once, so the Windows-only and
+# Linux-only dependencies of keyring are pinned too, behind markers.
+
+# Ed25519 signature checks on releases (absh/signing.py). libsodium refuses
+# small-order keys and signatures, which OpenSSL's Ed25519 accepts.
+pynacl
+# The system credential store for the Audiobookshelf API key (absh/config.py).
+keyring

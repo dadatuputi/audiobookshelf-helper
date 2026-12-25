@@ -17,8 +17,8 @@ six combinations.
     python3 install.py --uninstall
     python3 install.py --dry-run
 """
-import argparse, json, os, platform, shlex, shutil, sys
-from pathlib import Path
+import argparse, json, os, platform, shlex, shutil, subprocess, sys
+from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
 
@@ -53,6 +53,102 @@ DEFAULT_CHROME_IDS = (IDENT.chrome_ids(IDENTITY) if IDENT
 # macOS and Linux, so the manifest points at a .bat that calls the interpreter.
 LAUNCHER_NAME = "absh_host.bat"
 POSIX_LAUNCHER_NAME = "absh_host.sh"
+
+# The helper's own Python environment, beside the absh package; its
+# `current` file names the folder inside it the launcher runs. See
+# absh/runtime.py, which builds it.
+ENV_DIR = "absh-venv"
+
+
+def _runtime(root: Path):
+    """absh/runtime.py of the copy at root, loaded by path like layout.py."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "absh_install_runtime", root / "absh" / "runtime.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def build_env(host: Path, dry: bool) -> bool:
+    """Build the helper's environment for the copy `host` belongs to, with
+    the Python running this. A failure is reported, not fatal: the helper
+    runs without it - its API key stays in the config file, and it will not
+    update itself - and tries again in the background when it starts."""
+    root = env_dir_for(host).parent
+    if dry:
+        print(f"  would build the helper's Python environment in {root / ENV_DIR}")
+        return True
+    if os.environ.get("ABSH_ENV_BUILD", "").lower() in ("off", "0", "no"):
+        print("  not building the helper's Python environment (ABSH_ENV_BUILD=off)")
+        return False
+    print("  building the helper's Python environment (this downloads its "
+          "pinned dependencies)...", flush=True)
+    rt = _runtime(root)
+    try:
+        env = rt.build(root, base=sys.executable)
+    except rt.EnvError as e:
+        print(f"  WARNING: the helper's Python environment was not built: {e}\n"
+              "  The helper works without it, but keeps the API key in its config "
+              "file rather\n  the system keychain, and cannot check or install "
+              "updates. It tries again by\n  itself; `python3 -m absh.cli doctor` "
+              f"in {root} says how it stands.")
+        return False
+    print(f"  environment ready: {env}")
+    return True
+
+
+# Run by the copy's own Python environment, which has keyring; the Python
+# running install.py usually does not. A path, not an import of install.py's
+# neighbours, so it is the installed copy's config.py that answers.
+FORGET_KEY = ("import sys; sys.path.insert(0, sys.argv[1]); "
+              "from absh import config; why = config.forget_keychain_key(); "
+              "print(why or ''); sys.exit(1 if why else 0)")
+# The keychain's own time limit is ten seconds a call (absh/config.py), and
+# removing the key takes two calls; this is only for a Python that hangs.
+FORGET_TIMEOUT = 45
+
+
+def forget_key(root: Path, dry: bool):
+    """Remove the helper's API key from the system keychain, best effort.
+
+    Asked of the environment `current` names in the copy at `root`, or of
+    this Python if it has none. A store that is locked, absent or does not
+    answer in time is reported with what to remove by hand; it never stops
+    the uninstall."""
+    if dry:
+        print("  would remove the API key from the system keychain")
+        return
+    py = None
+    try:
+        name = (root / ENV_DIR / "current").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        name = ""
+    if name and all(c in "0123456789abcdef" for c in name):
+        env = root / ENV_DIR / name
+        cand = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if cand.exists():
+            py = cand
+    if not (root / "absh" / "config.py").is_file():
+        return
+    by_hand = ("  Remove the \"audiobookshelf-helper\" entry from the system "
+               "keychain by hand if you no longer want it kept.")
+    try:
+        p = subprocess.run([str(py or sys.executable), "-I", "-c", FORGET_KEY, str(root)],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=FORGET_TIMEOUT, cwd=str(root))
+    except subprocess.TimeoutExpired:
+        print("  the system keychain did not answer; the API key may still be in it.\n"
+              + by_hand)
+        return
+    except OSError as e:
+        print(f"  could not ask the system keychain ({e}).\n" + by_hand)
+        return
+    if p.returncode == 0:
+        print("  removed the API key from the system keychain")
+        return
+    why = (p.stdout.strip().splitlines() or p.stderr.strip().splitlines() or ["unknown"])[-1]
+    print(f"  did not remove the API key from the system keychain: {why}.\n" + by_hand)
 
 
 def app_home(system: str = None) -> Path:
@@ -97,6 +193,16 @@ def place(dry: bool, system: str = None) -> Path:
     for rel in _release_files():
         (fresh / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(HERE / rel, fresh / rel)
+    # The helper's Python environment is not part of the release: it is
+    # built here, and kept across a reinstall rather than downloaded again.
+    # It ends up at the same path it was built at, which a virtual
+    # environment needs. If it cannot move (Windows, in use), it is left for
+    # _copy_over to keep.
+    if (dest / ENV_DIR).is_dir():
+        try:
+            (dest / ENV_DIR).rename(fresh / ENV_DIR)
+        except OSError:
+            pass
     try:
         if dest.exists():
             dest.rename(old)
@@ -143,6 +249,8 @@ def _copy_over(src: Path, dest: Path):
     if dest.exists():
         for p in sorted(dest.rglob("*"), reverse=True):
             rel = p.relative_to(dest)
+            if rel.parts[0] == ENV_DIR:
+                continue                        # the environment: not the release's
             if p.is_file() and rel not in keep:
                 try:
                     p.unlink()
@@ -406,15 +514,44 @@ def bat_quote(path) -> str:
     return '"' + s.replace("%", "%%") + '"'
 
 
-def write_windows_launcher(target: Path, host: Path = None, python: str = None):
+def env_dir_for(host, flavour=Path):
+    """Where the environment of the copy `host` belongs to lives: beside the
+    absh package, which is beside absh_host.py in a release and one folder
+    up from native/ in a checkout. `flavour` is the path type to build it
+    with - PureWindowsPath for a .bat written by a test on another OS."""
+    host = flavour(host)
+    up = host.parent.parent
+    in_checkout = (not Path(host.parent, "absh").is_dir()
+                   and Path(up, "absh", "runtime.py").is_file())
+    return (up if in_checkout else host.parent) / ENV_DIR
+
+
+def write_windows_launcher(target: Path, host: Path = None, python: str = None,
+                           env: Path = None):
     """A .bat that hands stdio straight through to the interpreter.
 
-    The same guards as the POSIX launcher: the Python launcher `py -3` if the
-    recorded interpreter has gone, and a line on stderr when the helper's
-    files are missing rather than an exit with nothing said.
+    The helper's own environment first, by the folder its `current` file
+    names; then the Python it was installed with. The same guards as the
+    POSIX launcher: the Python launcher `py -3` if the recorded interpreter
+    has gone, and a line on stderr when the helper's files are missing
+    rather than an exit with nothing said.
     """
-    host = bat_quote(host or HOST_PY)
+    host_path = Path(host or HOST_PY)
+    host = bat_quote(host_path)
     py = bat_quote(python or sys.executable)
+    env = Path(env) if env else env_dir_for(host_path, PureWindowsPath)
+    pointer = bat_quote(str(env) + "\\current")
+    # %V% is expanded by cmd, so it goes in after quoting, which doubles
+    # every % in the path itself. V is a hex name absh/runtime.py writes.
+    venv_py = bat_quote(env)[:-1] + '\\%V%\\Scripts\\python.exe"'
+    # The Python the environment was made from (absh/runtime.py, BASE).
+    # Its python.exe is only a redirector to that one, and outlives it: once
+    # the base is uninstalled it exits 103, "No Python at ...". So the base
+    # is checked, and without it the Python below starts the helper, which
+    # rebuilds the environment. "%B%" is safe in quotes: cmd expands it once,
+    # before parsing, does not expand what it put in, and a Windows path
+    # cannot hold the quote that would end it.
+    base_rec = bat_quote(env)[:-1] + '\\%V%\\absh-base"'
     # Labels, not ( ) blocks: a ")" in a path - a user folder named
     # "Smith (Work)" - would close a block early.
     # Bytes, not text: written as text on Windows, every \r\n became \r\r\n.
@@ -428,6 +565,17 @@ def write_windows_launcher(target: Path, host: Path = None, python: str = None):
         "setlocal DisableDelayedExpansion",
         "rem generated by install.py - absolute interpreter, no PATH lookup",
         f"if not exist {host} goto gone",
+        'set "V="',
+        f"if exist {pointer} set /p V=<{pointer}",
+        "if not defined V goto base",
+        'set "B="',
+        f"if exist {base_rec} set /p B=<{base_rec}",
+        "if not defined B goto base",
+        'if not exist "%B%" goto base',
+        f"if not exist {venv_py} goto base",
+        f"{venv_py} {host} %*",
+        "exit /b %errorlevel%",
+        ":base",
         f"if not exist {py} goto py",
         f"{py} {host} %*",
         "exit /b %errorlevel%",
@@ -443,7 +591,8 @@ def write_windows_launcher(target: Path, host: Path = None, python: str = None):
     return target
 
 
-def write_posix_launcher(target: Path, host: Path = None, python: str = None):
+def write_posix_launcher(target: Path, host: Path = None, python: str = None,
+                         env: Path = None):
     """A tiny sh wrapper that execs an absolute interpreter.
 
     Pointing the manifest straight at absh_host.py and trusting its
@@ -456,6 +605,12 @@ def write_posix_launcher(target: Path, host: Path = None, python: str = None):
 
     Windows already worked this way because it has no shebangs. Now both do.
 
+    The helper's own environment comes first: the folder its `current` file
+    names (absh/runtime.py), if that has a python and the Python it was
+    made from (its absh-base file) is still there. Without one - not built
+    yet, or the Python it was made from removed - the Python below starts
+    the helper, which builds the environment for next time.
+
     If that interpreter goes - a conda environment removed - the system's own
     python3 is tried before giving up, and either way stderr says why, which
     Firefox shows in its Browser Console.
@@ -465,11 +620,20 @@ def write_posix_launcher(target: Path, host: Path = None, python: str = None):
     would have run part of it as a command.
     """
     host = host or HOST_PY
+    env = Path(env) if env else env_dir_for(host)
     target.write_text(
         "#!/bin/sh\n"
         "# generated by install.py - absolute interpreter, no PATH lookup\n"
         f"PY={shlex.quote(str(python or sys.executable))}\n"
         '[ -x "$PY" ] || PY=/usr/bin/python3\n'
+        f"ENV={shlex.quote(str(env))}\n"
+        'V=\n'
+        '[ -r "$ENV/current" ] && read -r V < "$ENV/current"\n'
+        # Only a name absh/runtime.py could have written: hex, nothing else.
+        'case "$V" in ""|*[!0-9a-f]*) V= ;; esac\n'
+        'B=\n'
+        '[ -n "$V" ] && [ -r "$ENV/$V/absh-base" ] && read -r B < "$ENV/$V/absh-base"\n'
+        '[ -n "$V" ] && [ -x "$B" ] && [ -x "$ENV/$V/bin/python" ] && PY="$ENV/$V/bin/python"\n'
         f"HOST={shlex.quote(str(host))}\n"
         '[ -f "$HOST" ] || { echo "Audiobookshelf Helper: $HOST is gone;'
         ' download the helper app and run install.py again" >&2; exit 1; }\n'
@@ -561,6 +725,8 @@ def main():
     print(f"{'Uninstalling' if a.uninstall else 'Installing'} the helper app "
           f"({HOST_NAME}) on {platform.system()}")
     host = None if a.uninstall else place(a.dry_run)
+    if host is not None:
+        build_env(host, a.dry_run)
     for b in browsers:
         if b == "chrome" and not ids and not a.uninstall:
             print("  chrome: skipped - no id. Set chromeKey in "
@@ -570,6 +736,10 @@ def main():
         install(b, ids, a.dry_run, a.uninstall, host=host)
     if a.uninstall:
         if a.browser == "all" and not is_checkout():
+            # Before the copy goes: its environment is what can reach the
+            # keychain. A checkout is a developer's, and so is its key.
+            home = app_home()
+            forget_key(home if (home / "absh").is_dir() else HERE, a.dry_run)
             unplace(a.dry_run)
     else:
         print()

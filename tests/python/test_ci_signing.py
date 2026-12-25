@@ -12,6 +12,7 @@ that records what it was asked to do.
 import base64
 import importlib.util
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -21,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from absh import ed25519, signing  # noqa: E402
+from absh import signing  # noqa: E402
 import workflow_steps as W  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("sign_release", ROOT / "tools" / "sign_release.py")
@@ -31,8 +32,8 @@ _spec.loader.exec_module(SR)
 TAG = "v1.0.0-alpha.9"
 SEED = bytes(range(32))                       # a test key, never a real one
 SECRET = "ed25519:" + base64.b64encode(SEED).decode()
-PUBLIC = ed25519.public_key(SEED)
-OTHER = ed25519.public_key(bytes(range(1, 33)))
+PUBLIC = signing.public_key(SEED)
+OTHER = signing.public_key(bytes(range(1, 33)))
 
 
 def keys_file(dirpath, *publics):
@@ -152,6 +153,15 @@ class Workflow(unittest.TestCase):
         # The notes name the supported Audiobookshelf range from this file.
         (self.tmp / "extension").mkdir()
         shutil.copy(ROOT / "extension" / "abs-versions.json", self.tmp / "extension")
+        # The workflow installs absh/requirements.txt before these steps, so
+        # its python3 has PyNaCl; this run's Python stands in for it.
+        # A script, not a link: a virtual environment's python finds its
+        # environment from where it was started.
+        self.bin = self.tmp / "pybin"
+        self.bin.mkdir()
+        shim = self.bin / "python3"
+        shim.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+        shim.chmod(0o755)
         (self.tmp / "release").mkdir()
         (self.tmp / "release" / "SHA256SUMS").write_bytes(
             signing.make_manifest(TAG, {"a.zip": "0" * 64}))
@@ -161,7 +171,7 @@ class Workflow(unittest.TestCase):
 
     def guard(self, **env):
         return W.run_step("package", "Check the signing key before building anything",
-                          env, self.tmp)
+                          env, self.tmp, [self.bin])
 
     def test_guard_stops_a_release_with_no_secret(self):
         self.pin_in_tree(PUBLIC)
@@ -184,7 +194,7 @@ class Workflow(unittest.TestCase):
     def test_the_sign_step_publishes_a_signature_installed_helpers_accept(self):
         self.pin_in_tree(PUBLIC)
         ran = W.run_step("package", "Sign the release",
-                         {"RELEASE_SIGNING_KEY": SECRET, "TAG": TAG}, self.tmp)
+                         {"RELEASE_SIGNING_KEY": SECRET, "TAG": TAG}, self.tmp, [self.bin])
         self.assertEqual(ran.code, 0, ran.log)
         sig = (self.tmp / "release" / "SHA256SUMS.sig").read_bytes()
         manifest = (self.tmp / "release" / "SHA256SUMS").read_bytes()
