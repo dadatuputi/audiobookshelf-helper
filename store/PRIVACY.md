@@ -1,12 +1,15 @@
 # Privacy Policy — Audiobookshelf Helper
 
-Last updated: 2026-10-04
+Last updated: 2026-12-25
 
 ## The short version
 
 This add-on collects nothing, sends nothing to us, and has no servers. There is
-no analytics, no telemetry, no crash reporting, no advertising, and no third
-party of any kind.
+no analytics, no telemetry, no crash reporting, no advertising, and nothing
+about you or your library goes to anyone but your own server. The add-on
+itself talks only to your server and to the helper on your computer; the
+helper also downloads its own updates from GitHub and its own libraries from
+PyPI, as described below.
 
 ## What it stores, and where
 
@@ -36,9 +39,42 @@ Two things, both yours:
    itself, and reports back what it copied, what is already on the device, and
    what it deleted or uploaded when you ask it to.
 
-There is no third destination. The add-on has no ability to reach any server
-you have not configured: it ships with no host permissions at all and asks for
-access to exactly one origin — yours — which you grant explicitly.
+The add-on has no ability to reach any server you have not configured: it
+ships with no host permissions at all and asks for access to exactly one
+origin — yours — which you grant explicitly.
+
+## What the helper contacts besides your server
+
+The helper reaches two public services on its own. Neither request carries
+your API key, your server's address, your settings, or anything about your
+library or your player. They are ordinary HTTPS requests, so, like any
+request, they show the service your IP address.
+
+1. **GitHub's release feed** (`api.github.com`), to see whether a newer
+   helper has been released. The add-on asks the helper to check at most
+   once a day, when its popup or settings page is open (an hour later if a
+   check fails), and whenever you press *Check for updates*. Each check is a
+   couple of requests for the public list of this project's releases, and
+   for the signature files of a newer one. The request says only which
+   version of the helper is asking (its `User-Agent`, `absh/<version>`).
+   When you press *Update helper*, the helper downloads the release and its
+   signature from `github.com`, which hands the download to GitHub's file
+   servers, checks the signature, and installs it.
+2. **The Python Package Index** (`pypi.org` and `files.pythonhosted.org`),
+   to download the libraries the helper runs with (for checking release
+   signatures and for the system keychain) into a Python environment of its
+   own. Every package and version is fixed, with its checksum, in a file that
+   is part of the signed release, and nothing else is installed. This
+   happens when you install the helper, when an update needs different
+   libraries, and in the background the first time the helper starts
+   without a usable environment: after an update from an older release, or
+   after the Python it was built with is removed or changes version. While
+   that keeps failing it is tried again at most every six hours. The
+   requests are pip's, with pip's standard `User-Agent`, which names the
+   versions of pip and Python and the operating system.
+
+Each environment build is recorded, without any paths, in the helper's log
+(`absh.log`, beside its config file).
 
 ## Your API key
 

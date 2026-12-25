@@ -433,6 +433,21 @@ class TestClient(unittest.TestCase):
         self.assertFalse(hasattr(Client, "download_url"),
                          "a helper that builds a key-bearing URL is back")
 
+    def test_every_host_the_helper_contacts_is_in_the_privacy_policy(self):
+        """store/PRIVACY.md lists what the helper talks to besides your
+        server. A new outbound address in the helper's code fails here until
+        the policy says so. pip's index is not in the code (it is pip's
+        default), so it is named here, as runtime.py's builds use it."""
+        import re
+        policy = (ROOT / "store" / "PRIVACY.md").read_text(encoding="utf-8")
+        # In the code only as text to show someone, never contacted.
+        shown = {"media.local", "www.google.com"}
+        hosts = {"pypi.org", "files.pythonhosted.org"}
+        for f in list((ROOT / "absh").glob("*.py")) + list((ROOT / "native").glob("*.py")):
+            hosts |= set(re.findall(r"https?://([A-Za-z0-9.-]+)", f.read_text(encoding="utf-8")))
+        for host in sorted(hosts - shown):
+            self.assertIn(f"`{host}`", policy, f"{host} is contacted but not in store/PRIVACY.md")
+
     def test_an_id_is_one_path_segment_whatever_it_holds(self):
         """An id reaches the helper from a library page. With "/" left as it
         was, "../../me?x" climbed out of the request's path, carrying the

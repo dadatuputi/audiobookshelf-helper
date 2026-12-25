@@ -126,7 +126,11 @@ compiling. It first installs the pip pinned in `absh/requirements-pip.txt`,
 the same way, since the pip a new environment starts with can be too old for
 the pinned wheels. Each step runs isolated (`python -I`, `pip --isolated`), so
 neither the folder it runs from nor `PIP_*` settings or `pip.conf` change what
-is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network once, and on Debian and Ubuntu the
+is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network
+(`pypi.org` and `files.pythonhosted.org`) at install, and again whenever the
+environment is rebuilt (below), which the helper may do in the background
+when it starts; [store/PRIVACY.md](store/PRIVACY.md) says what those
+requests carry, which is nothing of yours. On Debian and Ubuntu it needs the
 `python3-venv` package (`sudo apt install python3-venv`). If it cannot be
 built, `install.py` says why and the helper still works, without the keychain
 and without updating itself; the helper tries again by itself (at most every
