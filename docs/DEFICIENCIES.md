@@ -673,7 +673,7 @@ library under K3) has to be matched in folder.js.
 folder mode and the parity tooling in one change. If so, keep it, record
 this entry as the accepted departure, and decide on music-metadata.
 
-### K5. The AMO pre-flight signs its own JWT — awaiting the owner's decision
+### K5. The AMO pre-flight signs its own JWT — done
 **Component:** `tools/amo_versions.py` (`jwt()`), run by the "Check AMO does
 not already have this version" step in `release.yml`.
 **Principles:** C1, ZT8.
@@ -698,6 +698,18 @@ deleted-version gap noted in the file is unaffected either way.
 **Owner decides:** whether a faster failure on a re-cut tag is worth
 keeping a token signer. If yes, which of PyJWT or `jose`; if no, delete the
 script, its tests and the workflow step.
+**Done 2026-12-25 (C1, ZT8):** the pre-flight is gone: `tools/amo_versions.py`,
+its tests and the workflow step are deleted, and `web-ext sign`'s own
+authentication is the only token signer. A version AMO already holds still
+fails the job by name: AMO refuses it with 409 Conflict, "version already
+exists" (https://mozilla.github.io/addons-server/topics/api/v4_frozen/signing.html),
+or a `version_exists` validation message
+(https://mozilla.github.io/addons-server/topics/api/addons.html); web-ext
+10.10.0 (`lib/util/submit-addon.js`) exits nonzero on either, and the sign
+step matches both and prints the "bump the tag" error. The cost is time: a
+re-cut tag now fails after the upload and validation, not in one request.
+`tests/python/test_release_amo.py` runs the step against the real web-ext and
+a stand-in AMO for the 409, and against a stub for the validation message.
 
 ### K6. The Chrome Web Store client is custom and uses a standing refresh token — awaiting the owner's decision
 **Component:** `tools/publish_cws.py`, with secrets `CWS_CLIENT_ID`,
