@@ -280,8 +280,11 @@ The helper keeps the key in your system's credential store — the macOS
 Keychain, Windows Credential Manager, or the Secret Service on Linux (GNOME
 Keyring, or KDE's wallet where it offers the Secret Service) — through `keyring`, and `~/.config/absh/config.json` then
 says `"apiKeyStore": "keychain"` in its place. A key already in that file is
-moved to the store the first time the helper finds one that works, and only
-once the store has given the same key back; until then, and wherever no store
+moved to the store the next time `absh` runs on the command line with a store
+that works, and only once the store has given the same key back. The
+browser's requests leave it where it is, and only the requests that talk to
+your server read the key at all, so opening a page never sets off a keychain
+prompt. Until then, and wherever no store
 answers (no Secret Service on a headless Linux machine, a session without a
 desktop, the helper's environment not built yet), the key stays in the file,
 readable only by you, as before. A key in the file wins over one in the

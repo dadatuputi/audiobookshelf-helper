@@ -206,12 +206,18 @@ def _read(p):
     return data if isinstance(data, dict) else {}
 
 
-def load(overrides=None, path=None, secret=True):
+def load(overrides=None, path=None, secret=True, migrate=False):
     """Merge defaults, file, environment and explicit overrides.
 
     secret=False leaves out a key kept in the keychain - for a caller that
     only wants the other settings, so it does not ask the store for nothing.
     The key is not looked up when the environment or the overrides give one.
+
+    migrate=True moves a key found in the file into the keychain (_migrate).
+    The command line asks for that; the browser's requests do not, because
+    writing to the store can raise a prompt (a locked GNOME keyring, the
+    macOS Keychain asking about a new Python), and a request - a ping above
+    all - must not wait on one.
     """
     cfg = dict(DEFAULTS)
     p = config_path(path)
@@ -221,7 +227,8 @@ def load(overrides=None, path=None, secret=True):
     given = (overrides or {}).get("apiKey") or os.environ.get(ENV["apiKey"])
     if _uses_keychain(path) and not given:
         if data.get("apiKey"):
-            _migrate(p, data)
+            if migrate:
+                _migrate(p, data)
         elif secret and data.get(STORE_FIELD) == KEYCHAIN:
             cfg["apiKey"] = keychain.get() or ""
 
@@ -396,22 +403,38 @@ def update(changes, path=None):
     return _write(data, p)
 
 
-def redacted(cfg):
-    """A copy safe to print or log."""
+def key_in_keychain(path=None):
+    """Whether the config file says its key is in the keychain, asked of
+    the file alone, without reading the keychain."""
+    if not _uses_keychain(path):
+        return False
+    data = _read(config_path(path))
+    return not data.get("apiKey") and data.get(STORE_FIELD) == KEYCHAIN
+
+
+def redacted(cfg, key_kept=False):
+    """A copy safe to print or log. key_kept: a key is stored for these
+    settings though `cfg` was loaded without it (load's secret=False), and
+    is shown as set."""
     out = dict(cfg)
     for k in SECRET_KEYS:
         if out.get(k):
             out[k] = "***"
+    if key_kept and not out.get("apiKey"):
+        out["apiKey"] = "***"
     return out
 
 
-def missing(cfg, need_server=True, need_device=True):
-    """What still has to be set before an operation can run."""
+def missing(cfg, need_server=True, need_device=True, key_kept=False):
+    """What still has to be set before an operation can run. key_kept: a
+    key is stored for these settings though `cfg` was loaded without it, so
+    it counts as set; whether the keychain will give it is for the command
+    that needs it to find out."""
     gaps = []
     if need_server:
         if not cfg.get("absUrl"):
             gaps.append("absUrl (your Audiobookshelf URL)")
-        if not cfg.get("apiKey"):
+        if not cfg.get("apiKey") and not key_kept:
             if (_uses_keychain(None) and keychain.problem
                     and _read(config_path()).get(STORE_FIELD) == KEYCHAIN):
                 gaps.append(f"apiKey (it is kept in the system keychain, which "

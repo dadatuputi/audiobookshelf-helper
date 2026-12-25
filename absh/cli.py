@@ -626,7 +626,9 @@ def main(argv=None):
         return 0
     overrides = {k[2:]: v for k, v in vars(args).items()
                  if k.startswith("o_") and v is not None}
-    cfg = config_mod.load(overrides, path=args.config)
+    # The command line is where a key still in the file moves to the
+    # keychain (config.load); the browser's requests leave it.
+    cfg = config_mod.load(overrides, path=args.config, migrate=True)
     try:
         with actionlog.to(args.config):
             return args.fn(args, cfg)

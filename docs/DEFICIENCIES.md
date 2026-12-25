@@ -871,7 +871,11 @@ reached is shadowed. With no store (keyring's fail or null backend, no
 Secret Service, or a store that does not answer within 10 seconds, such as
 a locked collection's unlock prompt) the key stays in the 0600 file. A file
 named by `--config` or `$ABSH_CONFIG` keeps its own key. A request that
-carries a key (the extension's) never asks the store. `absh update --tag` to
+carries a key (the extension's) never asks the store, and since round 3 of
+the review (ZT3) neither does any request but the six that talk to the
+server: ping, devices, remove and config count a key the file says is in the
+store as set without reading it, and no request moves a key from the file
+to the store; the command line does that. `absh update --tag` to
 a release from before this moves the key back to the file first. README
 "Which API key to use" describes it. **Still open:** the extension's own
 copy in `storage.local`, out of scope here.
