@@ -660,9 +660,12 @@ file the server has never heard of, uploads it, and deletes — all asserted
 against files on disk and the bytes the server received.
 
 `tests/python/absh_cases.py` runs a few hundred naming, pull, push, remove,
-scan and tag-reading cases through absh itself; `test_absh_cases.py` pins the
-outcomes that matter, and runs every pull again on a disk that folds Unicode
-forms and one that folds case, as macOS and FAT player cards do.
+scan and tag-reading cases through absh itself. What they give is committed
+under `tests/python/fixtures/absh_cases/`, and `test_absh_cases.py` compares a
+fresh run with it byte for byte, so any change to what absh does shows up as a
+diff; after a deliberate one, `python3 tests/python/absh_cases.py --write`
+regenerates the files. The same test runs every pull again on a disk that
+folds Unicode forms and one that folds case, as macOS and FAT player cards do.
 
 Headless Chromium draws no permission bubble, so `permissions.request()` never
 resolves there. The granted state is seeded into the test profile instead, and

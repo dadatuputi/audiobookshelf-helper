@@ -1,0 +1,3 @@
+# The expected-output files are compared byte for byte, so a checkout on
+# Windows must not turn their "\n" into "\r\n".
+tests/python/fixtures/** -text

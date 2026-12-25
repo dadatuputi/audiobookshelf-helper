@@ -661,8 +661,10 @@ Chrome needs the helper, as Firefox does.
 folder-mode branches in background.js, popup.js, options.js and content.js,
 the parity tooling and fixtures, and the folder-mode tests (vitest, e2e) are
 removed. The parity cases that test absh itself are kept as
-`tests/python/absh_cases.py`, with `test_absh_cases.py` asserting their
-outcomes and running every pull again on disks that fold Unicode forms and
+`tests/python/absh_cases.py`, their outputs as committed expected-output
+files under `tests/python/fixtures/absh_cases/` (regenerated with `--write`),
+and `test_absh_cases.py` comparing a fresh run with them byte for byte and
+running every pull again on disks that fold Unicode forms and
 case. On its first start the new version clears what folder mode stored
 (`folderMode`, `folderActions`, the `absh-folder` IndexedDB holding the
 chosen folder's handle, and copies queued for that folder), and whoever had

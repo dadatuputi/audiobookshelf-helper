@@ -8,7 +8,17 @@ run through absh itself - sync.pull on a real temporary directory, device.scan
 on real files - never by restating a rule here, and
 tests/python/test_absh_cases.py asserts the outcomes that matter and that a
 pull comes out the same on a disk that folds Unicode forms or case.
+
+What each case gives is also committed, under tests/python/fixtures/absh_cases/,
+and test_absh_cases.py compares a fresh run with those files byte for byte.
+They are the expected outputs: a change to a rule in absh/ (a tag decoded with
+the wrong byte order, a book keyed differently) fails there, and the diff of
+the regenerated files is the review of what it changed.
+
+    python3 tests/python/absh_cases.py --write    # after a deliberate change
+    python3 tests/python/absh_cases.py --check    # what the test does
 """
+import argparse
 import base64
 import json
 import shutil
@@ -19,6 +29,7 @@ import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(__file__).resolve().parent / "fixtures" / "absh_cases"
 sys.path.insert(0, str(ROOT))
 
 from absh import device as device_mod   # noqa: E402
@@ -1315,3 +1326,41 @@ def generate():
 def plain(obj):
     """As the cases would read back from JSON: tuples as lists, keys sorted."""
     return json.loads(json.dumps(obj, sort_keys=True))
+
+
+def dumps(obj):
+    """One text for one result on every OS: keys sorted, ASCII only, and
+    "\n" line endings, since the bytes are written as they are rather than in
+    text mode, which on Windows would write "\r\n"."""
+    return (json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=True) + "\n").encode("ascii")
+
+
+def expected():
+    """The committed file name and bytes of each section, freshly generated."""
+    return {f"{name}.json": dumps(data) for name, data in generate().items()}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--write", action="store_true", help="regenerate the expected-output files")
+    g.add_argument("--check", action="store_true", help="fail if they are out of date")
+    a = ap.parse_args(argv)
+    stale = []
+    for name, blob in expected().items():
+        path = OUT / name
+        if a.write:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(blob)
+            print(f"  wrote {path.relative_to(ROOT).as_posix()}")
+        elif not path.exists() or path.read_bytes() != blob:
+            stale.append(path.relative_to(ROOT).as_posix())
+    if stale:
+        print("out of date - run: python3 tests/python/absh_cases.py --write\n  " +
+              "\n  ".join(stale), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

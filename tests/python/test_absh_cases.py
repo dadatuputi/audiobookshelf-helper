@@ -22,6 +22,28 @@ class TestAbshCases(unittest.TestCase):
         fresh = CASES.generate()
         cls.fresh = {k: CASES.plain(v) for k, v in fresh.items()}
 
+    def test_outputs_match_the_committed_files(self):
+        """The committed files are the expected outputs of the tag readers,
+        naming, keys and device classification; nothing else states them.
+        Each section is compared first so a failure names what changed, then
+        the bytes, which is what --write would change."""
+        hint = "absh's output changed - if meant, run: python3 tests/python/absh_cases.py --write"
+        for name, blob in CASES.expected().items():
+            path = CASES.OUT / name
+            with self.subTest(file=name):
+                self.assertTrue(path.exists(), f"{name} is missing: {hint}")
+                want = path.read_bytes()
+                got, have = json.loads(blob), json.loads(want)
+                for section in sorted(set(got) | set(have)):
+                    self.assertEqual(got.get(section), have.get(section),
+                                     f"{name} [{section}]: {hint}")
+                self.assertEqual(blob, want, f"{name}: {hint}")
+
+    def test_regenerating_gives_the_same_bytes(self):
+        """Two runs agree, so a file differs only when absh does: no temporary
+        path, set order or platform line ending gets into the output."""
+        self.assertEqual(CASES.expected(), CASES.expected())
+
     def pulls_alike_on(self, blind):
         """Each pull, run on a disk that folds names (tests/python/foldfs.py),
         comes out as it does on this one. On Linux, which tells both apart,
