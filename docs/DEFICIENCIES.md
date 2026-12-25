@@ -667,9 +667,14 @@ and `test_absh_cases.py` comparing a fresh run with them byte for byte and
 running every pull again on disks that fold Unicode forms and
 case. On its first start the new version clears what folder mode stored
 (`folderMode`, `folderActions`, the `absh-folder` IndexedDB holding the
-chosen folder's handle, and copies queued for that folder), and whoever had
-it set up is told in the popup and in Settings that Chrome now needs the
-helper, with the install steps, until the helper first answers. A Snap or
+chosen folder's handle, and queued jobs only the folder could take: those
+with no device path of their own, or all stamped ones if the folder was set
+to be used always; a job that also names the helper's player is kept, since
+the old version stamped every job once a folder was chosen). Whoever really
+used it (a stored folder, "always", a folder history, or a dropped job; not
+merely the empty database every old ping opened) is told in the popup and in
+Settings that Chrome now needs the helper, with the install steps, until the
+helper first answers. Requests wait at most 3 seconds for this cleanup. A Snap or
 Flatpak Chromium, which cannot start the helper, is pointed at another
 browser by `install.py` and the README. No permission was held only for
 folder mode, so the manifests are unchanged. Any change to how absh reads

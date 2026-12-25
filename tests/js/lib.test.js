@@ -505,3 +505,72 @@ describe("scriptPattern", () => {
     expect(() => ABSH.scriptPattern("file:///x")).toThrow();
   });
 });
+
+describe("folderLeftovers", () => {
+  // What the last version with Chrome's folder mode left in storage, and
+  // whether its IndexedDB held a chosen folder's handle.
+  const job = (id, op, target) => ({ id, op, player: "P", items: [{ ref: `r${id}` }], target });
+  const saved = (...queue) => ({ queue, batch: null, paused: null });
+
+  it("says nothing to a Chrome install that only ever opened the empty database", () => {
+    // Every ping of the old version opened absh-folder, chosen folder or not.
+    const r = ABSH.folderLeftovers({}, false);
+    expect(r.used).toBe(false);
+    expect(r.jobsSaved).toBeUndefined();
+  });
+
+  it("counts a stored folder, folder-only settings and folder history as use", () => {
+    expect(ABSH.folderLeftovers({}, true).used).toBe(true);
+    expect(ABSH.folderLeftovers({ folderMode: "always" }, false).used).toBe(true);
+    expect(ABSH.folderLeftovers({ folderActions: ["2026-12-01 remove A.m4a"] }, false).used).toBe(true);
+    // Unticked again, or an empty history, is no sign it was used.
+    expect(ABSH.folderLeftovers({ folderMode: "auto", folderActions: [] }, false).used).toBe(false);
+  });
+
+  it("keeps a helper user's queue that the old version stamped with the folder", () => {
+    // The old targetNow() stamped every job once a folder had been chosen,
+    // even when the helper did the copy. With a device path the job names
+    // the helper's player, which is where the old version sent it too.
+    const q = saved(job(1, "pull", { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS", folder: "s1" }),
+                    job(2, "remove", { devicePath: "E:\\", subdir: "", folder: "" }));
+    const r = ABSH.folderLeftovers({ jobsSaved: q }, true);
+    expect(r.jobsSaved.queue.map((j) => j.id)).toEqual([1, 2]);
+    expect(r.jobsSaved.queue[0].target).toEqual({ devicePath: "/media/CLIP", subdir: "AUDIOBOOKS" });
+    expect(r.jobsSaved.queue[1].target).toEqual({ devicePath: "E:\\", subdir: "" });
+  });
+
+  it("drops only what could not run without folder mode", () => {
+    const q = { ...saved(
+      // No device path: only the folder ever said where this one goes.
+      job(1, "remove", { devicePath: "", subdir: "AUDIOBOOKS", folder: "s1" }),
+      job(2, "pull", { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS" }),
+      // Never stamped: queued before any folder was chosen.
+      job(3, "pull", { devicePath: "", subdir: "" }),
+      job(4, "pull")), paused: { why: "folder", player: "P" } };
+    const r = ABSH.folderLeftovers({ jobsSaved: q }, true);
+    expect(r.jobsSaved.queue.map((j) => j.id)).toEqual([2, 3, 4]);
+    expect(r.jobsSaved.paused).toEqual({ why: "player", player: "P" });
+    expect(r.used).toBe(true);
+  });
+
+  it("drops every folder job when folder mode was ticked to always be used", () => {
+    // Then the old version sent them to the folder whatever the helper
+    // said, and the device path may name another player entirely.
+    const q = saved(job(1, "remove", { devicePath: "/media/OTHER", subdir: "", folder: "s1" }),
+                    job(2, "pull", { devicePath: "/media/CLIP", subdir: "" }));
+    const r = ABSH.folderLeftovers({ folderMode: "always", jobsSaved: q }, true);
+    expect(r.jobsSaved.queue.map((j) => j.id)).toEqual([2]);
+  });
+
+  it("clears the saved run when nothing in it is left, and leaves one with nothing to change", () => {
+    const gone = ABSH.folderLeftovers(
+      { jobsSaved: saved(job(1, "pull", { devicePath: "", subdir: "", folder: "s1" })) }, false);
+    expect(gone.jobsSaved).toBeNull();
+    expect(gone.used).toBe(true);
+    const same = ABSH.folderLeftovers(
+      { jobsSaved: saved(job(1, "pull", { devicePath: "/media/CLIP", subdir: "" })) }, false);
+    expect(same.jobsSaved).toBeUndefined();
+    expect(same.used).toBe(false);
+  });
+});
+

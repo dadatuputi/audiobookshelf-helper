@@ -1772,8 +1772,9 @@ test.describe("after Chrome's folder mode was taken out", () => {
     const fresh = await leftovers(page);
     expect(fresh.stored.folderModeEnded).toBeUndefined();
     // What the last version with folder mode kept: its two settings, the
-    // chosen folder's handle in IndexedDB, and a copy queued for that folder
-    // beside one queued for the helper's player.
+    // chosen folder's handle in IndexedDB, a removal queued for that folder,
+    // one copy queued for the helper's player and one for that player that
+    // the old version stamped with the folder all the same.
     await page.evaluate(async () => {
       const handle = await navigator.storage.getDirectory();
       await new Promise((res, rej) => {
@@ -1791,7 +1792,7 @@ test.describe("after Chrome's folder mode was taken out", () => {
       const item = (ref) => ({ ref, title: ref, state: "waiting", done: 0, total: 0 });
       await chrome.storage.local.set({
         absUrl: "http://127.0.0.1:9/abs",
-        folderMode: "always",
+        folderMode: "auto",
         folderActions: ["2026-12-01 remove PLAYER/AUDIOBOOKS/Old.m4a"],
         jobsSaved: {
           queue: [
@@ -1799,6 +1800,8 @@ test.describe("after Chrome's folder mode was taken out", () => {
               target: { devicePath: "", subdir: "AUDIOBOOKS", folder: "stamp-1" } },
             { id: 2, op: "pull", player: "CLIP", items: [item("bk1")],
               target: { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS" } },
+            { id: 3, op: "pull", player: "CLIP", items: [item("bk2")],
+              target: { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS", folder: "stamp-1" } },
           ],
           batch: null,
           paused: { why: "folder", player: "PLAYER", since: 1 },
@@ -1824,13 +1827,18 @@ test.describe("after Chrome's folder mode was taken out", () => {
     expect(after.stored.folderModeEnded).toBe(true);
     // Unrelated settings stay.
     expect(after.stored.absUrl).toBe("http://127.0.0.1:9/abs");
-    // The copy for the folder is dropped - the helper cannot reach that
-    // folder - and the one for the helper's player is kept, waiting for its
-    // player rather than for a folder.
+    // The removal for the folder is dropped - the helper cannot reach that
+    // folder - and both copies for the helper's player are kept, waiting for
+    // their player rather than for a folder: the old version stamped every
+    // job with the folder once one was chosen, even when the helper copied.
     const job = () => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }))
       .then((r) => r.data);
-    await expect.poll(async () => (await job()).queue.map((j) => j.id)).toEqual([2]);
+    await expect.poll(async () => (await job()).queue.map((j) => j.id)).toEqual([2, 3]);
     expect((await job()).paused).toMatchObject({ why: "player" });
+    const kept = (await leftovers(page)).stored.jobsSaved.queue;
+    expect(kept.map((j) => j.target)).toEqual([
+      { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS" },
+      { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS" }]);
     await page.close();
   });
 
@@ -1886,6 +1894,55 @@ test.describe("after Chrome's folder mode was taken out", () => {
     } finally {
       await other.close();
     }
+  });
+});
+
+/* The old version opened absh-folder on every ping, folder chosen or not, so
+ * nearly every Chrome install has the database, empty. That alone is no sign
+ * folder mode was used: it is cleared without a word. */
+test.describe("after Chrome's folder mode was taken out, for someone who never used it", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension");
+
+  let ctx;
+
+  test.beforeAll(async () => {
+    const profile = mkdtempSync(join(tmpdir(), "absh-e2e-emptydb-"));
+    ctx = await launch(profile);
+    const page = await optionsPage(ctx);
+    // What the old folder.js's ping left: the database and its store, no folder.
+    await page.evaluate(() => new Promise((res, rej) => {
+      const r = indexedDB.open("absh-folder", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("handles");
+      r.onerror = () => rej(r.error);
+      r.onsuccess = () => { r.result.close(); res(); };
+    }));
+    expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)))
+      .toContain("absh-folder");
+    await page.close();
+    await ctx.close();
+    ctx = await launch(profile);
+  });
+
+  test.afterAll(async () => { await ctx?.close(); });
+
+  test("the empty database goes, and nothing is said", async () => {
+    const page = await optionsPage(ctx);
+    await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }));
+    const after = await page.evaluate(async () => ({
+      ended: (await chrome.storage.local.get("folderModeEnded")).folderModeEnded,
+      dbs: (await indexedDB.databases()).map((d) => d.name),
+    }));
+    expect(after.dbs).not.toContain("absh-folder");
+    expect(after.ended).toBeUndefined();
+    await expect(page.locator("#sum-helper")).toHaveText("Not installed", { timeout: 20_000 });
+    await expect(page.locator("#folderGone")).toHaveText("");
+    const pop = await ctx.newPage();
+    await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+    await expect(pop.locator("#setupTitle")).toHaveText("Install the helper app", { timeout: 20_000 });
+    await expect(pop.locator("#setupNote")).toBeHidden();
+    await pop.close();
+    await page.close();
   });
 });
 

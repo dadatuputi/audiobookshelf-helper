@@ -951,11 +951,15 @@ function saveJobs() {
  * Chrome used to be able to copy without the helper, to a folder chosen in
  * Settings. That is gone: Chrome needs the helper, as Firefox always has.
  * What it left behind is cleared the first time this version starts - its two
- * settings, the chosen folder's handle in IndexedDB, and copies queued for
- * that folder, which the helper has no way to reach. Whoever had it set up
- * is told why the extension now asks for the helper (FOLDER_MODE_ENDED, read
- * by the popup and Settings) until the helper first answers. With nothing
- * left behind this does nothing, so it is safe to run on every start. */
+ * settings, the IndexedDB that held the chosen folder's handle, and copies
+ * queued that only the folder could take (ABSH.folderLeftovers says which).
+ * Whoever really used it is told why the extension now asks for the helper
+ * (FOLDER_MODE_ENDED, read by the popup and Settings) until the helper first
+ * answers. With nothing left behind this does nothing, so it is safe to run
+ * on every start. */
+const FOLDER_STORE = "handles";   // the old folder.js's object store
+const FOLDER_KEY = "device";      // and the key of the chosen folder in it
+
 async function folderDbExists() {
   if (typeof indexedDB === "undefined" || !indexedDB.databases) return false;
   try {
@@ -965,19 +969,34 @@ async function folderDbExists() {
   }
 }
 
+/* Whether the database holds a chosen folder. Opened only once it is known
+ * to exist, and without a version, so this never makes or upgrades one. */
+function folderWasChosen() {
+  return new Promise((res) => {
+    let r;
+    try { r = indexedDB.open(FOLDER_DB); } catch { res(false); return; }
+    r.onerror = r.onblocked = () => res(false);
+    r.onsuccess = () => {
+      const d = r.result;
+      const done = (v) => { d.close(); res(v); };
+      if (!d.objectStoreNames.contains(FOLDER_STORE)) { done(false); return; }
+      try {
+        const g = d.transaction(FOLDER_STORE, "readonly").objectStore(FOLDER_STORE).get(FOLDER_KEY);
+        g.onsuccess = () => done(g.result != null);
+        g.onerror = () => done(false);
+      } catch {
+        done(false);
+      }
+    };
+  });
+}
+
 async function forgetFolderMode() {
   const store = browser.storage.local;
   const had = await store.get([...FOLDER_KEYS, "jobsSaved"]);
   const keys = FOLDER_KEYS.filter((k) => k in had);
   const db = await folderDbExists();
-  // A queued copy for the folder names it by the stamp folder mode gave it.
-  // Sent to the helper's player instead it could remove books from a player
-  // nobody asked about, so it is dropped, as a move between players drops
-  // removals (retargetPaused).
-  const saved = had.jobsSaved;
-  const queue = saved && Array.isArray(saved.queue) ? saved.queue : [];
-  const kept = queue.filter((j) => !(j && j.target && typeof j.target.folder === "string"));
-  if (!keys.length && !db && kept.length === queue.length) return;
+  const { used, jobsSaved } = ABSH.folderLeftovers(had, db && (await folderWasChosen()));
   if (keys.length) await store.remove(keys);
   if (db) {
     await new Promise((res) => {
@@ -985,13 +1004,9 @@ async function forgetFolderMode() {
       r.onsuccess = r.onerror = r.onblocked = () => res();
     });
   }
-  const paused = saved && saved.paused && saved.paused.why === "folder"
-    ? { ...saved.paused, why: "player" } : saved && saved.paused;
-  await store.set({
-    [FOLDER_MODE_ENDED]: true,
-    ...(kept.length !== queue.length
-      ? { jobsSaved: kept.length ? { ...saved, queue: kept, paused } : null } : {}),
-  });
+  const set = { ...(used ? { [FOLDER_MODE_ENDED]: true } : {}),
+                ...(jobsSaved !== undefined ? { jobsSaved } : {}) };
+  if (Object.keys(set).length) await store.set(set);
 }
 
 const MIGRATED = forgetFolderMode().catch(() => {});
