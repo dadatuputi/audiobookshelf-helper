@@ -124,19 +124,44 @@ class TestParityVectors(unittest.TestCase):
         stone = "J.K. Rowling - Philosopher's Stone"
         both = pulls["two editions of one book: neither replaces the other"]
         self.assertEqual({k: v["itemId"] for k, v in both["index"].items()},
-                         {f"{stone}.m4a": "hp_dale", f"{stone} (Full Cast).m4a": "hp_cast"})
+                         {f"AUDIOBOOKS/{stone}.m4a": "hp_dale",
+                          f"AUDIOBOOKS/{stone} (Full Cast).m4a": "hp_cast"})
         self.assertEqual(both["report"]["copied"], 2)
         parts = pulls["two editions, the second a folder of parts"]["index"]
-        self.assertNotIn(stone, parts)                     # not merged into a folder
-        self.assertEqual(parts[f"{stone} (Full Cast)"]["kind"], "dir")
-        self.assertEqual(parts[f"{stone}.m4a"]["itemId"], "hp_dale")
+        self.assertNotIn(f"AUDIOBOOKS/{stone}", parts)     # not merged into a folder
+        self.assertEqual(parts[f"AUDIOBOOKS/{stone} (Full Cast)"]["kind"], "dir")
+        self.assertEqual(parts[f"AUDIOBOOKS/{stone}.m4a"]["itemId"], "hp_dale")
         three = pulls["two editions with no narrator to tell them apart"]["index"]
-        self.assertEqual(sorted(three), [f"{stone} (2).m4a", f"{stone} (3).m4a", f"{stone}.m4a"])
+        self.assertEqual(sorted(three), [f"AUDIOBOOKS/{stone} (2).m4a",
+                                         f"AUDIOBOOKS/{stone} (3).m4a", f"AUDIOBOOKS/{stone}.m4a"])
+        # A record made before records held their folder is kept as it was.
         before = pulls["the other edition was copied before"]["index"]
         self.assertEqual({k: v["itemId"] for k, v in before.items()},
-                         {f"{stone}.m4a": "hp_dale", f"{stone} (Full Cast).m4a": "hp_cast"})
+                         {f"{stone}.m4a": "hp_dale", f"AUDIOBOOKS/{stone} (Full Cast).m4a": "hp_cast"})
         stale = pulls["a record of a book since deleted holds nothing"]["index"]
-        self.assertEqual({k: v["itemId"] for k, v in stale.items()}, {f"{stone}.m4a": "hp_cast"})
+        self.assertEqual({k: v["itemId"] for k, v in stale.items()},
+                         {f"AUDIOBOOKS/{stone}.m4a": "hp_cast"})
+        # The index is keyed by books folder and name: a copy to a second
+        # folder, or a removal from it, leaves the first folder's record of
+        # the same name, and a look reads only its own folder's.
+        second = pulls["into a second books folder: the first folder's record is kept"]["index"]
+        self.assertEqual({k: v["itemId"] for k, v in second.items()},
+                         {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": "bk_r",
+                          "Kids/Brian Jacques - Redwall.m4a": "bk_r"})
+        removed = next(c for c in self.fresh["naming.json"]["remove"]
+                       if c["name"] == "another folder's record of the same name is kept")
+        self.assertEqual(sorted(removed["expect"]["index"]),
+                         ["Kids/A - One.m4a", "Old/A - One.m4a"])
+        cases = {c["name"]: c["expect"] for c in self.fresh["device.json"]["cases"]}
+        for folder, want in (("two books folders each keep their record of one name", "li_a"),
+                             ("the second books folder looked at reads its own record", "li_b")):
+            self.assertEqual([(e["name"], e["itemId"]) for e in cases[folder]["scan"]],
+                             [("Same.m4a", want)])
+        self.assertEqual(sorted(cases["two books folders each keep their record of one name"]["index"]),
+                         ["../Same.m4a", "AUDIOBOOKS/Same.m4a", "Kids/Gone.m4a", "Kids/Same.m4a"])
+        self.assertEqual(
+            [e["itemId"] for e in cases["a record keyed with its folder wins over one keyed by name alone"]["scan"]],
+            ["li_new"])
         free = {(c["item"].get("narrator"), json.dumps(c["taken"], sort_keys=True)): c["out"]
                 for c in n["freeName"]}
         self.assertEqual(free[("日本語", '{"A - B": "1"}')], "A - B (日本語)")

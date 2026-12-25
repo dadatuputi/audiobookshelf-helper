@@ -539,6 +539,21 @@ Found on the way: the screenshots test passed only after an earlier test had
 ticked "Don't ask again"; run alone it waited on the tags question for good.
 It answers it now (#22). **Unverified:** Firefox against v3 locally; CI runs it.
 
+### N19. Two books folders on one player shared one index record per name — FIXED
+The player's index (`.absh/index.json`) kept records by book name alone. With
+books in two folders (AUDIOBOOKS and Kids, say), a book of one name in each
+had one record: the second copy wrote over the first's, and a removal from
+one folder dropped the other's. That book then looked like one this tool had
+not copied, and was offered for upload. **Status:** records are now keyed
+`"<folder>/<name>"` by the helper and by Chrome's folder mode alike, and
+forget and prune touch only their own folder's records. Records of the old
+shape are still read, by the folder they hold, and are moved under the new
+key the next time the index is written. **Accepted by the owner:** a helper or
+extension from before this change does not read the new keys; it takes those
+books for ones it did not copy (matched by tags instead) and drops their
+records when it looks at the folder. Upgrade the helper and the extension
+together.
+
 ## Todo
 
 ### T1. Consume ping's `release` and offer the update — DONE (`0138d94`)

@@ -240,7 +240,7 @@ class TestPullByBytes(unittest.TestCase):
         return self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower.m4b"
 
     def rec(self):
-        return index_mod.load(str(self.dev))["entries"][self.book().name]
+        return index_mod.load(str(self.dev))["entries"][f"AUDIOBOOKS/{self.book().name}"]
 
     def test_tags_are_embedded_by_audiobookshelf_then_copied(self):
         s = Server({"111": book_file()})
@@ -492,7 +492,7 @@ class TestPullByBytes(unittest.TestCase):
         self.assertEqual((folder / "001 - Mossflower.m4b").read_bytes(), book_file())
         self.assertEqual(rep["written"], sync.SECTOR)
         self.assertFalse(self.book().exists())
-        rec = index_mod.load(str(self.dev))["entries"][folder.name]
+        rec = index_mod.load(str(self.dev))["entries"][f"AUDIOBOOKS/{folder.name}"]
         self.assertEqual((rec["kind"], rec["files"][0]["ino"]), ("dir", "111"))
 
     def test_copy_again_keeps_a_name_changed_on_the_player(self):
@@ -507,7 +507,7 @@ class TestPullByBytes(unittest.TestCase):
         self.pull(s, writeTags=False)
         folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
         data = index_mod.load(str(self.dev))
-        for n, r in enumerate(data["entries"][folder.name]["files"], 1):
+        for n, r in enumerate(data["entries"][f"AUDIOBOOKS/{folder.name}"]["files"], 1):
             (folder / r["name"]).rename(folder / f"Part {n}.m4b")
             r["name"] = f"Part {n}.m4b"
         index_mod.save(str(self.dev), data)
@@ -574,7 +574,7 @@ class TestPullByBytes(unittest.TestCase):
         self.pull(s, writeTags=False)
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
                          ["001 - part 1.m4b", "002 - part 2.m4b", "Mossflower, my notes.mp3"])
-        rec = index_mod.load(str(self.dev))["entries"][folder.name]
+        rec = index_mod.load(str(self.dev))["entries"][f"AUDIOBOOKS/{folder.name}"]
         self.assertEqual([f["name"] for f in rec["files"]], ["001 - part 1.m4b", "002 - part 2.m4b"])
 
     def test_a_record_naming_a_path_out_of_the_folder_deletes_nothing(self):
@@ -582,7 +582,7 @@ class TestPullByBytes(unittest.TestCase):
         outside = self.dev / "AUDIOBOOKS" / "Other.m4b"
         outside.write_bytes(b"other")
         data = index_mod.load(str(self.dev))
-        data["entries"][folder.name]["files"].append({"name": "../Other.m4b", "size": 5})
+        data["entries"][f"AUDIOBOOKS/{folder.name}"]["files"].append({"name": "../Other.m4b", "size": 5})
         index_mod.save(str(self.dev), data)
         self.pull(Server({"111": book_file(), "222": book_file()}), writeTags=False)
         self.assertTrue(outside.exists())
@@ -664,7 +664,7 @@ class TestPullByBytes(unittest.TestCase):
         self.pull(s, writeTags=False)
         folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
         data = index_mod.load(str(self.dev))
-        rec = data["entries"][folder.name]
+        rec = data["entries"][f"AUDIOBOOKS/{folder.name}"]
         (folder / "001 - part 1.m4b").rename(folder / "B.m4b")
         (folder / "002 - part 2.m4b").rename(folder / "A.m4b")
         rec["files"] = [dict(rec["files"][1], name="A.m4b"), dict(rec["files"][0], name="B.m4b")]
@@ -685,10 +685,10 @@ class TestPullByBytes(unittest.TestCase):
                     self.pull(s)
                     folder = self.dev / "AUDIOBOOKS" / "Brian Jacques - Mossflower"
                     data = index_mod.load(str(self.dev))
-                    data["entries"][folder.name]["files"] = bad
+                    data["entries"][f"AUDIOBOOKS/{folder.name}"]["files"] = bad
                     index_mod.save(str(self.dev), data)
                     self.pull(s, force=True)
-                    rec = index_mod.load(str(self.dev))["entries"][folder.name]
+                    rec = index_mod.load(str(self.dev))["entries"][f"AUDIOBOOKS/{folder.name}"]
                     self.assertEqual(len(rec["files"]), 2)
                 finally:
                     shutil.rmtree(self.dev)
@@ -722,7 +722,7 @@ class TestPullByBytes(unittest.TestCase):
         self.assertEqual(sync._zip_names({"files": "B.m4b"}), [])
 
     def rec_of(self, folder):
-        return index_mod.load(str(self.dev))["entries"][folder.name]
+        return index_mod.load(str(self.dev))["entries"][f"AUDIOBOOKS/{folder.name}"]
 
     def test_a_one_file_book_split_on_the_server_is_a_note_not_a_failure(self):
         """It fails the same way on every pull --all until someone acts, so
@@ -1135,7 +1135,8 @@ class TestIndexFromTwoThreads(unittest.TestCase):
             pruning.wait(2)
             index.record(str(self.tmp), "Brian Jacques - Mossflower.m4b", ITEM, [], "file")
             t.join()
-        self.assertEqual(list(index.load(str(self.tmp))["entries"]), ["Brian Jacques - Mossflower.m4b"])
+        self.assertEqual(list(index.load(str(self.tmp))["entries"]),
+                         ["AUDIOBOOKS/Brian Jacques - Mossflower.m4b"])
 
     def test_a_book_copied_while_the_player_is_scanned_keeps_its_record(self):
         """The scan lists the folder, then prunes what it did not see. A book
@@ -1149,7 +1150,8 @@ class TestIndexFromTwoThreads(unittest.TestCase):
 
         with mock.patch.object(index, "prune", copied_meanwhile):
             self.assertEqual(device.scan(str(self.tmp), "AUDIOBOOKS", read_tags=False), [])
-        self.assertIn("Brian Jacques - Mossflower.m4b", index.load(str(self.tmp))["entries"])
+        self.assertIn("AUDIOBOOKS/Brian Jacques - Mossflower.m4b",
+                      index.load(str(self.tmp))["entries"])
 
 
 class TestChangedOnTheServer(unittest.TestCase):

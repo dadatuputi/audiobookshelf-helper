@@ -167,7 +167,7 @@ describe("where the browser differs on purpose", () => {
     await F.pull(perFile({ "a.mp3": "hello" }), dev, [book], {});
     const index = async () => JSON.parse(await (await (await (await dev
       .getDirectoryHandle(".absh")).getFileHandle("index.json")).getFile()).text()).entries;
-    expect((await index())["Au - Book.mp3"].subdir).toBe("AUDIOBOOKS");
+    expect((await index())["AUDIOBOOKS/Au - Book.mp3"].subdir).toBe("AUDIOBOOKS");
     const idx = await index();
     idx["Elsewhere.mp3"] = { itemId: "w", subdir: "Old Books" };
     const h = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
@@ -175,7 +175,7 @@ describe("where the browser differs on purpose", () => {
     await w.write(JSON.stringify({ entries: idx }));
     await w.close();
     await F.scan(dev, undefined, null, false);
-    expect(Object.keys(await index()).sort()).toEqual(["Au - Book.mp3", "Elsewhere.mp3"]);
+    expect(Object.keys(await index()).sort()).toEqual(["AUDIOBOOKS/Au - Book.mp3", "Elsewhere.mp3"]);
   });
 
   /* Force copy of the whole-book download: the book goes back into the
@@ -242,7 +242,7 @@ describe("where the browser differs on purpose", () => {
     folder.kids.delete("001 - a.mp3");
     const idx = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
     const data = JSON.parse(await (await idx.getFile()).text());
-    data.entries["Au - Book"].files[0].name = "Short.mp3";
+    data.entries["AUDIOBOOKS/Au - Book"].files[0].name = "Short.mp3";
     const w = await idx.createWritable();
     await w.write(JSON.stringify(data));
     await w.close();
@@ -341,13 +341,13 @@ describe("where the browser differs on purpose", () => {
     await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
     const idx = await (await dev.getDirectoryHandle(".absh")).getFileHandle("index.json");
     const data = JSON.parse(await (await idx.getFile()).text());
-    for (const f of data.entries["Au - Book"].files) f.tags = "fp1";
-    data.entries["Au - Book"].files[1].srcMtime = 0;          // changed on the server since
+    for (const f of data.entries["AUDIOBOOKS/Au - Book"].files) f.tags = "fp1";
+    data.entries["AUDIOBOOKS/Au - Book"].files[1].srcMtime = 0;          // changed on the server since
     const w = await idx.createWritable();
     await w.write(JSON.stringify(data));
     await w.close();
     await F.pull(perFile({ "a.mp3": "hello", "b.mp3": "world" }), dev, [book], opts);
-    const after = JSON.parse(await (await idx.getFile()).text()).entries["Au - Book"].files;
+    const after = JSON.parse(await (await idx.getFile()).text()).entries["AUDIOBOOKS/Au - Book"].files;
     expect(after.map((f) => f.tags)).toEqual(["fp1", null]);
   });
 
@@ -409,7 +409,7 @@ describe("where the browser differs on purpose", () => {
       const [rep] = await Promise.all([F.pull(single("aaaa"), dev, [book], opts), scanLater()]);
       expect(rep.errors).toEqual([]);
       const idx = JSON.parse(await textOf(dev, ".absh", "index.json"));
-      expect(Object.keys(idx.entries), `scan started ${lag} ticks in`).toEqual(["Au - Book.mp3"]);
+      expect(Object.keys(idx.entries), `scan started ${lag} ticks in`).toEqual(["AUDIOBOOKS/Au - Book.mp3"]);
     }
   });
 
