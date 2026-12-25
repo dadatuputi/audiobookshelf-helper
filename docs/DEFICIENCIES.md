@@ -657,6 +657,12 @@ old signer made, and `tests/python/test_update_from_release.py` has the
 published release's updater accept one. A standard signature format
 (minisign, SSHSIG, Sigstore) could only be added beside this one, as an
 extra asset that new helpers check; not done.
+Considered 2026-12-25 for a helper whose environment cannot be rebuilt
+after a Python upgrade: an SSHSIG signature beside `SHA256SUMS.sig`, checked
+with the system's `ssh-keygen -Y verify`, would need no Python package;
+not taken, because installed helpers must keep verifying the current format,
+and building the environment from the versioned interpreter (`python3.13`,
+not `python3`) keeps PyNaCl available across a Python upgrade instead.
 **Without PyNaCl** (the environment not built yet) nothing verifies, and
 `absh update` refuses with the reason. No fallback verifier is kept: the
 only stdlib one was the code this replaces.
@@ -708,6 +714,26 @@ matching is core, and a helper whose environment is not built yet must still
 recognise the books on a player, so tag reading would need a fallback - the
 code it replaces. Not a clear win; revisit if the environment becomes a hard
 requirement.
+**Two more stay hand-written, for the same reason (2026-12-25, C2, ZT8):**
+- The version comparison in `absh/releases.py` (`packaging.version` would do
+  it): the update check runs without the environment - it is how a helper
+  with none still tells the page an update is out - so it cannot depend on
+  a package. Tags are limited to `-alpha|beta|rc.N` (`tools/release_version.py`),
+  which it orders as `packaging` does.
+- The multipart/form-data encoder in `absh/abs_api.py`
+  (`urllib3.encode_multipart_formdata`, or requests-toolbelt's streaming
+  encoder, would do it): push must work without the environment too. The
+  standard library's `email` package can write multipart, but only from a
+  message held whole in memory, and an audiobook is hundreds of megabytes;
+  this encoder streams each file from disk with an exact Content-Length.
+**The build lock (`absh/runtime.py`) is the OS's (2026-12-25, C1, C2):** an
+exclusive `fcntl.flock` on POSIX and `msvcrt.locking` on Windows on
+`absh-venv/build.flock`, which the OS releases when the builder exits or is
+killed. `filelock` is the library form of the same calls, but the lock is
+needed by the code that builds the environment, before it exists, so the
+standard library's calls are used directly. It replaced a PID file with
+heartbeats and a takeover protocol, which a recycled PID or a hung builder
+could fool.
 
 ### K4. Chrome's folder mode was a second copy of the helper — DONE (2026-12-25)
 **Component:** `extension/src/folder.js` (2,412 lines) and
@@ -857,7 +883,11 @@ reached is shadowed. With no store (keyring's fail or null backend, no
 Secret Service, or a store that does not answer within 10 seconds, such as
 a locked collection's unlock prompt) the key stays in the 0600 file. A file
 named by `--config` or `$ABSH_CONFIG` keeps its own key. A request that
-carries a key (the extension's) never asks the store. `absh update --tag` to
+carries a key (the extension's) never asks the store, and since round 3 of
+the review (ZT3) neither does any request but the six that talk to the
+server: ping, devices, remove and config count a key the file says is in the
+store as set without reading it, and no request moves a key from the file
+to the store; the command line does that. `absh update --tag` to
 a release from before this moves the key back to the file first. README
 "Which API key to use" describes it. **Still open:** the extension's own
 copy in `storage.local`, out of scope here.

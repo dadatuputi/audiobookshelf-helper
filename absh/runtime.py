@@ -28,6 +28,13 @@ Who builds it:
     with goes away or becomes another version under the same path, or when
     an install could not build one.
 
+An environment is made from the interpreter's versioned name, python3.13
+rather than the python3 link beside it (_versioned), so a package manager
+moving python3 to the next minor version leaves it working - the updater,
+which needs it to check a release's signature, included - for as long as
+that version stays installed. Only once it is removed is the environment
+rebuilt for the new one.
+
 Until one is ready the helper runs on the Python it was started with, and
 does without: the API key stays in the config file (absh/config.py), and
 `absh update` refuses with the reason (absh/signing.py), because a release
@@ -37,6 +44,7 @@ Standard library only, and no imports from the rest of the package:
 absh_host.py and install.py load this before the environment exists, and run
 it as a script to build one.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -55,21 +63,18 @@ STAMP = "absh-ready.json"
 BASE = "absh-base"
 FAILURE = "last-failure.json"
 LOG = "build.log"
-LOCK = "build.lock"
+# Earlier builds' logs kept beside it, as build.log.1 (the last) and on.
+LOGS_KEPT = 3
+# Held with an OS lock for as long as a build runs (_lock). Not
+# "build.lock", the name of the PID-file lock of releases before it: one of
+# those, left by a builder that was killed, would otherwise be mistaken for
+# a live build by a release that goes back to that scheme.
+LOCK = "build.flock"
 
 # A build that failed is not tried again by the helper on its own until this
 # has passed, so a machine with no network does not start pip on every
 # request. The installer and `absh update` always try.
 RETRY_AFTER = 6 * 3600
-# The lock names its builder's pid, and a lock whose builder has exited is
-# free at once. A live builder touches its lock every HEARTBEAT seconds for
-# as long as it runs, so a lock left untouched for STALE_LOCK is one whose
-# pid has since gone to another process, or whose builder has hung; it is
-# taken over too. A build that runs long - pip may take BUILD_TIMEOUT on its
-# own - keeps its lock, because the lock's age is time since the last
-# heartbeat, not since the build began.
-HEARTBEAT = 30
-STALE_LOCK = 10 * 60
 BUILD_TIMEOUT = 15 * 60
 
 # Set in the process this module re-executes into, so a mistake here can
@@ -190,7 +195,9 @@ def _runs(env):
     now, or None where that cannot be told without running it.
 
     Not what it was built with: on POSIX its python is a link to the path
-    it was made from, an unversioned /usr/bin/python3 or
+    it was made from. Builds use the versioned name now (_versioned), but
+    one made before that, or from a Python with no versioned name beside
+    it, links to an unversioned /usr/bin/python3 or
     /opt/homebrew/bin/python3, and `brew upgrade` or a distribution upgrade
     moves that path from 3.12 to 3.13. The environment then runs 3.13, with
     its packages in lib/python3.12, which 3.13 does not read. So: the
@@ -311,18 +318,64 @@ def running_in(env):
         return False
 
 
+def _versioned(path, version):
+    """`path` by its versioned name: python3.13 beside a python3 that is
+    the same file, if there is one, else `path` as it is.
+
+    An environment is made from, and its python links to, the path it is
+    built with. python3 - /usr/bin/python3, /opt/homebrew/bin/python3 - is
+    a link the package manager moves to the next minor version, and then
+    the environment's packages, built for the old one, no longer load in
+    the Python it runs, and the pinned wheels may not exist for the new one
+    (cffi's are per minor version). python3.13 stays 3.13 for as long as it
+    is installed; Homebrew and the distributions keep it beside the new
+    one. Windows installs each version in a folder of its own already.
+    """
+    if os.name == "nt" or not path:
+        return path
+    path = str(path)
+    name = f"python{version[0]}.{version[1]}"
+    if Path(path).name == name:
+        return path
+    sibling = Path(path).with_name(name)
+    try:
+        if os.path.samefile(path, sibling):
+            return str(sibling)
+    except OSError:
+        pass
+    return path
+
+
+def _stamp_base(stamp):
+    """The interpreter to rebuild an environment from, by its stamp: the
+    one it was made from, or None if that is gone. One made before builds
+    used the versioned name (_versioned) recorded python3; if that has
+    moved to another version, python3.X beside it is still the version
+    this copy's pins were built and checked for."""
+    base = stamp.get("base")
+    if not base:
+        return None
+    version = _version(stamp.get("python"))
+    if version and os.name != "nt":
+        sibling = Path(base).with_name(f"python{version[0]}.{version[1]}")
+        if os.access(sibling, os.X_OK):
+            return str(sibling)
+    return base if Path(base).exists() else None
+
+
 def base_python():
     """The interpreter to build an environment from.
 
     Not an environment's own python: on POSIX that is a link to the real
     one, and an environment made from it would break when its parent is
     removed. Inside an environment this module built, the stamp says which
-    interpreter it came from; elsewhere it is the one running.
+    interpreter it came from (_stamp_base); elsewhere it is the one running.
     """
     if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
         stamp = _stamp(sys.prefix)
-        if stamp and stamp.get("base") and Path(stamp["base"]).exists():
-            return stamp["base"]
+        base = _stamp_base(stamp) if stamp else None
+        if base:
+            return base
         base = getattr(sys, "_base_executable", None)
         if base and Path(base).exists() and Path(base).parent.parent != Path(sys.prefix):
             return base
@@ -349,95 +402,77 @@ def _record_failure(root, key, reason):
         pass
 
 
-def _alive(pid):
-    """Whether a process with this pid exists.
+def _lock(root):
+    """Take the build lock without waiting: an open file the OS holds the
+    lock on, for _unlock, or None while another process holds it.
 
-    Standard library only (this module runs before the environment that
-    could hold psutil exists). On Windows os.kill(pid, 0) would terminate
-    the process rather than ask about it, so the question goes to
-    OpenProcess and GetExitCodeProcess instead.
+    The standard library's file locks: flock on POSIX, msvcrt.locking on
+    Windows. The OS releases them when the process holding one exits or is
+    killed, so there is no stale lock to detect and nothing to take over.
+    (filelock is the library form of the same calls, but this has to work
+    before the environment that could hold it exists.) The file itself is
+    never removed: between another process opening it and locking it, a
+    removal would let a third create and lock a new file of the same name,
+    and two builds would each hold a lock.
     """
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        query = 0x1000                          # PROCESS_QUERY_LIMITED_INFORMATION
-        handle = kernel32.OpenProcess(query, False, pid)
-        if not handle:
-            # ERROR_ACCESS_DENIED: there is a process, of another user.
-            # Anything else (ERROR_INVALID_PARAMETER): there is none.
-            return ctypes.get_last_error() == 5
-        try:
-            code = wintypes.DWORD()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return True
-            return code.value == 259            # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
+    base = env_base(root)
+    base.mkdir(parents=True, exist_ok=True)
+    fh = open(base / LOCK, "a+b")
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True                             # another user's process
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        return False
-    return True
-
-
-def _lock_pid(lock):
-    try:
-        return int(Path(lock).read_text(encoding="ascii").strip())
-    except (OSError, ValueError):
+        fh.close()
         return None
+    return fh
 
 
-def _lock_seen(lock):
-    """(identity, held) of the lock file as it is now, or None if there is
-    none. The identity tells this lock file from one made after it: a
-    takeover checks it after moving the lock aside (_take_lock)."""
+def _unlock(fh):
     try:
-        st = Path(lock).stat()
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
     except OSError:
-        return None
-    pid = _lock_pid(lock)
-    ident = (st.st_ino, st.st_mtime_ns, pid)
-    if time.time() - st.st_mtime >= STALE_LOCK:
-        return ident, False
-    # A lock with no pid yet is one being written this instant; one from
-    # a build that predates pids has only its age to go on.
-    return ident, pid is None or _alive(pid)
+        pass                                    # closing it lets go as well
+    fh.close()
 
 
 def _building(root):
-    """Whether a live build holds the lock."""
-    seen = _lock_seen(env_base(root) / LOCK)
-    return bool(seen and seen[1])
+    """Whether another process holds the build lock."""
+    try:
+        if not (env_base(root) / LOCK).exists():
+            return False
+        fh = _lock(root)
+    except OSError:
+        return False
+    if fh is None:
+        return True
+    _unlock(fh)
+    return False
 
 
 def _remove_orphans(root):
     """Remove the .<name>.<pid>.tmp folders and files that builds and
-    atomic writes leave when their process is killed. Only those whose pid
-    is no longer alive: a running build's work folder is not touched."""
+    atomic writes leave when their process is killed. Called with the build
+    lock held, so no other build is running: every one of them but this
+    process's own is left from one that ended."""
     try:
         entries = list(env_base(root).iterdir())
     except OSError:
         return
+    mine = str(os.getpid())
     for p in entries:
         parts = p.name.split(".")
-        if len(parts) < 4 or parts[0] != "" or parts[-1] != "tmp":
-            continue
-        try:
-            pid = int(parts[-2])
-        except ValueError:
-            continue
-        if pid == os.getpid() or _alive(pid):
+        if len(parts) < 4 or parts[0] != "" or parts[-1] != "tmp" or parts[-2] == mine:
             continue
         if p.is_dir() and not p.is_symlink():
             shutil.rmtree(p, ignore_errors=True)
@@ -446,32 +481,6 @@ def _remove_orphans(root):
                 p.unlink()
             except OSError:
                 pass
-
-
-class _Heartbeat:
-    """Touches the lock every HEARTBEAT seconds while a build runs, so a
-    long build is never mistaken for a dead one."""
-
-    def __init__(self, lock):
-        import threading
-        self._lock = lock
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._beat, daemon=True)
-
-    def _beat(self):
-        while not self._stop.wait(HEARTBEAT):
-            try:
-                os.utime(self._lock, None)
-            except OSError:
-                pass
-
-    def __enter__(self):
-        self._thread.start()
-        return self
-
-    def __exit__(self, *exc):
-        self._stop.set()
-        self._thread.join()
 
 
 def status(root=None):
@@ -508,76 +517,37 @@ def _write_atomic(path, text, newline="\n"):
     os.replace(tmp, path)
 
 
-def _take_lock(root):
-    base = env_base(root)
-    base.mkdir(parents=True, exist_ok=True)
-    lock = base / LOCK
-    for _ in range(2):
-        try:
-            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            if not _take_over(lock):
-                return None
-            continue
-        os.write(fd, str(os.getpid()).encode("ascii"))
-        os.close(fd)
-        return lock
-    return None
-
-
-def _take_over(lock):
-    """Remove a stale lock, and only that one. Whether it is free for the
-    O_EXCL create that follows.
-
-    Unlinking the lock after finding it stale is not safe: between the two,
-    another process may take it over and make a fresh lock of its own, and
-    that is the one the unlink would remove. So the lock is first renamed
-    to a name only this process uses - of two renames, only one gets the
-    file - and what was renamed is checked to be the very file found stale.
-    If it is not, it is someone's fresh lock, and it is put back unless
-    another lock has been made meanwhile.
-    """
-    seen = _lock_seen(lock)
-    if seen is None:
-        return True                             # gone already: try again
-    ident, held = seen
-    if held:
-        return False
-    aside = lock.with_name(f".{lock.name}.{os.getpid()}.tmp")
+def _keep_logs(root):
+    """Move the last build's log to build.log.1, and so on, so the next
+    build does not overwrite it."""
+    log = env_base(root) / LOG
     try:
-        os.replace(lock, aside)
-    except FileNotFoundError:
-        return True                             # another process took it first
+        for i in range(LOGS_KEPT - 1, 0, -1):
+            older = log.with_name(f"{LOG}.{i}")
+            if older.exists():
+                os.replace(older, log.with_name(f"{LOG}.{i + 1}"))
+        if log.exists():
+            os.replace(log, log.with_name(f"{LOG}.1"))
     except OSError:
-        return False
-    moved = _lock_seen(aside)
-    if moved is not None and moved[0] == ident:
-        try:
-            aside.unlink()
-        except OSError:
-            pass
-        return True
-    # A live lock: put it back, but only where no lock is. Another process
-    # may have made one while this one held it aside, and os.replace would
-    # overwrite that, leaving its builder sure of a lock nobody else can
-    # see. So the same pid goes into a lock created with O_EXCL, as any
-    # lock is; if one is there already, the one held aside is dropped: of
-    # the two, the one on disk is the one every other process can see.
-    if moved is not None:
-        try:
-            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except OSError:
-            pass
-        else:
-            try:
-                os.write(fd, str(moved[0][2] or "").encode("ascii"))
-            finally:
-                os.close(fd)
-    try:
-        aside.unlink()
-    except OSError:
-        pass
-    return False
+        pass                                    # the next build overwrites it
+
+
+def _why_word(reason):
+    """A word for why a build failed, for absh.log, which holds names and
+    short reasons but never paths or a tool's full output."""
+    text = str(reason).lower()
+    if "no matching distribution" in text or "could not find a version" in text:
+        return "no wheel"
+    if "do not match the hashes" in text or "hashes are required" in text:
+        return "hash"
+    if any(w in text for w in ("connection", "max retries", "temporary failure in name",
+                               "network", "ssl", "timed out", "proxy")):
+        return "network"
+    if "took longer" in text:
+        return "timeout"
+    if "virtual environment" in text:
+        return "venv"
+    return "error"
 
 
 def _run(argv, log, timeout, cwd):
@@ -610,12 +580,14 @@ def _run(argv, log, timeout, cwd):
     return text
 
 
-def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
+def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False, record=None):
     """Make the environment for `base` ready, and point the launcher at it.
 
     Returns its path. Raises EnvError with the reason if it cannot, or if
     another build is already running; any failure once the lock is held is
-    recorded (last_failure). Built in a folder of its own and
+    recorded (last_failure). `record`, if given, is absh/actionlog.py's
+    record(), told when a build starts installing and how it ended; one
+    that finds the environment ready installs nothing and tells it nothing. Built in a folder of its own and
     renamed into place only when complete, so a build that fails or is cut
     off leaves nothing a launcher would pick up.
     """
@@ -639,32 +611,39 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         version = (int(major), int(minor))
     except ValueError:
         raise EnvError(f"{base} did not run")
+    base = _versioned(base, version)
     key = key_for(root, version, impl)
     if not key:
         raise EnvError(f"{requirements(root)} is missing")
     if not pip_requirements(root).is_file():
         raise EnvError(f"{pip_requirements(root)} is missing; this copy of the "
                        "helper is incomplete - install it again")
+    lock = _lock(root)
     env = ready_env(root, key)
     if env and not force:
-        _point(root, key)
+        # Pointed at only under the lock, as a build does: a build that
+        # holds it is the one that moves `current`.
+        if lock is not None:
+            try:
+                _point(root, key)
+            finally:
+                _unlock(lock)
         return env
 
-    lock = _take_lock(root)
     deadline = time.time() + timeout
     while lock is None and time.time() < deadline:
         # Another build - the helper's own, in the background - is running.
         # Wait for it rather than fail; it may be building this very key.
         time.sleep(2)
-        env = ready_env(root, key)
-        if env and not force:
-            _point(root, key)
-            return env
-        lock = _take_lock(root)
+        lock = _lock(root)
     if lock is None:
         raise EnvError("another build of the helper's Python environment is running")
     work = env_base(root) / f".{key}.{os.getpid()}.tmp"
-    heartbeat = _Heartbeat(lock).__enter__()
+
+    def note(action, **details):
+        if record:
+            record(action, key=key, python=f"{version[0]}.{version[1]}", **details)
+
     try:
         # Looked at again now that the lock is held: the build this one
         # waited for may have made this very key and let go of the lock
@@ -675,6 +654,8 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
             _point(root, key)
             return env
         _remove_orphans(root)
+        _keep_logs(root)
+        note("environment build started")
         with open(env_base(root) / LOG, "w", encoding="utf-8") as log:
             shutil.rmtree(work, ignore_errors=True)
             try:
@@ -736,9 +717,11 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         # The one the launcher ran until now stays a generation: a command
         # line or TUI started from it may still be importing from it.
         _tidy(root, keep={key, previous})
+        note("environment built")
         return final
     except EnvError as e:
         _record_failure(root, key, str(e))
+        note("environment build failed", why=_why_word(e))
         raise
     except Exception as e:
         # Recorded as well, whatever it was: without a record the helper
@@ -746,14 +729,11 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         # RETRY_AFTER.
         reason = f"{type(e).__name__}: {e}"
         _record_failure(root, key, reason)
+        note("environment build failed", why=_why_word(reason))
         raise EnvError(reason) from e
     finally:
-        heartbeat.__exit__()
         shutil.rmtree(work, ignore_errors=True)
-        try:
-            lock.unlink()
-        except OSError:
-            pass
+        _unlock(lock)
 
 
 def pointer_newline(os_name=None):
@@ -909,13 +889,34 @@ def main(argv=None):
     if argv[0] == "status":
         print(json.dumps(status(root), indent=2))
         return 0
-    try:
-        env = build(root, base=sys.executable)
-    except EnvError as e:
-        print(f"the helper's Python environment was not built: {e}", file=sys.stderr)
-        return 1
+    with contextlib.ExitStack() as stack:
+        try:
+            env = build(root, base=sys.executable, record=_action_log(root, stack))
+        except EnvError as e:
+            print(f"the helper's Python environment was not built: {e}", file=sys.stderr)
+            return 1
     print(env)
     return 0
+
+
+def _action_log(root, stack):
+    """absh/actionlog.py's record(), writing to absh.log for as long as
+    `stack` lasts, or None. This runs as a script, which the helper starts
+    in the background and `absh update` runs, so what it installs from the
+    network is in the same record as what the helper changed. Imported here
+    only: the rest of this module must load before the package can."""
+    added = str(root) not in sys.path
+    if added:
+        sys.path.insert(0, str(root))
+    try:
+        from absh import actionlog
+        stack.enter_context(actionlog.to())
+        return actionlog.record
+    except Exception:
+        return None
+    finally:
+        if added:
+            sys.path.remove(str(root))
 
 
 if __name__ == "__main__":

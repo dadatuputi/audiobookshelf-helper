@@ -93,7 +93,7 @@ class KeychainCase(unittest.TestCase):
 class Migrates(KeychainCase):
     def test_a_key_in_the_file_moves_to_the_keychain(self):
         self.write({"absUrl": "http://abs", "apiKey": KEY})
-        self.assertEqual(config.load()["apiKey"], KEY)
+        self.assertEqual(config.load(migrate=True)["apiKey"], KEY)
         self.assertEqual(self.stored, KEY)
         self.assertNotIn("apiKey", self.file())
         self.assertEqual(self.file()[config.STORE_FIELD], "keychain")
@@ -101,23 +101,31 @@ class Migrates(KeychainCase):
         # And it is read back from there next time.
         self.assertEqual(config.load()["apiKey"], KEY)
 
+    def test_only_when_asked(self):
+        # The command line asks (absh/cli.py); the browser's requests do
+        # not, so a ping never sets off a keychain prompt.
+        self.write({"absUrl": "http://abs", "apiKey": KEY})
+        self.assertEqual(config.load()["apiKey"], KEY)
+        self.assertEqual(self.file()["apiKey"], KEY)
+        self.assertEqual(self.backend.calls, [])
+
     def test_stays_in_the_file_when_the_keychain_refuses_it(self):
         self.backend.fail_set = True
         self.write({"apiKey": KEY})
-        self.assertEqual(config.load()["apiKey"], KEY)
+        self.assertEqual(config.load(migrate=True)["apiKey"], KEY)
         self.assertEqual(self.file()["apiKey"], KEY)
         self.assertNotIn(config.STORE_FIELD, self.file())
 
     def test_stays_in_the_file_when_the_keychain_gives_back_another_key(self):
         self.backend.lie = True
         self.write({"apiKey": KEY})
-        self.assertEqual(config.load()["apiKey"], KEY)
+        self.assertEqual(config.load(migrate=True)["apiKey"], KEY)
         self.assertEqual(self.file()["apiKey"], KEY)
 
     def test_stays_in_the_file_with_no_keychain(self):
         self.use(type("Fail", (), {"priority": 0})())
         self.write({"apiKey": KEY})
-        self.assertEqual(config.load()["apiKey"], KEY)
+        self.assertEqual(config.load(migrate=True)["apiKey"], KEY)
         self.assertEqual(self.file()["apiKey"], KEY)
         where, why = config.key_storage()
         self.assertEqual(where, "file")
@@ -127,7 +135,7 @@ class Migrates(KeychainCase):
         with mock.patch.dict(sys.modules, {"keyring": None}):
             config.keychain = config._Keychain()
             self.write({"apiKey": KEY})
-            self.assertEqual(config.load()["apiKey"], KEY)
+            self.assertEqual(config.load(migrate=True)["apiKey"], KEY)
         self.assertEqual(self.file()["apiKey"], KEY)
         self.assertIn("not installed", config.keychain.problem)
 
@@ -138,13 +146,13 @@ class Migrates(KeychainCase):
         self.backend.hang = gate
         self.write({"apiKey": KEY})
         with mock.patch.object(config, "KEYRING_TIMEOUT", 0.2):
-            self.assertEqual(config.load()["apiKey"], KEY)
+            self.assertEqual(config.load(migrate=True)["apiKey"], KEY)
         self.assertEqual(self.file()["apiKey"], KEY)
 
     def test_can_be_turned_off(self):
         os.environ["ABSH_KEYRING"] = "off"
         self.write({"apiKey": KEY})
-        config.load()
+        config.load(migrate=True)
         self.assertEqual(self.file()["apiKey"], KEY)
         self.assertEqual(self.backend.calls, [])
 
@@ -155,7 +163,7 @@ class Migrates(KeychainCase):
         config.update({"apiKey": "new"}, path=chosen)
         self.assertEqual(json.loads(chosen.read_text())["apiKey"], "new")
         os.environ["ABSH_CONFIG"] = str(chosen)
-        config.load()
+        config.load(migrate=True)
         self.assertEqual(self.backend.calls, [])
 
 
@@ -183,6 +191,77 @@ class Reads(KeychainCase):
         gap = " ".join(config.missing(cfg))
         self.assertIn("system keychain", gap)
         self.assertIn("absh config --key", gap)
+
+
+class HostRequests(KeychainCase):
+    """The browser's requests read the key from the keychain only for the
+    commands that send it to the server. Anything else - ping, which the
+    extension sends every time a page opens, above all - must not set off a
+    keychain prompt or wait on a locked one."""
+
+    SERVER = ("libraries", "folders", "group", "status", "pull", "push")
+
+    def setUp(self):
+        super().setUp()
+        from absh import host
+        self.host = host
+        self.backend.items[(config.KEYRING_SERVICE, config.KEYRING_USER)] = KEY
+        self.write({"absUrl": "http://abs", config.STORE_FIELD: "keychain",
+                    "devicePath": str(self.tmp)})
+
+    def test_the_server_commands_are_the_extensions(self):
+        lib = (ROOT / "extension" / "src" / "lib.js").read_text(encoding="utf-8")
+        line = next(ln for ln in lib.splitlines() if "SERVER_COMMANDS = new Set" in ln)
+        self.assertEqual(sorted(self.host.SERVER_COMMANDS),
+                         sorted(w.strip('" ') for w in
+                                line.split("[", 1)[1].split("]", 1)[0].split(",")))
+        self.assertEqual(sorted(self.host.SERVER_COMMANDS), sorted(self.SERVER))
+
+    def test_ping_does_not_read_the_keychain(self):
+        with mock.patch.object(config.keychain, "get",
+                               side_effect=AssertionError("keychain read")) as get:
+            out = self.host.handle({"cmd": "ping"})
+        get.assert_not_called()
+        self.assertTrue(out["ok"], out)
+        # A key kept in the keychain counts as set.
+        self.assertTrue(out["configured"], out)
+        self.assertEqual(out["missing"], [])
+
+    def test_but_not_for_another_server(self):
+        # The key belongs to the server it was stored with (host.settings).
+        out = self.host.handle({"cmd": "ping", "absUrl": "http://elsewhere"})
+        self.assertFalse(out["configured"], out)
+        out = self.host.handle({"cmd": "config", "absUrl": "http://elsewhere"})
+        self.assertEqual(out["config"]["apiKey"], "")
+
+    def test_nor_do_devices_config_or_remove(self):
+        for msg in ({"cmd": "devices"}, {"cmd": "config"},
+                    {"cmd": "remove", "names": ["x"]}):
+            self.backend.calls.clear()
+            self.host.handle(msg)
+            self.assertNotIn("get", self.backend.calls, msg)
+
+    def test_config_still_says_a_key_is_kept(self):
+        out = self.host.handle({"cmd": "config"})
+        self.assertEqual(out["config"]["apiKey"], "***")
+        self.assertNotIn(KEY, json.dumps(out))
+
+    def test_the_server_commands_read_it(self):
+        for cmd in self.SERVER:
+            self.assertEqual(self.host.settings({"cmd": cmd})["apiKey"], KEY, cmd)
+
+    def test_a_key_the_keychain_cannot_give_is_still_missing_for_them(self):
+        self.backend.items.clear()
+        cfg = self.host.settings({"cmd": "libraries"})
+        self.assertTrue(config.missing(cfg, need_device=False))
+
+    def test_no_request_moves_a_key_from_the_file(self):
+        self.write({"absUrl": "http://abs", "apiKey": KEY})
+        for cmd in ("ping", "libraries"):
+            self.backend.calls.clear()
+            self.host.settings({"cmd": cmd})
+            self.assertNotIn("set", self.backend.calls)
+        self.assertEqual(self.file()["apiKey"], KEY)
 
 
 class Writes(KeychainCase):

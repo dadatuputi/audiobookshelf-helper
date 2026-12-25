@@ -44,7 +44,10 @@ Audiobookshelf Helper
 > helper from the project's releases page, in Firefox and in Chrome alike.
 >
 > This add-on has no servers of its own. It talks to your Audiobookshelf server
-> and to the local helper, and to nothing else. It collects no data whatsoever.
+> and to the local helper, and to nothing else. The helper also checks GitHub
+> for its own updates and downloads its pinned libraries from PyPI; neither
+> request carries your key, your server's address or anything about your
+> library. It collects no data whatsoever.
 
 ## Category
 
@@ -68,9 +71,10 @@ notes. Same answers, deliberately.
 > download lands in the browser's Downloads folder, and `showDirectoryPicker()`
 > is not available in Firefox. The extension therefore delegates file copying
 > to a small Python helper the user installs themselves. The helper is
-> open-source and part of the same repository. It accepts four commands: ping,
-> list what is on the device, copy selected books, and delete a named book from
-> the device. The helper is required in Chrome as well: Chrome's
+> open-source and part of the same repository. Its commands list what is on
+> the device, copy selected books, delete a named book from the device or
+> upload it to the user's server, and check for and install the helper's own
+> updates (from the project's GitHub releases, signature-checked). The helper is required in Chrome as well: Chrome's
 > `showDirectoryPicker()` keeps a grant only while one of the extension's own
 > tabs is open, while the helper finds the player without the user browsing for
 > it, notices it being plugged in, and does not lose access when the browser

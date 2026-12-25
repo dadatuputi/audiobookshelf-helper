@@ -158,6 +158,12 @@ def _same_server(a, b):
     return str(a or "").strip().rstrip("/") == str(b or "").strip().rstrip("/")
 
 
+# The commands that talk to the server, and so the only ones given the API
+# key: the same list as SERVER_COMMANDS in extension/src/lib.js, which sends
+# the extension's own key with these alone.
+SERVER_COMMANDS = frozenset({"libraries", "folders", "group", "status", "pull", "push"})
+
+
 def settings(msg):
     """Request settings win; the config file fills the gaps.
 
@@ -165,10 +171,14 @@ def settings(msg):
     request naming another server and no key of its own would otherwise send
     the stored key to whatever server it named. It gets no key, and is
     refused as not configured.
+
+    The key is read from the keychain only for a command that talks to the
+    server (SERVER_COMMANDS). Ping, devices, remove and config have no use
+    for it, and reading it can wait on a keychain prompt.
     """
     supplied = {k: msg[k] for k in config_mod.DEFAULTS if k in msg and msg[k] not in (None, "")}
     stored = config_mod.load(secret=False)
-    cfg = config_mod.load(supplied)
+    cfg = config_mod.load(supplied, secret=msg.get("cmd") in SERVER_COMMANDS)
     if "apiKey" not in supplied and not _same_server(cfg["absUrl"], stored["absUrl"]):
         cfg["apiKey"] = ""
     return cfg
@@ -334,8 +344,16 @@ def _serialisable(st):
 
 
 # ----------------------------------------------------------------- commands
+def _key_kept(cfg):
+    """Whether the keychain holds a key for the server `cfg` names, by the
+    config file alone: for the commands that do not read it (settings)."""
+    return (config_mod.key_in_keychain()
+            and _same_server(cfg["absUrl"], config_mod.load(secret=False)["absUrl"]))
+
+
 def cmd_ping(msg, emit):
     cfg = settings(msg)
+    gaps = config_mod.missing(cfg, key_kept=_key_kept(cfg))
     return {"ok": True, "version": VERSION,
             # Which release this copy came from, as opposed to VERSION above,
             # which is the protocol this host speaks. "dev" in a checkout.
@@ -349,8 +367,8 @@ def cmd_ping(msg, emit):
             # ready, building, missing or failed, and whether this process is in it.
             "env": _env_state(),
             "tags": tags_mod.available(),
-            "configured": not config_mod.missing(cfg),
-            "missing": config_mod.missing(cfg)}
+            "configured": not gaps,
+            "missing": gaps}
 
 
 def _env_state():
@@ -361,7 +379,8 @@ def _env_state():
 
 
 def cmd_config(msg, emit):
-    return {"ok": True, "config": config_mod.redacted(settings(msg)),
+    cfg = settings(msg)
+    return {"ok": True, "config": config_mod.redacted(cfg, key_kept=_key_kept(cfg)),
             "path": str(config_mod.config_path())}
 
 

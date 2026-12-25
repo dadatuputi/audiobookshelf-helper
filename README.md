@@ -126,14 +126,22 @@ compiling. It first installs the pip pinned in `absh/requirements-pip.txt`,
 the same way, since the pip a new environment starts with can be too old for
 the pinned wheels. Each step runs isolated (`python -I`, `pip --isolated`), so
 neither the folder it runs from nor `PIP_*` settings or `pip.conf` change what
-is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network once, and on Debian and Ubuntu the
+is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network
+(`pypi.org` and `files.pythonhosted.org`) at install, and again whenever the
+environment is rebuilt (below), which the helper may do in the background
+when it starts; [store/PRIVACY.md](store/PRIVACY.md) says what those
+requests carry, which is nothing of yours. On Debian and Ubuntu it needs the
 `python3-venv` package (`sudo apt install python3-venv`). If it cannot be
 built, `install.py` says why and the helper still works, without the keychain
 and without updating itself; the helper tries again by itself (at most every
 six hours), and `python3 -m absh.cli doctor` in its folder says how it stands.
-The environment is rebuilt beside the old one whenever the requirements or
-your Python's version change, or the Python it was made from is uninstalled,
-and kept across a reinstall.
+The environment is made from your Python's versioned name (`python3.13`
+rather than the `python3` beside it), so when Homebrew or your distribution
+moves `python3` to a newer Python, the helper keeps using the one it was
+built with, and keeps updating itself, until that one is uninstalled. It is
+rebuilt beside the old one whenever the requirements change or the Python it
+was made from is uninstalled or changes version, and kept across a
+reinstall.
 
 Updating the helper by itself needs this environment, because it checks each
 release's signature with PyNaCl. Where it cannot be built, the helper keeps
@@ -280,8 +288,11 @@ The helper keeps the key in your system's credential store — the macOS
 Keychain, Windows Credential Manager, or the Secret Service on Linux (GNOME
 Keyring, or KDE's wallet where it offers the Secret Service) — through `keyring`, and `~/.config/absh/config.json` then
 says `"apiKeyStore": "keychain"` in its place. A key already in that file is
-moved to the store the first time the helper finds one that works, and only
-once the store has given the same key back; until then, and wherever no store
+moved to the store the next time `absh` runs on the command line with a store
+that works, and only once the store has given the same key back. The
+browser's requests leave it where it is, and only the requests that talk to
+your server read the key at all, so opening a page never sets off a keychain
+prompt. Until then, and wherever no store
 answers (no Secret Service on a headless Linux machine, a session without a
 desktop, the helper's environment not built yet), the key stays in the file,
 readable only by you, as before. A key in the file wins over one in the
@@ -325,7 +336,10 @@ stored against the chosen `userId`.
 
 The helper keeps a record of what it changes: each book removed from the
 player (or refused), each book uploaded to the server, each folder marked as
-the player, and each update of the helper itself. It is `absh.log` beside the
+the player, each update of the helper itself, and each build of its Python
+environment (when it started, and whether it was built or why it failed;
+pip's own output for the last few builds is in `absh-venv/build.log` and
+`build.log.1` to `.3` in the helper's folder). It is `absh.log` beside the
 config file, so `~/.config/absh/absh.log` (or beside `$ABSH_CONFIG` or
 `--config`), kept to 1 MB with three older files (`absh.log.1` to `.3`). Both
 the extension's helper and `absh` on the command line write to it.
@@ -752,8 +766,8 @@ at a fixed path rather than the revision Playwright downloads.
 
 | CI job | Coverage |
 |---|---|
-| `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13: the bundles, the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its three Pythons in turn on one runner |
-| `update-from-release` | ubuntu × macos × windows: installs the newest published release, has its own updater install a release built from this commit (signed with a test key it is given to trust), waits for the helper to build its environment, checks the config, the key (moved to a stand-in keychain) and a player's index survive, then updates once more with the new updater |
+| `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13 / 3.15: the bundles, the helper's pinned wheels (so a pin with no wheel for the newest Python fails), the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its four Pythons in turn on one runner |
+| `update-from-release` | ubuntu × macos × windows on Python 3.12, and ubuntu and windows on 3.15: installs the newest published release, has its own updater install a release built from this commit (signed with a test key it is given to trust), waits for the helper to build its environment, checks the config, the key (moved to a stand-in keychain by the command line) and a player's index survive, then updates once more with the new updater |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
 | `extension-unit` | vitest on node 22 / 24 |
 | `e2e` | Playwright, chromium (full loop) + firefox (DOM contract) |

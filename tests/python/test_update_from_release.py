@@ -353,16 +353,23 @@ class UpdateFromPublishedRelease(unittest.TestCase):
         kept = json.loads(conf.read_text())
         for k in ("absUrl", "devicePath", "subdir"):
             self.assertEqual(kept[k], settings[k])
-        # The key moved to the keychain, and only after it read back.
-        self.assertNotIn("apiKey", kept)
-        self.assertEqual(kept["apiKeyStore"], "keychain")
-        self.assertEqual(json.loads(self.keyring_file.read_text()),
-                         {"audiobookshelf-helper/apiKey": API_KEY})
-        # And the command line, started as the README says, reads it.
+        # The browser's requests leave the key where it is: moving it would
+        # write to the keychain, which can prompt (absh/config.py).
+        self.assertEqual(kept["apiKey"], API_KEY)
+        # The command line, started as the README says, moves it to the
+        # keychain, and only after it read back.
         p = subprocess.run([sys.executable, "-m", "absh.cli", "config"], cwd=app,
                            env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("system keychain", p.stdout)
+        kept = json.loads(conf.read_text())
+        self.assertNotIn("apiKey", kept)
+        self.assertEqual(kept["apiKeyStore"], "keychain")
+        self.assertEqual(json.loads(self.keyring_file.read_text()),
+                         {"audiobookshelf-helper/apiKey": API_KEY})
+        # And the helper still counts it as set, without reading it.
+        got, p = self.talk(launcher, {"cmd": "ping", "rid": 1})
+        self.assertTrue(got[1]["configured"], got[1])
 
         # 4. And the new updater - PyNaCl, the environment step - works too.
         #    The update brought this checkout's trust list; pin the test key
