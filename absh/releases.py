@@ -14,9 +14,11 @@ with no version ("dev", "unknown") cannot be behind anything; it is told what
 the newest release of any kind is, for information.
 
 Comparison is semantic versioning, not string order: alpha.10 comes after
-alpha.9, and 1.0.0 after every 1.0.0-something. extension/src/lib.js carries
-the same rule for the page, which decides from a cached answer whether to say
-an update is waiting.
+alpha.9, and 1.0.0 after every 1.0.0-something. The page does not compare
+versions itself: it shows what the helper's update check answered.
+
+Hand-written rather than packaging.version: the update check runs before the
+helper's environment exists (docs/DEFICIENCIES.md, K3).
 """
 import json
 import re

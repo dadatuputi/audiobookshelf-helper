@@ -714,6 +714,18 @@ matching is core, and a helper whose environment is not built yet must still
 recognise the books on a player, so tag reading would need a fallback - the
 code it replaces. Not a clear win; revisit if the environment becomes a hard
 requirement.
+**Two more stay hand-written, for the same reason (2026-12-25, C2, ZT8):**
+- The version comparison in `absh/releases.py` (`packaging.version` would do
+  it): the update check runs without the environment - it is how a helper
+  with none still tells the page an update is out - so it cannot depend on
+  a package. Tags are limited to `-alpha|beta|rc.N` (`tools/release_version.py`),
+  which it orders as `packaging` does.
+- The multipart/form-data encoder in `absh/abs_api.py`
+  (`urllib3.encode_multipart_formdata`, or requests-toolbelt's streaming
+  encoder, would do it): push must work without the environment too. The
+  standard library's `email` package can write multipart, but only from a
+  message held whole in memory, and an audiobook is hundreds of megabytes;
+  this encoder streams each file from disk with an exact Content-Length.
 **The build lock (`absh/runtime.py`) is the OS's (2026-12-25, C1, C2):** an
 exclusive `fcntl.flock` on POSIX and `msvcrt.locking` on Windows on
 `absh-venv/build.flock`, which the OS releases when the builder exits or is

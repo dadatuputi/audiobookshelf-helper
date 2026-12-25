@@ -117,7 +117,9 @@ def _encode_multipart(fields, files):
 
     urllib has no multipart support and this is the one place we need it, so a
     small encoder beats a dependency in a module the browser has to be able to
-    import.
+    import: push works before the helper's environment exists (docs/
+    DEFICIENCIES.md, K3). The standard library's email package can write a
+    multipart message, but only one held whole in memory.
 
     fields: {name: str}
     files:  [(field_name, filename, bytes_or_path)]
