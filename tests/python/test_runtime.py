@@ -23,6 +23,15 @@ sys.path.insert(0, str(ROOT))
 from absh import runtime  # noqa: E402
 
 
+def made_venv(path):
+    """What `python -m venv path` leaves, as far as a build looks: its
+    python. A build checks the environment is ready before it points the
+    launcher at it."""
+    py = runtime.env_python(Path(path))
+    py.parent.mkdir(parents=True)
+    py.write_bytes(b"")
+
+
 class RuntimeCase(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="absh-rt-"))
@@ -129,7 +138,7 @@ class Ready(RuntimeCase):
             argv = [str(a) for a in argv]
             ran.append(argv)
             if "venv" in argv:
-                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+                made_venv(argv[-1])
             out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
             return subprocess.CompletedProcess(argv, 0, stdout=out)
 
@@ -420,7 +429,11 @@ class BuildRaces(RuntimeCase):
                 py.parent.mkdir(parents=True)
                 if make_python:
                     py.write_bytes(b"")
-            out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
+            # This Python, so status() and build_in_background() look for
+            # the key the build makes.
+            out = (f"{sys.implementation.name} {sys.version_info[0]} "
+                   f"{sys.version_info[1]}\n").encode() \
+                if "sys.implementation" in argv[-1] else b""
             return subprocess.CompletedProcess(argv, 0, stdout=out)
         return run, ran
 
@@ -428,13 +441,13 @@ class BuildRaces(RuntimeCase):
         # A waits for B's lock. B finishes and lets go between A's last look
         # at ready_env and A's taking the lock. A must not build the same
         # key again: that would rmtree the environment B's helpers now run.
-        key = runtime.key_for(self.root, (3, 12), "cpython")
+        key = runtime.key_for(self.root)
         real_take = runtime._take_lock
         other = {}
 
         def take(root):
             if not other:
-                other["env"] = self.fake_env(version=(3, 12))       # B, done
+                other["env"] = self.fake_env()      # B, done
                 (other["env"] / "in-use").write_text("")
             return real_take(root)
 
@@ -449,12 +462,42 @@ class BuildRaces(RuntimeCase):
         self.assertEqual(runtime.pointed_key(self.root), key)
 
     def test_force_still_builds_after_taking_the_lock(self):
-        self.fake_env(version=(3, 12))
+        self.fake_env()
         run, ran = self.run_mock()
         with mock.patch.object(runtime.subprocess, "run", side_effect=run):
             runtime.build(self.root, base=sys.executable, force=True)
         self.assertTrue([a for a in ran if "venv" in a])
 
+    def test_an_unexpected_error_is_recorded_as_a_failure(self):
+        # Not an EnvError: a full disk as the build writes its records, say.
+        # Without a record of it, every start of the helper would start the
+        # whole build again at once.
+        run, _ = self.run_mock()
+        full = OSError(28, "No space left on device")
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run), \
+                mock.patch.object(runtime, "record_base", side_effect=full):
+            with self.assertRaises(runtime.EnvError):
+                runtime.build(self.root, base=sys.executable)
+        st = runtime.status(self.root)
+        self.assertEqual(st["state"], "failed", st)
+        self.assertIn("No space left", st["reason"])
+        self.assertFalse((runtime.env_base(self.root) / runtime.LOCK).exists())
+        with mock.patch.dict(os.environ), \
+                mock.patch.object(runtime.subprocess, "Popen") as popen:
+            os.environ.pop("ABSH_ENV_BUILD", None)
+            self.assertFalse(runtime.build_in_background(self.root))
+        popen.assert_not_called()
+
+    def test_one_built_but_not_ready_is_a_failure(self):
+        # Built to the end, but with no python in it: the launcher would
+        # not take it, and the helper would not count it as ready.
+        run, _ = self.run_mock(make_python=False)
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            with self.assertRaises(runtime.EnvError) as e:
+                runtime.build(self.root, base=sys.executable)
+        self.assertIn("not ready", str(e.exception))
+        self.assertEqual(runtime.status(self.root)["state"], "failed")
+        self.assertIsNone(runtime.pointed_key(self.root))
 
 
 def dead_pid():
@@ -476,7 +519,7 @@ class OldPip(RuntimeCase):
                                side_effect=lambda argv, **kw: ran.append(argv) or
                                subprocess.CompletedProcess(argv, 0, stdout=b"cpython 3 12\n")):
             with self.assertRaises(runtime.EnvError) as e:
-                runtime.build(self.root, base="/base/python")
+                runtime.build(self.root, base=sys.executable)
         self.assertIn("requirements-pip.txt", str(e.exception))
         self.assertFalse([a for a in ran if "venv" in map(str, a)])
 
@@ -566,7 +609,7 @@ class Lock(RuntimeCase):
         def run(argv, **kw):
             argv = [str(a) for a in argv]
             if "venv" in argv:
-                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+                made_venv(argv[-1])
             if "pip" in argv:
                 lock = runtime.env_base(self.root) / runtime.LOCK
                 t = time.time() - runtime.STALE_LOCK - 60
@@ -579,7 +622,7 @@ class Lock(RuntimeCase):
 
         with mock.patch.object(runtime, "HEARTBEAT", 0.1), \
                 mock.patch.object(runtime.subprocess, "run", side_effect=run):
-            runtime.build(self.root, base="/base/python")
+            runtime.build(self.root, base=sys.executable)
         self.assertLess(seen["age"], runtime.STALE_LOCK)
         self.assertIsNone(seen["taken"])
         self.assertFalse((runtime.env_base(self.root) / runtime.LOCK).exists())
@@ -606,13 +649,13 @@ class Lock(RuntimeCase):
         def run(argv, **kw):
             argv = [str(a) for a in argv]
             if "venv" in argv:
-                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+                made_venv(argv[-1])
             out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
             return subprocess.CompletedProcess(argv, 0, stdout=out)
 
         with mock.patch.object(runtime.subprocess, "run", side_effect=run):
             # A short wait: before the fix, this waited out the lock.
-            runtime.build(self.root, base="/base/python", timeout=5)
+            runtime.build(self.root, base=sys.executable, timeout=5)
         self.assertFalse((base / f".abc.{dead}.tmp").exists())
 
 
@@ -657,12 +700,12 @@ class Isolated(RuntimeCase):
             argv = [str(a) for a in argv]
             calls.append((argv, kw.get("cwd")))
             if "venv" in argv:
-                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+                made_venv(argv[-1])
             out = b"cpython 3 12\n" if "-c" in argv and "sys.implementation" in argv[-1] else b""
             return subprocess.CompletedProcess(argv, 0, stdout=out)
 
         with mock.patch.object(runtime.subprocess, "run", side_effect=run):
-            runtime.build(self.root, base="/base/python")
+            runtime.build(self.root, base=sys.executable)
         base = str(runtime.env_base(self.root))
         steps = {}
         for argv, cwd in calls:
@@ -673,7 +716,7 @@ class Isolated(RuntimeCase):
             else:
                 steps.setdefault("-c", []).append(argv)
         self.assertEqual(sorted(steps), ["-c", "pip", "venv"])
-        self.assertEqual(steps["venv"][0], "/base/python")
+        self.assertEqual(steps["venv"][0], sys.executable)
         pips = [argv for argv, _ in calls if argv[2:4] == ["-m", "pip"]]
         # First the pinned pip itself, then the requirements with it.
         self.assertEqual([a[-1] for a in pips],

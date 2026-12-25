@@ -597,7 +597,8 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     """Make the environment for `base` ready, and point the launcher at it.
 
     Returns its path. Raises EnvError with the reason if it cannot, or if
-    another build is already running. Built in a folder of its own and
+    another build is already running; any failure once the lock is held is
+    recorded (last_failure). Built in a folder of its own and
     renamed into place only when complete, so a build that fails or is cut
     off leaves nothing a launcher would pick up.
     """
@@ -703,6 +704,13 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
             os.replace(work, final)
         except OSError as e:
             raise EnvError(f"could not move the new environment into place: {e}")
+        # What the launcher and the next start will ask of it, asked before
+        # the launcher is pointed at it.
+        if ready_env(root, key) is None:
+            shutil.rmtree(final, ignore_errors=True)
+            raise EnvError(f"the new environment is not ready: its python, or the "
+                           f"Python it was made from ({base}), is missing or "
+                           f"not Python {version[0]}.{version[1]}")
         _point(root, key)
         try:
             (env_base(root) / FAILURE).unlink()
@@ -715,6 +723,13 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     except EnvError as e:
         _record_failure(root, key, str(e))
         raise
+    except Exception as e:
+        # Recorded as well, whatever it was: without a record the helper
+        # would start the whole build again on every start, not after
+        # RETRY_AFTER.
+        reason = f"{type(e).__name__}: {e}"
+        _record_failure(root, key, reason)
+        raise EnvError(reason) from e
     finally:
         heartbeat.__exit__()
         shutil.rmtree(work, ignore_errors=True)
