@@ -513,6 +513,14 @@ def _apply(tag, root, on_step):
                 if config_mod.export_key_to_file():
                     on_step("moved the API key from the system keychain back to "
                             "the config file, where this release looks for it")
+            except config_mod.KeyUnavailable as e:
+                # Without it the older release would start with no key and
+                # every request would fail; refuse before anything changes.
+                raise UpdateError(
+                    f"not installing {rel['tag']}: it reads the API key only from "
+                    f"the config file, and {e}. Unlock or start the keychain and "
+                    f"try again, or reinstall {rel['tag']} with its install.py and "
+                    f"enter the key again", reason="key")
             except OSError as e:
                 raise UpdateError(f"could not move the API key back to the config "
                                   f"file for {rel['tag']}: {e}", reason="key")

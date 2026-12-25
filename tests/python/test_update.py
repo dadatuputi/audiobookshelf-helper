@@ -814,6 +814,20 @@ class Environment(UpdateCase):
         ex.assert_called_once_with()
         self.assertTrue(any("back to the config file" in m for m in steps), steps)
 
+    def test_going_back_before_the_keychain_without_the_key_is_refused(self):
+        # The old release would find no key and the helper would stop
+        # working, so nothing is replaced and the reason is given.
+        self.serve("v1.0.0-alpha.2", drop="absh/runtime.py")
+        from absh import config as config_mod
+        why = config_mod.KeyUnavailable("the system keychain did not answer")
+        with mock.patch.object(config_mod, "export_key_to_file", side_effect=why):
+            with self.assertRaises(U.UpdateError) as e:
+                U.apply(root=self.root)
+        self.assertEqual(e.exception.reason, "key")
+        self.assertIn("did not answer", str(e.exception))
+        self.assertIn("v1.0.0-alpha.2", str(e.exception))
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+
     def test_a_release_with_the_keychain_leaves_the_key_where_it_is(self):
         self.serve("v1.0.0-alpha.2")
         from absh import config as config_mod

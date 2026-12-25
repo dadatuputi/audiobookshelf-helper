@@ -219,5 +219,22 @@ class Writes(KeychainCase):
         self.assertFalse(config.export_key_to_file())     # nothing left to move
 
 
+    def test_export_refuses_when_the_keychain_does_not_give_the_key(self):
+        config.update({"apiKey": KEY, "absUrl": "http://abs"})
+        self.use(None)                          # the store stops answering
+        with self.assertRaises(config.KeyUnavailable) as e:
+            config.export_key_to_file()
+        self.assertIn("keychain", str(e.exception))
+        # The file is as it was: still saying where the key is.
+        self.assertEqual(self.file()[config.STORE_FIELD], "keychain")
+        self.assertNotIn("apiKey", self.file())
+
+    def test_export_refuses_when_the_keychain_has_lost_the_key(self):
+        config.update({"apiKey": KEY, "absUrl": "http://abs"})
+        self.backend.items.clear()
+        with self.assertRaises(config.KeyUnavailable) as e:
+            config.export_key_to_file()
+        self.assertIn("holds no", str(e.exception))
+
 if __name__ == "__main__":
     unittest.main()

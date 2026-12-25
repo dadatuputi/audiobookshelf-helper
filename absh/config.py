@@ -302,17 +302,32 @@ def key_storage(path=None):
     return "none", None
 
 
+class KeyUnavailable(Exception):
+    """The file says the key is in the keychain, and the keychain did not
+    give it back."""
+
+
 def export_key_to_file(path=None):
     """Put a key kept in the keychain back in the file, for a release that
     predates the keychain and would otherwise find no key. Returns whether
-    there was one to move."""
+    there was one to move.
+
+    Raises KeyUnavailable if the key is in the keychain and cannot be had:
+    going back to such a release then would leave it with no key at all, so
+    the caller should not.
+    """
     p = config_path(path)
     data = _read(p)
     if data.get(STORE_FIELD) != KEYCHAIN or data.get("apiKey"):
         return False
     value = keychain.get()
     if not value:
-        return False
+        if keychain.problem:
+            raise KeyUnavailable(
+                f"the API key is in the system keychain, which could not give "
+                f"it: {keychain.problem}")
+        raise KeyUnavailable("the config file says the API key is in the system "
+                             "keychain, but the keychain holds no key for the helper")
     data["apiKey"] = value
     data.pop(STORE_FIELD, None)
     _write(data, p)
