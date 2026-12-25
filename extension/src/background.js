@@ -957,7 +957,7 @@ function saveJobs() {
  * (FOLDER_MODE_ENDED, read by the popup and Settings) until the helper first
  * answers. With nothing left behind this does nothing, so it is safe to run
  * on every start. */
-const FOLDER_STORE = "handles";   // the old folder.js's object store
+const FOLDER_STORE = "handles";   // the store folder mode kept it in
 const FOLDER_KEY = "device";      // and the key of the chosen folder in it
 
 async function folderDbExists() {
