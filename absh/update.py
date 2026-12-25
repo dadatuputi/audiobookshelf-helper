@@ -500,8 +500,10 @@ def _apply(tag, root, on_step):
         from . import runtime
         pointer = runtime.env_base(root) / runtime.POINTER
         try:
-            pointed = pointer.read_text(encoding="utf-8")
-        except OSError:
+            # Bytes, so the rollback puts back exactly what was there,
+            # line ending included (runtime.pointer_newline).
+            pointed = pointer.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
             pointed = None
         if not (new / "absh" / "runtime.py").is_file():
             # A release from before the keychain reads its key from the file
@@ -540,7 +542,7 @@ def _apply(tag, root, on_step):
             if pointed is not None:
                 # The launcher goes back to the environment the old files use.
                 try:
-                    runtime._write_atomic(pointer, pointed)
+                    runtime._write_atomic(pointer, pointed, newline="")
                 except OSError:
                     pass
             try:

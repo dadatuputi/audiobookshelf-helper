@@ -327,9 +327,10 @@ def status(root=None):
 
 
 # ------------------------------------------------------------------ build
-def _write_atomic(path, text):
+def _write_atomic(path, text, newline="\n"):
+    """`text` to `path` all at once. newline="" writes it as it is."""
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+    with open(tmp, "w", encoding="utf-8", newline=newline) as fh:
         fh.write(text)
         fh.flush()
         os.fsync(fh.fileno())
@@ -497,8 +498,21 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
             pass
 
 
+def pointer_newline(os_name=None):
+    """The line ending of `current` on this OS: CR LF on Windows.
+
+    The .bat launcher reads it with `set /p V=<current`. cmd's line ending
+    is CR LF, and Microsoft does not document how set /p treats a lone LF,
+    so the file is written in the form cmd expects rather than relying on
+    undocumented behaviour. tests/python/test_install_launchers.py runs the
+    .bat against a real environment named this way on Windows CI. The sh
+    launcher's `read -r` would keep a CR, so elsewhere it is LF.
+    """
+    return "\r\n" if (os_name or os.name) == "nt" else "\n"
+
+
 def _point(root, key):
-    _write_atomic(env_base(root) / POINTER, key + "\n")
+    _write_atomic(env_base(root) / POINTER, key + "\n", newline=pointer_newline())
 
 
 def _tidy(root, keep):

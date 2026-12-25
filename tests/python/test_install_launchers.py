@@ -167,6 +167,51 @@ class TestBatLauncherRuns(unittest.TestCase):
         self.assertIn(b"files are gone", p.stderr)
 
 
+class TestLauncherRunsTheEnvironment(unittest.TestCase):
+    """The launcher's own branch for the helper's environment, run for real
+    on each OS: a real venv, its folder named in `current` by the code that
+    writes it for the helper (absh/runtime.py), and a host that reports the
+    Python it runs in. On Windows this is the .bat's `set /p V=<current`,
+    which is what has to read the file as runtime.py writes it."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.remove, str(ROOT))
+        from absh import runtime
+        self.runtime = runtime
+        self.home = tmpdir(self) / "home (Work) dir"
+        self.home.mkdir()
+        self.host = self.home / "absh_host.py"
+        self.host.write_text("import sys\nsys.stdout.write(sys.prefix)\n")
+        self.key = "0123456789abcdef"
+        self.env = runtime.env_base(self.home) / self.key
+        subprocess.run([sys.executable, "-I", "-m", "venv", "--without-pip", str(self.env)],
+                       check=True, capture_output=True, timeout=120)
+        runtime._point(self.home, self.key)
+
+    def launch(self):
+        if os.name == "nt":
+            launcher = INSTALL.write_windows_launcher(
+                self.home / "absh_host.bat", self.host, sys.executable,
+                env=self.runtime.env_base(self.home))
+        else:
+            launcher = INSTALL.write_posix_launcher(
+                self.home / "absh_host.sh", self.host, sys.executable,
+                env=self.runtime.env_base(self.home))
+        p = subprocess.run([str(launcher)], capture_output=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return Path(p.stdout.decode("utf-8").strip())
+
+    def test_the_helper_runs_in_the_environment_current_names(self):
+        self.assertEqual(os.path.normcase(self.launch().resolve()),
+                         os.path.normcase(self.env.resolve()))
+
+    def test_without_the_environment_the_installed_python_runs_it(self):
+        shutil.rmtree(self.env)
+        self.assertNotEqual(os.path.normcase(self.launch().resolve()),
+                            os.path.normcase(self.env.resolve()))
+
+
 class TestWindowsManifestPlace(unittest.TestCase):
     """Neither Chrome nor Firefox names a folder on Windows - the registry key
     points at the file wherever it is - so it goes with the rest of the

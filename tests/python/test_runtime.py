@@ -259,6 +259,22 @@ class Lock(RuntimeCase):
         self.assertFalse((base / f".abc.{dead}.tmp").exists())
 
 
+class Pointer(RuntimeCase):
+    """`current` is read by the launcher: `read -r` in sh, `set /p` in the
+    .bat. cmd's line is CR LF, so on Windows the file ends in one."""
+
+    def test_current_ends_in_the_platforms_line_ending(self):
+        runtime.env_base(self.root).mkdir()
+        runtime._point(self.root, "0123456789abcdef")
+        data = (runtime.env_base(self.root) / runtime.POINTER).read_bytes()
+        end = b"\r\n" if os.name == "nt" else b"\n"
+        self.assertEqual(data, b"0123456789abcdef" + end)
+
+    def test_the_windows_line_ending_is_crlf(self):
+        self.assertEqual(runtime.pointer_newline("nt"), "\r\n")
+        self.assertEqual(runtime.pointer_newline("posix"), "\n")
+
+
 class Isolated(RuntimeCase):
     """Every step of a build runs isolated from where it was started and from
     the user's settings: Python's -I (no current folder or script folder on
