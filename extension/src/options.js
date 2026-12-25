@@ -423,13 +423,12 @@ $("update").addEventListener("click", async () => {
     // version it reports is the one now installed - which is the proof the
     // swap took, rather than the old process's word for it. `from` is the
     // release the old files said, read the same way the new helper reads its
-    // own, so a different answer is the new version and no ordering is
-    // needed to tell.
+    // own, so a different release is the new version (ABSH.updateLanded).
     const st = await refreshHelper(false);
     const now = st && st.helper && st.helper.ok ? st.helper.release : "";
     if (!r.updated) {
       note($("updateState"), "Already on the latest release.", "ok");
-    } else if (now && now !== r.from) {
+    } else if (ABSH.updateLanded(now, r.from)) {
       note($("updateState"), `Updated to ${r.to}. The helper restarted on the new version.`, "ok");
     } else if (now) {
       note($("updateState"), `${r.to} is installed, but the helper still reports ` +

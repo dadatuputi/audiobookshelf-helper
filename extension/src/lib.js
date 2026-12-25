@@ -289,6 +289,21 @@
     return { ...s, kind: "current", ahead: !!check.ahead };
   }
 
+  // The shape of a release the helper reports, as absh/releases.py's
+  // _SEMVER matches it. Only the shape: which release is newer is the
+  // helper's to say.
+  const RELEASE_SHAPE = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+  /** Whether an update took, from the release a fresh helper reports
+   *  afterwards (`now`) and the one the update replaced (`from`). A
+   *  different release is the new one, so no ordering is needed; but it has
+   *  to be a release - "unknown", when the new files' stamp could not be
+   *  read, differs from `from` without saying what is running. */
+  function updateLanded(now, from) {
+    const v = String(now == null ? "" : now).trim();
+    return RELEASE_SHAPE.test(v) && v !== from;
+  }
+
   /** What a failed update check keeps of the answer before it. A failed
    *  check is no evidence that an update found yesterday has gone away, so
    *  the last answer stays - but only one about the same copy, since the
@@ -398,7 +413,7 @@
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, serverTooOld, updateCheckDue,
-                updateState, keptCheck, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
+                updateState, keptCheck, updateLanded, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);

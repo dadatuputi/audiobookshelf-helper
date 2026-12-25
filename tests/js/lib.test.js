@@ -382,6 +382,26 @@ describe("updateState", () => {
   });
 });
 
+describe("updateLanded", () => {
+  it("a release other than the one updated from is the new version", () => {
+    expect(ABSH.updateLanded("1.0.0-alpha.2", "1.0.0-alpha.1")).toBe(true);
+    expect(ABSH.updateLanded("v1.0.0", "v1.0.0-rc.1")).toBe(true);
+  });
+
+  it("the same release means the old helper is still running", () => {
+    expect(ABSH.updateLanded("1.0.0-alpha.1", "1.0.0-alpha.1")).toBe(false);
+  });
+
+  it("a helper with no version to report is no proof the update took", () => {
+    // The new files' version stamp could not be read: "unknown" differs from
+    // `from`, but says nothing about which version is running.
+    expect(ABSH.updateLanded("unknown", "1.0.0-alpha.1")).toBe(false);
+    expect(ABSH.updateLanded("dev", "1.0.0-alpha.1")).toBe(false);
+    expect(ABSH.updateLanded("", "1.0.0-alpha.1")).toBe(false);
+    expect(ABSH.updateLanded(undefined, "1.0.0-alpha.1")).toBe(false);
+  });
+});
+
 describe("keptCheck", () => {
   const answer = (over = {}) => ({ checkedAt: 1, installed: "1.0.0-alpha.1",
                                    latest: "v1.0.0-alpha.2", newer: true,
