@@ -1739,6 +1739,156 @@ test.describe("when the helper's files are gone", () => {
   });
 });
 
+/* Chrome's folder mode - copying to a folder chosen in Settings, without the
+ * helper - is gone. Someone who had it set up must not be left on a blank or
+ * broken screen: what it left behind is cleared, and the popup and Settings
+ * say why the helper is needed now, until the helper answers. */
+test.describe("after Chrome's folder mode was taken out", () => {
+  test.skip(({ browserName }) => browserName !== "chromium",
+            "chromium project only - needs --load-extension");
+
+  let profile, ctx;
+  const shot = async (loc, name) => {
+    if (!process.env.ABSH_SHOTS) return;
+    await loc.page().emulateMedia({ colorScheme: "light" });
+    await loc.screenshot({ path: join(process.env.ABSH_SHOTS, `${name}.png`) });
+    await loc.page().emulateMedia({ colorScheme: "dark" });
+    await loc.screenshot({ path: join(process.env.ABSH_SHOTS, `${name}-dark.png`) });
+    await loc.page().emulateMedia({ colorScheme: "light" });
+  };
+  /** What folder mode left, as one of the extension's own pages sees it. */
+  const leftovers = (page) => page.evaluate(async () => ({
+    stored: await chrome.storage.local.get(["folderMode", "folderActions", "folderModeEnded",
+                                            "jobsSaved", "absUrl"]),
+    dbs: (await indexedDB.databases()).map((d) => d.name),
+  }));
+
+  test.beforeAll(async () => {
+    // No native host registered at all: the helper is not installed.
+    profile = mkdtempSync(join(tmpdir(), "absh-e2e-nofolder-"));
+    ctx = await launch(profile);
+    const page = await optionsPage(ctx);
+    // A fresh install has nothing to clear and nothing to say.
+    const fresh = await leftovers(page);
+    expect(fresh.stored.folderModeEnded).toBeUndefined();
+    // What the last version with folder mode kept: its two settings, the
+    // chosen folder's handle in IndexedDB, and a copy queued for that folder
+    // beside one queued for the helper's player.
+    await page.evaluate(async () => {
+      const handle = await navigator.storage.getDirectory();
+      await new Promise((res, rej) => {
+        const r = indexedDB.open("absh-folder", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("handles");
+        r.onerror = () => rej(r.error);
+        r.onsuccess = () => {
+          const t = r.result.transaction("handles", "readwrite");
+          t.objectStore("handles").put(handle, "device");
+          t.objectStore("handles").put("stamp-1", "stamp");
+          t.oncomplete = () => { r.result.close(); res(); };
+          t.onerror = () => rej(t.error);
+        };
+      });
+      const item = (ref) => ({ ref, title: ref, state: "waiting", done: 0, total: 0 });
+      await chrome.storage.local.set({
+        absUrl: "http://127.0.0.1:9/abs",
+        folderMode: "always",
+        folderActions: ["2026-12-01 remove PLAYER/AUDIOBOOKS/Old.m4a"],
+        jobsSaved: {
+          queue: [
+            { id: 1, op: "remove", player: "PLAYER", items: [item("Old.m4a")],
+              target: { devicePath: "", subdir: "AUDIOBOOKS", folder: "stamp-1" } },
+            { id: 2, op: "pull", player: "CLIP", items: [item("bk1")],
+              target: { devicePath: "/media/CLIP", subdir: "AUDIOBOOKS" } },
+          ],
+          batch: null,
+          paused: { why: "folder", player: "PLAYER", since: 1 },
+        },
+      });
+    });
+    await page.close();
+    // The next start of this version is what clears it.
+    await ctx.close();
+    ctx = await launch(profile);
+  });
+
+  test.afterAll(async () => { await ctx?.close(); });
+
+  test("what it left behind is cleared once, and nothing else", async () => {
+    const page = await optionsPage(ctx);
+    // Asked through the background, so the clearing has run by the answer.
+    await page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }));
+    const after = await leftovers(page);
+    expect(after.stored.folderMode).toBeUndefined();
+    expect(after.stored.folderActions).toBeUndefined();
+    expect(after.dbs).not.toContain("absh-folder");
+    expect(after.stored.folderModeEnded).toBe(true);
+    // Unrelated settings stay.
+    expect(after.stored.absUrl).toBe("http://127.0.0.1:9/abs");
+    // The copy for the folder is dropped - the helper cannot reach that
+    // folder - and the one for the helper's player is kept, waiting for its
+    // player rather than for a folder.
+    const job = () => page.evaluate(() => chrome.runtime.sendMessage({ type: "jobState" }))
+      .then((r) => r.data);
+    await expect.poll(async () => (await job()).queue.map((j) => j.id)).toEqual([2]);
+    expect((await job()).paused).toMatchObject({ why: "player" });
+    await page.close();
+  });
+
+  test("the popup says Chrome now needs the helper, and how to install it", async () => {
+    const pop = await ctx.newPage();
+    await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+    await expect(pop.locator("#setupTitle")).toHaveText("Install the helper app", { timeout: 20_000 });
+    await expect(pop.locator("#setupNote")).toContainText("Chrome now needs the helper app");
+    await expect(pop.locator("#setupGet")).toBeVisible();
+    await expect(pop.locator("#setupSteps")).toContainText("python3 install.py");
+    // Nothing points at a folder in Settings any more.
+    await expect(pop.locator("body")).not.toContainText("choose your player's folder");
+    await shot(pop.locator("body"), "popup-folder-mode-ended");
+    await pop.close();
+  });
+
+  test("Settings says the same above the install steps", async () => {
+    const page = await optionsPage(ctx);
+    await expect(page.locator("#sum-helper")).toHaveText("Not installed", { timeout: 20_000 });
+    await expect(page.locator("#folderGone")).toContainText("Chrome now needs the helper app");
+    await expect(page.locator("#helperGet")).toBeVisible();
+    await expect(page.locator("#sec-folder")).toHaveCount(0);
+    await shot(page.locator("#sec-helper"), "options-folder-mode-ended");
+    await page.close();
+  });
+
+  test("once the helper answers, the note goes", async () => {
+    // Install the helper into this same profile, then start again.
+    await ctx.close();
+    const dir = join(profile, "NativeMessagingHosts");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${HOST_NAME}.json`), JSON.stringify({
+      name: HOST_NAME, description: "Audiobookshelf Helper native host (test)",
+      path: resolve(root, "native/absh_host.py"), type: "stdio",
+      allowed_origins: [`chrome-extension://${EXT_ID}/`],
+    }));
+    ctx = await launch(profile);
+    const page = await optionsPage(ctx);
+    await expect(page.locator("#sum-helper")).not.toHaveText(/Asking|Not installed/, { timeout: 20_000 });
+    await expect(page.locator("#folderGone")).toHaveText("");
+    await expect.poll(async () => (await leftovers(page)).stored.folderModeEnded).toBeUndefined();
+    await page.close();
+  });
+
+  test("a version with no folder mode to clear says nothing of it", async () => {
+    const other = await launch(mkdtempSync(join(tmpdir(), "absh-e2e-plain-")));
+    try {
+      const pop = await other.newPage();
+      await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+      await expect(pop.locator("#setupTitle")).toHaveText("Install the helper app", { timeout: 20_000 });
+      await expect(pop.locator("#setupNote")).toHaveText("");
+      await expect(pop.locator("#setupNote")).toBeHidden();
+    } finally {
+      await other.close();
+    }
+  });
+});
+
 test.describe("before access is granted", () => {
   test.skip(({ browserName }) => browserName !== "chromium",
             "chromium project only - needs --load-extension");

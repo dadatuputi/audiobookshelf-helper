@@ -299,6 +299,14 @@
     return !error || /no such native application|native messaging host not found/i.test(error);
   }
 
+  /** What someone who copied with Chrome's folder mode is told, in the popup
+   *  and in Settings, once that mode is gone and until the helper first
+   *  answers. background.js sets folderModeEnded when it clears the mode's
+   *  leftovers, and the helper's first answer clears it. */
+  const FOLDER_MODE_ENDED = "Chrome now needs the helper app, as Firefox does. The extension " +
+    "no longer copies to a folder you chose in Settings. Install the helper once; the books " +
+    "already on your player stay as they are.";
+
   /** Whether the helper started but stopped answering (see background.js). */
   function helperStuck(error) {
     return /didn't answer within/.test(error || "");
@@ -389,7 +397,7 @@
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
-                updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
+                updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);

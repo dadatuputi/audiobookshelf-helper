@@ -16,6 +16,7 @@
     <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
   </button>
   <div class="sec-body" id="body-helper" hidden>
+    <div id="folderGone" class="note"></div>
     <div id="helperVersion">Asking the helper which version it is…</div>
     <div id="updateState" class="note"></div>
     <div class="actions">
@@ -116,7 +117,7 @@
         a player shows the book as the library does. It changes the files in your library, and
         only works if your API key belongs to an admin user. A book is embedded again only when its details change;
         then its files are fetched again, but only the parts that differ are written to the
-        player. Needs the helper: Chrome's folder mode copies the files as they are.</div>
+        player.</div>
     </div>
     <div class="actions end">
       <span id="msgNaming" class="msg" role="status"></span>
@@ -128,10 +129,6 @@
 
 <p class="aside">The player, and the folder on it, are chosen from the toolbar button:
   they change more often than anything here.</p>
-
-<div id="optional" class="hidden">
-  <h2 class="group">Optional</h2>
-</div>
 </main>
 <script src="browser-polyfill.js"></script>
 <script src="config.js"></script>

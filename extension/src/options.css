@@ -59,14 +59,6 @@ h1 { margin: 0; flex: 1 1 auto; font-size: 22px; font-weight: 600; }
 #updateSteps:empty { display: none; }
 
 .aside { margin: 4px 4px 0; font-size: 12px; color: var(--muted); }
-h2.group {
-  margin: 20px 4px 0; font-size: 11px; font-weight: 600; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--muted);
-}
-#optional { display: flex; flex-direction: column; gap: 12px; }
-details > summary { cursor: pointer; }
-details ul { margin: 6px 0 0; padding-left: 1.2rem; }
-/* Folder mode's record, one absh.log line each. */
-ol.log { margin: 6px 0 0; padding: 0; list-style: none; max-height: 14em; overflow: auto;
-         font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-         color: var(--muted); overflow-wrap: anywhere; }
+/* Why the helper is needed now, for someone who used Chrome's folder mode:
+   plain reading, not a muted footnote. */
+#folderGone { font-size: 13px; line-height: 1.45; color: var(--ink); }

@@ -281,8 +281,9 @@ def sandbox_advice(found, portal=None) -> str:
         elif browser == "chrome":
             name = "a Snap" if kind == "snap" else "a Flatpak"
             out.append(f"Chromium or Chrome here is {name}, which cannot start the "
-                       "helper. Use the extension's folder mode instead: Settings -> "
-                       "Folder, no helper needed.")
+                       "helper, and the extension needs it. Use Chrome from Google, or "
+                       "Chromium from your distribution, instead - or Firefox, which "
+                       "works as a Snap.")
     return "\n\n".join(out)
 
 
