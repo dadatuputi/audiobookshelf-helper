@@ -474,10 +474,14 @@ class TestLauncherIsInterpreterPinned(unittest.TestCase):
         ~/Library/Application Support/Mozilla on macOS - so search for it
         rather than naming one and failing everywhere else.
         """
-        env = dict(os.environ, HOME=str(self.home))
-        subprocess.run([sys.executable, str(ROOT / "native" / "install.py"),
-                        "--browser", "firefox"],
-                       env=env, check=True, capture_output=True)
+        # ABSH_ENV_BUILD=off: what is tested is the manifest and launcher;
+        # building the environment would download from PyPI and put an
+        # absh-venv/ into this checkout.
+        env = dict(os.environ, HOME=str(self.home), ABSH_ENV_BUILD="off")
+        p = subprocess.run([sys.executable, str(ROOT / "native" / "install.py"),
+                            "--browser", "firefox"],
+                           env=env, check=True, capture_output=True, text=True)
+        self.assertIn("not building the helper's Python environment", p.stdout)
         found = list(self.home.rglob("io.github.abshelper.json"))
         self.assertEqual(len(found), 1, f"expected one manifest, got {found}")
         return json.loads(found[0].read_text()), found[0].parent
