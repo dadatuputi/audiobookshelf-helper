@@ -33,7 +33,6 @@
   const BTN_ID = "absh-sync-btn";
   const PANEL_ID = "absh-panel";
   const BADGE = "absh-badge";
-  const RESTORE_ID = "absh-folder-notice";
 
   /* The copy queue, as the background last said. */
   let JOB = { current: null, queue: [], last: null };
@@ -166,10 +165,7 @@
   function send(msg) {
     return browser.runtime.sendMessage(msg).then((r) => {
       if (!r || !r.ok) {
-        const e = new Error((r && r.error) || "no response");
-        // Set only by Chrome's folder backend; says what would fix it.
-        e.code = r && r.code;
-        throw e;
+        throw new Error((r && r.error) || "no response");
       }
       return r.data;
     });
@@ -186,10 +182,6 @@
      than waiting out the whole refresh interval - a transient failure used to
      leave the page bare for a full minute. */
   let statusRetry = 0;
-  /* Chrome, writing to a chosen folder instead of through the helper. No
-   * event says a player came or went, so the page looks again whenever the
-   * user returns to it. Never true on Firefox. */
-  let folderMode = false;
   /* The library the shelf was last asked for, so a move to another one asks
      again. undefined until the first ask. */
   let STATUS_LIB;
@@ -209,15 +201,9 @@
       if (STATUS_LIB !== lib) return;
       STATUS = st;
       statusRetry = 0;
-      folderMode = STATUS.backend === "folder";
-      folderNotice(null);
     } catch (e) {
       if (STATUS_LIB !== lib) return;
       STATUS = { error: String(e.message || e), both: [], serverOnly: [], deviceOnly: [] };
-      if (e.code && String(e.code).startsWith("folder-")) {
-        folderMode = true;
-        folderNotice(e);
-      }
       // Keep trying rather than giving up after a few goes: the status is the
       // card-to-book mapping, so while it is failing the page has no badges at
       // all, and stopping left it dead. The long tail is only a backstop now -
@@ -489,8 +475,7 @@
   }
 
   /* Remove and Upload go through the copy queue, as the popup's do: in turn
-     behind a running copy rather than beside it (in Chrome's folder mode two
-     at once would both rewrite the player's index), paused with it when the
+     behind a running copy rather than beside it, paused with it when the
      player goes, and told to the popup, the toolbar icon and the
      notifications. The button says it is working until its job is done, and
      a failure is said here, as before. */
@@ -794,7 +779,6 @@
       const its = (p && p.player) || PLAYER;
       box.append(b, line(!p ? (down ? `${active.length} waiting` : `${on.length} of ${ids.length} on ${PLAYER}`)
         : p.why === "helper" ? `Paused · the helper stopped · ${active.length} waiting`
-        : p.why === "folder" ? `Paused · waiting for ${its} · ${active.length} waiting`
         // Only the toolbar popup can say the folder is the player. The
         // folder's path stays out of the page, whose scripts can read it.
         : p.why === "not-a-player" ? `Paused · open the extension to say whether this folder is the player`
@@ -957,32 +941,6 @@
       { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) + u[i];
   }
 
-  /* Why the folder cannot be used, and the way to fix it, kept on screen
-   * until it is fixed - a passing note would be gone before anyone acted on
-   * it. Restoring access takes a click on one of the extension's own pages,
-   * so the button opens Options rather than trying from here. */
-  function folderNotice(err) {
-    let el = document.getElementById(RESTORE_ID);
-    if (!err) {
-      if (el) el.remove();
-      return;
-    }
-    if (!el) {
-      el = document.createElement("div");
-      el.id = RESTORE_ID;
-      document.body.appendChild(el);
-    }
-    el.innerHTML = "";
-    const text = document.createElement("span");
-    text.textContent = `Audiobookshelf Helper: ${err.message}`;
-    el.appendChild(text);
-    if (err.code !== "folder-missing") {
-      el.appendChild(button("Open Settings", "Open the extension's settings", "absh-primary", () => {
-        browser.runtime.sendMessage({ type: "openFolderOptions" }).catch(() => {});
-      }));
-    }
-  }
-
   function note(text, bad) {
     let el = document.getElementById("absh-note");
     if (!el) {
@@ -1061,7 +1019,7 @@
      half of all page loads never learned the cards had appeared and sat with
      no badges at all. Judge each record instead. */
   function ownMutation(rec) {
-    const own = `.${BADGE}, #${PANEL_ID}, #${BTN_ID}, #absh-note, #${RESTORE_ID}, #${ITEM_ID}, #${GROUP_BOX}`;
+    const own = `.${BADGE}, #${PANEL_ID}, #${BTN_ID}, #absh-note, #${ITEM_ID}, #${GROUP_BOX}`;
     const el = rec.target && rec.target.nodeType === 1
       ? rec.target : rec.target && rec.target.parentElement;
     if (el && el.closest && el.closest(own)) return true;
@@ -1109,19 +1067,6 @@
       }
     });
   } catch (e) { /* no live extension context; the backstop still runs */ }
-
-  // The folder backend's stand-in for the helper's device events: coming back
-  // to this tab - from plugging the player in, or from allowing access in
-  // Options - is when something is likeliest to have changed.
-  let lastLook = 0;
-  const lookAgain = () => {
-    if (!folderMode || document.visibilityState !== "visible") return;
-    if (Date.now() - lastLook < 1000) return;      // focus and visibility arrive together
-    lastLook = Date.now();
-    loadStatus();
-  };
-  document.addEventListener("visibilitychange", lookAgain);
-  window.addEventListener("focus", lookAgain);
 
   // What to call the player, and where the copy queue stands. Neither may
   // throw: anything that does here takes the whole page UI with it.

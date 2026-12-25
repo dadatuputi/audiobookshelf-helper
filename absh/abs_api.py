@@ -236,7 +236,7 @@ def _seg(value):
     """`value` as one segment of a URL's path. quote() keeps "/" by default,
     so an id from a library page such as "../../me" added segments of its
     own to a request that carries the key; nothing is kept here, as
-    encodeURIComponent keeps nothing in folder.js."""
+    encodeURIComponent keeps nothing."""
     return urllib.parse.quote(str(value), safe="")
 
 
@@ -469,8 +469,7 @@ def normalize_item(it):
         "narrator": narrators or "",
         # What tells two versions of one book apart, beyond the narrator.
         "subtitle": meta.get("subtitle") or "",
-        # Halves round up, as Math.round does in the Chrome folder backend;
-        # round() would take 2.5 to 2.
+        # Halves round up, as Math.round does; round() would take 2.5 to 2.
         "duration": int(float(media.get("duration") or 0) + 0.5),
         "publishedYear": str(meta.get("publishedYear") or ""),
         "relPath": it.get("relPath") or "",

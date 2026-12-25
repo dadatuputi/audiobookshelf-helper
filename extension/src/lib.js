@@ -323,6 +323,67 @@
     return !error || /no such native application|native messaging host not found/i.test(error);
   }
 
+  /** What someone who copied with Chrome's folder mode is told, in the popup
+   *  and in Settings, once that mode is gone and until the helper first
+   *  answers. background.js sets folderModeEnded when it clears the mode's
+   *  leftovers, and the helper's first answer clears it. */
+  const FOLDER_MODE_ENDED = "Chrome now needs the helper app, as Firefox does. The extension " +
+    "no longer copies to a folder you chose in Settings. Install the helper once; the books " +
+    "already on your player stay as they are.";
+
+  /** What Chrome's folder mode left behind, read on the first start of a
+   *  version without it: `had` is what storage held (folderMode,
+   *  folderActions, jobsSaved) and `chosen` whether its IndexedDB held a
+   *  chosen folder's handle.
+   *
+   *  `used` says whether to tell the person folder mode is gone. Not merely
+   *  the database: every ping of the old version opened it, so nearly every
+   *  Chrome install has one, empty. A stored folder, the setting to always
+   *  use it, a history of what it did, or a queued copy only it could run
+   *  are what show it was used.
+   *
+   *  `jobsSaved` is the saved run with what only folder mode could run taken
+   *  out (null when nothing is left; undefined when nothing changes). The old
+   *  version stamped every job with the folder once one had been chosen, even
+   *  when the helper did the copy, so the stamp alone says little. A job that
+   *  also names the helper's player went to that player whenever the helper
+   *  answered, and still does; it is kept. One with no player of its own, or
+   *  queued while the folder was set to be used always, was for the folder:
+   *  sent to the helper's player instead, a removal could delete books from a
+   *  player nobody asked about, so it is dropped. */
+  function folderLeftovers(had, chosen) {
+    had = had || {};
+    const saved = had.jobsSaved;
+    const queue = saved && Array.isArray(saved.queue) ? saved.queue : [];
+    const always = had.folderMode === "always";
+    const stamped = (j) => !!(j && j.target && typeof j.target.folder === "string");
+    const forFolder = (j) => stamped(j) && (always || !j.target.devicePath);
+    const kept = queue.filter((j) => !forFolder(j)).map((j) => {
+      if (!stamped(j)) return j;
+      const { folder, ...target } = j.target;   // eslint-disable-line no-unused-vars
+      return { ...j, target };
+    });
+    const dropped = kept.length !== queue.length;
+    const used = !!chosen || always || dropped ||
+      (Array.isArray(had.folderActions) && had.folderActions.length > 0);
+    let jobsSaved;
+    if (queue.some(stamped) || (saved && saved.paused && saved.paused.why === "folder")) {
+      const paused = saved.paused && saved.paused.why === "folder"
+        ? { ...saved.paused, why: "player" } : saved.paused;
+      jobsSaved = kept.length ? { ...saved, queue: kept, paused } : null;
+    }
+    return { used, jobsSaved };
+  }
+
+  /** `p`'s answer, or `fallback` once `ms` have passed or if it fails:
+   *  for work that must not hold everything else up when it hangs. */
+  function within(p, ms, fallback) {
+    let timer;
+    const late = new Promise((res) => { timer = setTimeout(() => res(fallback), ms); });
+    return Promise.race([Promise.resolve(p).catch(() => fallback), late])
+      .finally(() => clearTimeout(timer));
+  }
+
   /** Whether the helper started but stopped answering (see background.js). */
   function helperStuck(error) {
     return /didn't answer within/.test(error || "");
@@ -413,7 +474,7 @@
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, serverTooOld, updateCheckDue,
-                updateState, keptCheck, updateLanded, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
+                updateState, keptCheck, updateLanded, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers, within };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);

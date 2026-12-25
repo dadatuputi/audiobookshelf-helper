@@ -3,14 +3,10 @@
  * The extension itself CANNOT write to a USB device. Two hard limits:
  *   - downloads.download({filename}) rejects absolute paths and "../", so
  *     everything would land under the Downloads folder;
- *   - Firefox does not implement showDirectoryPicker().
+ *   - Firefox does not implement showDirectoryPicker(), and Chrome's keeps
+ *     access only while one of the extension's own tabs is open.
  * So the filesystem work is delegated to the native messaging host, and this
  * script is only an API client plus a bridge.
- *
- * Chrome does implement it, so the Chrome build carries a second way for a
- * user who will not install the helper: folder.js, against a folder they
- * chose. It sits beside the helper rather than replacing it - see "the
- * player's folder" below for which one answers.
  *
  * Pure logic lives in lib.js (globalThis.ABSH) so it can be unit tested
  * without a browser.
@@ -19,6 +15,10 @@
 const HOST = (globalThis.ABSH_CONFIG || {}).hostName;
 const SCRIPT_ID = "absh-content";
 const HOOK_ID = "absh-page-hook";
+// What Chrome's folder mode left behind; see "folder mode, taken out".
+const FOLDER_KEYS = ["folderMode", "folderActions"];
+const FOLDER_DB = "absh-folder";
+const FOLDER_MODE_ENDED = "folderModeEnded";
 
 /* ------------------------------------------------------------------ native
  *
@@ -384,6 +384,8 @@ async function ping({ wait = true } = {}) {
     // The watch was sent first on this connection, so its answer is already
     // in or about to be. null when the helper is too old to watch at all.
     const watch = WATCH ? await within(WATCH, 2, "watch").catch(() => null) : null;
+    // The helper answers: whoever was told Chrome now needs it has it.
+    Promise.resolve(browser.storage.local.remove(FOLDER_MODE_ENDED)).catch(() => {});
     return { ok: true, ...ABSH.pingConfigured(reply, await cfg()), polls: watch ? !!watch.polls : null };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
@@ -477,86 +479,6 @@ function installUpdate(tag, onProgress) {
   return run;
 }
 
-/* ---------------------------------------------------- the player's folder
- *
- * Chrome only. build.py imports folder.js into the Chrome bundle and nowhere
- * else, so on Firefox FOLDER is null and every request below goes to the
- * helper exactly as it always has.
- *
- * On Chrome a user who cannot install the helper can choose the player's
- * folder instead. The helper still wins whenever it answers: it finds the
- * player by itself, hears it plugged in, and needs no permission renewed.
- * The folder is used when the helper does not answer, or when the user asked
- * for it outright, and never before a folder has been chosen. */
-const FOLDER = globalThis.ABSH_FOLDER || null;
-
-async function folderChosen() {
-  try {
-    return !!(await FOLDER.loadHandle());
-  } catch {
-    return false;
-  }
-}
-
-/** Which one answers a request about the device: "helper" or "folder". */
-async function backend() {
-  if (!FOLDER || !(await folderChosen())) return "helper";
-  const { folderMode } = await browser.storage.local.get({ folderMode: "auto" });
-  if (folderMode === "always") return "folder";
-  // Updating is not missing: what is asked of it waits behind the update.
-  if (UPDATE) return "helper";
-  return (await ping()).ok ? "helper" : "folder";
-}
-
-/* The settings each command takes from the request - the same picks call()
- * makes for the helper below. */
-const FOLDER_ARGS = {
-  status: (m) => ({ libraryId: m.libraryId, readTags: m.readTags !== false, subdir: m.subdir }),
-  pull: (m) => ({ ids: m.ids, libraryId: m.libraryId, force: !!m.force, subdir: m.subdir }),
-  push: (m) => ({ names: m.names, libraryId: m.libraryId, folderId: m.folderId, subdir: m.subdir }),
-  remove: (m) => ({ names: m.names, subdir: m.subdir }),
-  libraries: () => ({}),
-  folders: (m) => ({ libraryId: m.libraryId }),
-  group: (m) => ({ kind: m.kind, id: m.id, libraryId: m.libraryId }),
-};
-
-async function viaFolder(type, msg, onProgress) {
-  // A copy runs here, in the worker, and a book can take minutes. Calling an
-  // extension API resets the worker's idle timer, which is the documented
-  // way to keep it alive through work that makes no other API calls.
-  const keepAlive = setInterval(() => {
-    Promise.resolve(browser.runtime.getPlatformInfo()).catch(() => {});
-  }, 20_000);
-  try {
-    // A copy queued for one folder, when another has been chosen since: the
-    // folder it was for cannot be reached, and the one chosen now is not
-    // where it was asked to go. See addJob.
-    if (typeof msg.folder === "string" && msg.folder !== (await FOLDER.loadStamp())) {
-      throw Object.assign(new Error("another folder is chosen now"), { code: "folder-other" });
-    }
-    // A field the request leaves out keeps the saved setting, as the helper's
-    // own settings do; spread as undefined, it would erase it.
-    const args = Object.fromEntries(Object.entries(FOLDER_ARGS[type](msg)).filter(([, v]) => v !== undefined));
-    const r = await FOLDER.run(type, { ...(await cfg()), ...args },
-                               onProgress || undefined);
-    if (type === "libraries") return r.libraries;
-    if (type === "folders") return r.folders;
-    if (type === "group") return r.ids;
-    return r;
-  } finally {
-    clearInterval(keepAlive);
-  }
-}
-
-/** ping, from whichever backend would answer. When neither can, the helper's
- *  error - plus, on Chrome, word that a folder would do instead. */
-async function pingEither() {
-  if (!FOLDER) return ping({ wait: false });
-  if ((await backend()) === "folder") return FOLDER.run("ping", await cfg());
-  const p = await ping({ wait: false });
-  return p.ok || p.updating ? p : { ...p, folderAvailable: true };
-}
-
 /** Whether a shelf just read is the popup's, kept for a popup opened
  *  mid-copy. The popup shows the saved library, or the helper's default -
  *  the first library - when none is saved. Every library page names its own
@@ -589,24 +511,9 @@ function where(msg) {
 
 async function route(msg, onProgress) {
   const type = msg && msg.type;
-  if (FOLDER) {
-    if (FOLDER_ARGS[type] && (await backend()) === "folder") {
-      const data = await viaFolder(type, msg, onProgress);
-      if (type === "status" && !msg.probe) {
-        if (await popupShelf(msg, data)) LAST_STATUS = data;
-        // As for the helper below: perhaps the folder a waiting run is for.
-        if (JOBS.paused && !RESUMING) setTimeout(tryResume, 0);
-      }
-      return { ok: true, data };
-    }
-    if (type === "ping") return { ok: true, data: await pingEither() };
-    if (type === "openFolderOptions") {
-      // Restoring access needs a click on one of the extension's own pages;
-      // the library page can only send the user there.
-      await browser.runtime.openOptionsPage();
-      return { ok: true };
-    }
-  }
+  // A page that reads storage after this answers sees what is left once
+  // folder mode's leftovers are cleared, never what was there before.
+  await MIGRATED;
   switch (type) {
     case "libraries": return { ok: true, data: (await call("libraries")).libraries };
     case "folders":   return { ok: true, data: (await call("folders", { libraryId: msg.libraryId })).folders };
@@ -759,12 +666,10 @@ function notify(job) {
 /* Queue a job: op is pull, push or remove; each item names what it acts on
  * (`ref`: a library item id to pull, a name on the player otherwise). */
 /* Whether a copy should ask before writing Audiobookshelf's tags into the
- * files, and what to do when it does not ask. Only the helper writes tags:
- * Chrome's folder backend copies the server's files as they are. */
+ * files, and what to do when it does not ask. */
 async function tagsAsk() {
   const { writeTags } = await browser.storage.local.get({ writeTags: ABSH.DEFAULTS.writeTags });
-  const can = (await backend()) !== "folder";
-  return { ask: can && writeTags === "ask", write: can && writeTags === "always" };
+  return { ask: writeTags === "ask", write: writeTags === "always" };
 }
 
 /* A yes or no from the person goes to the helper; anything else is left out,
@@ -774,17 +679,12 @@ function tagsArg(v) {
 }
 
 /** The player a job is queued for, kept on the job: the helper's device
- *  path and books folder, and in Chrome the folder chosen (by its stamp, see
- *  folder.js). Read from what is saved when the job is queued, so switching
- *  players while it waits or runs does not send the rest - or a removal -
- *  to the new one. */
+ *  path and books folder. Read from what is saved when the job is queued, so
+ *  switching players while it waits or runs does not send the rest - or a
+ *  removal - to the new one. */
 async function targetNow() {
   const c = await cfg();
-  const target = { devicePath: String(c.devicePath || ""), subdir: String(c.subdir || "") };
-  if (FOLDER && (await folderChosen())) {
-    try { target.folder = await FOLDER.loadStamp(); } catch { /* none to tell apart */ }
-  }
-  return target;
+  return { devicePath: String(c.devicePath || ""), subdir: String(c.subdir || "") };
 }
 
 /** What a job's requests say about where they go. A job saved by a version
@@ -795,8 +695,7 @@ function jobWhere(job) {
   // An empty one was never chosen: the saved setting stands, as it would
   // have for the job had it run at once.
   return { ...(t.devicePath ? { devicePath: t.devicePath } : {}),
-           ...(t.subdir ? { subdir: t.subdir } : {}),
-           ...(typeof t.folder === "string" ? { folder: t.folder } : {}) };
+           ...(t.subdir ? { subdir: t.subdir } : {}) };
 }
 
 const OPS = new Set(["pull", "push", "remove"]);
@@ -914,12 +813,11 @@ async function runJobs() {
       // Did the job fail, or did what it needed go away - the player, or the
       // helper itself? Ask: if the player answers, the failure is real.
       const why = String((e && e.message) || e);
-      const other = !!(e && e.code === "folder-other");
       // The helper does not take the folder for a player. Nothing is wrong
       // with the books, and only the person can say it is the player, so the
       // run waits for them to - see adoptPaused - rather than failing.
       const unknown = !!(e && e.code === "not-a-player" && typeof e.path === "string");
-      const st = other || unknown ? null
+      const st = unknown ? null
         : await route({ type: "status", readTags: false, probe: true, ...jobWhere(job) })
           .catch(() => null);
       if (st && st.ok) {
@@ -929,9 +827,9 @@ async function runJobs() {
         // A refusal is the helper answering, so never the helper having
         // stopped, whatever its words: "device not mounted at
         // .../audiobookshelf-helper/device" names the helper in its path.
-        const helper = !other && !(e && e.refused) &&
+        const helper = !(e && e.refused) &&
           /helper|native|quit as soon|disconnect|exited|answer/i.test(why);
-        JOBS.paused = { why: unknown ? "not-a-player" : other ? "folder" : helper ? "helper" : "player",
+        JOBS.paused = { why: unknown ? "not-a-player" : helper ? "helper" : "player",
                         player: job.player, since: Date.now(), error: why,
                         ...(unknown ? { path: e.path } : {}) };
         for (const it of todo) if (it.state !== "done") { it.state = "waiting"; left.add(it.ref); }
@@ -993,13 +891,8 @@ async function tryResume() {
       changed();
       runJobs();
     }
-  } catch (e) {
-    // Still away. In Chrome, its folder may be away because another was
-    // chosen since, and only choosing it again brings it back: say so.
-    if (e && e.code === "folder-other" && JOBS.paused && JOBS.paused.why !== "folder") {
-      JOBS.paused = { ...JOBS.paused, why: "folder" };
-      changed();
-    }
+  } catch {
+    // Still away.
   } finally {
     RESUMING = false;
   }
@@ -1021,12 +914,10 @@ function notifyPaused() {
     type: "basic", iconUrl: browser.runtime.getURL("icons/icon-96.png"),
     title: p.why === "helper" ? "Copying paused: the helper stopped"
       : p.why === "not-a-player" ? `Copying paused: is ${p.path} the player?`
-      : p.why === "folder" ? `Copying paused: waiting for ${p.player || "its folder"}`
       : `Copying paused: ${p.player || "the player"} disconnected`,
     message: `${ABSH.countOf(n, "book is", "books are")} waiting. ` +
              (p.why === "helper" ? "It carries on when the helper is back."
               : p.why === "not-a-player" ? "Open the extension to say it is."
-              : p.why === "folder" ? "Choose that folder again in Settings to carry on."
               : "Plug it back in to carry on."),
   })).catch(() => {});
 }
@@ -1056,7 +947,79 @@ function saveJobs() {
   }, 1000);
 }
 
-const RESTORED = Promise.resolve(browser.storage.local.get({ jobsSaved: null }))
+/* ------------------------------------------- folder mode, taken out
+ *
+ * Chrome used to be able to copy without the helper, to a folder chosen in
+ * Settings. That is gone: Chrome needs the helper, as Firefox always has.
+ * What it left behind is cleared the first time this version starts - its two
+ * settings, the IndexedDB that held the chosen folder's handle, and copies
+ * queued that only the folder could take (ABSH.folderLeftovers says which).
+ * Whoever really used it is told why the extension now asks for the helper
+ * (FOLDER_MODE_ENDED, read by the popup and Settings) until the helper first
+ * answers. With nothing left behind this does nothing, so it is safe to run
+ * on every start. */
+const FOLDER_STORE = "handles";   // the store folder mode kept it in
+const FOLDER_KEY = "device";      // and the key of the chosen folder in it
+
+async function folderDbExists() {
+  if (typeof indexedDB === "undefined" || !indexedDB.databases) return false;
+  try {
+    return (await indexedDB.databases()).some((d) => d.name === FOLDER_DB);
+  } catch {
+    return false;
+  }
+}
+
+/* Whether the database holds a chosen folder. Opened only once it is known
+ * to exist, and without a version, so this never makes or upgrades one. */
+function folderWasChosen() {
+  return new Promise((res) => {
+    let r;
+    try { r = indexedDB.open(FOLDER_DB); } catch { res(false); return; }
+    r.onerror = r.onblocked = () => res(false);
+    r.onsuccess = () => {
+      const d = r.result;
+      const done = (v) => { d.close(); res(v); };
+      if (!d.objectStoreNames.contains(FOLDER_STORE)) { done(false); return; }
+      try {
+        const g = d.transaction(FOLDER_STORE, "readonly").objectStore(FOLDER_STORE).get(FOLDER_KEY);
+        g.onsuccess = () => done(g.result != null);
+        g.onerror = () => done(false);
+      } catch {
+        done(false);
+      }
+    };
+  });
+}
+
+async function forgetFolderMode() {
+  const store = browser.storage.local;
+  const had = await store.get([...FOLDER_KEYS, "jobsSaved"]);
+  const keys = FOLDER_KEYS.filter((k) => k in had);
+  const db = await folderDbExists();
+  const { used, jobsSaved } = ABSH.folderLeftovers(had, db && (await folderWasChosen()));
+  if (keys.length) await store.remove(keys);
+  if (db) {
+    await new Promise((res) => {
+      const r = indexedDB.deleteDatabase(FOLDER_DB);
+      r.onsuccess = r.onerror = r.onblocked = () => res();
+    });
+  }
+  const set = { ...(used ? { [FOLDER_MODE_ENDED]: true } : {}),
+                ...(jobsSaved !== undefined ? { jobsSaved } : {}) };
+  if (Object.keys(set).length) await store.set(set);
+}
+
+const FORGOTTEN = forgetFolderMode().catch(() => {});
+
+/* Every request waits for the cleanup (see route), so it is given a few
+ * seconds and no more: a hung indexedDB.databases() or storage call must not
+ * leave the popup and the page waiting on it. The saved queue is still read
+ * only after the cleanup has finished, however long it takes, so a copy only
+ * the folder could take is never started on the helper's player. */
+const MIGRATED = ABSH.within(FORGOTTEN, 3000);
+
+const RESTORED = FORGOTTEN.then(() => browser.storage.local.get({ jobsSaved: null }))
   .then(({ jobsSaved: s }) => {
     if (!s || !Array.isArray(s.queue) || !s.queue.length) return;
     JOBS.queue = [...s.queue, ...JOBS.queue];
@@ -1070,8 +1033,8 @@ const RESTORED = Promise.resolve(browser.storage.local.get({ jobsSaved: null }))
   .catch(() => {});
 
 /* A paused run can be sent to the player chosen now instead: the one it
- * waits for may be back under another drive letter or mount, or picked again
- * as a folder Chrome cannot tell is the same. Only on the person's word - a
+ * waits for may be back under another drive letter or mount. Only on the
+ * person's word - a
  * player chosen since is no reason by itself. What was queued for another
  * player keeps waiting for that one.
  *
@@ -1192,9 +1155,8 @@ async function onHostEvent(msg) {
   }
 }
 
-/* A refusal can carry a code saying what would fix it - the folder backend's
- * "Chrome needs your OK again", say - so the page can offer the fix rather
- * than only the sentence. The helper's refusals carry none. */
+/* A refusal can carry a code saying what would fix it, so a page can offer
+ * the fix rather than only the sentence. */
 const failure = (e) => ({ ok: false, error: String((e && e.message) || e),
                           ...(e && e.code ? { code: e.code } : {}) });
 
@@ -1205,11 +1167,11 @@ const failure = (e) => ({ ok: false, error: String((e && e.message) || e),
  * runs inside a page the extension does not control, beside that page's own
  * scripts, so it is held to the few requests it really makes: nothing that
  * installs an update, copies or deletes outside the queue, or names a
- * player or folder of its own - the saved one is the only one it can reach.
+ * player of its own - the saved one is the only one it can reach.
  * Anything else, from another extension say, is not answered at all. */
 const EXTENSION_PAGES = browser.runtime.getURL("");
 const PAGE_ASKS = new Set(["jobState", "playerName", "status", "jobAdd", "tagsAsk", "tagsRemember", "group",
-                           "openFolderOptions", "openPicker"]);
+                           "openPicker"]);
 const fromOwnPage = (sender) => !!sender && sender.id === browser.runtime.id &&
   typeof sender.url === "string" && sender.url.startsWith(EXTENSION_PAGES);
 
@@ -1221,7 +1183,7 @@ function admit(msg, sender) {
     return { refused: "not from this extension" };
   }
   if (!PAGE_ASKS.has(msg.type)) return { refused: `${msg.type} is not allowed from a web page` };
-  const { devicePath, subdir, folder, ...rest } = msg;
+  const { devicePath, subdir, ...rest } = msg;
   return { msg: rest };
 }
 

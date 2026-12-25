@@ -55,9 +55,6 @@ document.addEventListener("click", (e) => {
   openRow(name, head.getAttribute("aria-expanded") !== "true");
 });
 
-// Other scripts on this page (the Chrome folder section) add rows of their own.
-globalThis.ABSH_SETTINGS = { setRow, openRow };
-
 function hostOf(url) {
   try {
     return new URL(url).host;
@@ -232,15 +229,10 @@ for (const k of CHECKS) {
  * sentence says why, and there is no button that would only fail. */
 
 let UPDATING = false;
-let FOLDER_IN_USE = false;             // Chrome is writing to a folder itself
-let LAST_HELPER = null;
-
 function helperRow(s) {
-  LAST_HELPER = s;
   if (s.kind === "unreachable") {
-    if (FOLDER_IN_USE) setRow("helper", "off", "Not used · Chrome writes to the folder");
-    else setRow("helper", "err", ABSH.helperStuck(s.error) ? "Not answering"
-                                 : ABSH.helperAbsent(s.error) ? "Not installed" : "Not starting");
+    setRow("helper", "err", ABSH.helperStuck(s.error) ? "Not answering"
+                            : ABSH.helperAbsent(s.error) ? "Not installed" : "Not starting");
     return;
   }
   const v = s.installed;
@@ -253,14 +245,23 @@ function helperRow(s) {
   }
 }
 
-/** Without the helper, in Chrome, its row is not something to fix. */
-globalThis.ABSH_SETTINGS.helperUnused = (unused) => {
-  FOLDER_IN_USE = unused;
-  if (LAST_HELPER) helperRow(LAST_HELPER);
-};
+/* Someone who copied with Chrome's folder mode, which is gone, is told why
+ * the helper is needed now, above the steps that install it. Only while the
+ * helper does not answer: its first answer clears the flag (background.js,
+ * "folder mode, taken out"). */
+async function showFolderGone(unreachable) {
+  let ended = false;
+  if (unreachable) {
+    try {
+      ended = !!(await browser.storage.local.get({ folderModeEnded: false })).folderModeEnded;
+    } catch { /* nothing to say */ }
+  }
+  note($("folderGone"), ended ? ABSH.FOLDER_MODE_ENDED : "", "warn");
+}
 
 function showHelper({ helper, check }, checking) {
   const s = ABSH.updateState(helper, check);
+  showFolderGone(s.kind === "unreachable");
   const version = $("helperVersion");
   const state = $("updateState");
   const btn = $("update");

@@ -116,15 +116,14 @@ def hidden(rel):
     with a dot. macOS writes an AppleDouble "._01.mp3" beside each file it
     copies to a FAT card, and a stopped copy leaves its ".absh-part-" folder;
     both end in an audio suffix, but neither is a track of the book, to count,
-    read tags from or upload. folder.js skips the same."""
+    read tags from or upload."""
     return any(part.startswith(".") for part in Path(rel).parts)
 
 
 def regular(p):
     """Whether `p` is a plain file in its own right: not a link, which could
     lead anywhere on this machine - a link to ~/.config was listed as a track,
-    read for tags and uploaded by push - and not a pipe or a device. Chrome's
-    folder mode never sees a link either, so the two list the same books."""
+    read for tags and uploaded by push - and not a pipe or a device."""
     try:
         return stat.S_ISREG(os.lstat(p).st_mode)
     except OSError:
@@ -154,7 +153,7 @@ def _dir_stats(d):
 def _item_id(rec):
     """A record's library item id, or None. An id that is not text cannot be
     looked up - a list is not even a key - and would fail the whole status
-    rather than the one book. folder.js reads it the same way."""
+    rather than the one book."""
     v = rec.get("itemId")
     return v if isinstance(v, str) and v else None
 
@@ -186,7 +185,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
     idx = index_mod.load(device_path).get("entries", {})
     # This folder's records, by the name composed: the player may list it
     # decomposed (naming.nfc). The first of two names that compose alike
-    # wins, as folder.js has it.
+    # wins.
     by_nfc = {}
     for k, v in index_mod.folder_entries(idx, subdir).items():
         by_nfc.setdefault(nfc(k), v)
@@ -208,7 +207,7 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
 
         # The index is the player's own file, so anything may be in it: a
         # record that is not an object is no record, and files that are not a
-        # list say nothing of tags. folder.js reads it the same way.
+        # list say nothing of tags.
         rec = by_nfc.get(nfc(p.name))
         if isinstance(rec, dict) and rec:
             files = rec.get("files") if isinstance(rec.get("files"), list) else []

@@ -16,7 +16,6 @@ let PANEL_OPEN = false;
 let LIB = "";                          // the server's host, as the Library card names it
 let LIB_URL = "";                      // the server itself, which the Library card opens
 let ST_AT = 0;                         // when ST was read: the free space is as of then
-let FOLDER = "";                       // Chrome's folder, when that is what is in use
 let SETUP = false;                     // showing what to do first, not the shelf
 
 /* ----------------------------------------------------------- transport */
@@ -80,7 +79,6 @@ function baseName(path) {
 
 /** What the Player card, and the button that copies to it, call the player. */
 function playerLabel() {
-  if (BACKEND === "folder") return FOLDER || "the folder";
   return PLAYER.devicePath ? baseName(PLAYER.devicePath) : "the player";
 }
 
@@ -251,8 +249,8 @@ function renderJob() {
   box.classList.toggle("bad", !live && (failed.length > 0 || !!j.error));
   box.classList.toggle("paused", !!paused);
   $("#jobCancel").classList.toggle("hidden", !paused);
-  // Waiting for a player that may be back under another name, or for a
-  // folder Chrome cannot match: the person can say the one chosen now is it.
+  // Waiting for a player that may be back under another name: the person
+  // can say the one chosen now is it.
   // A run refused because its folder is not a player can be sent to the
   // one chosen since, too: the saved path may simply have been wrong. Not
   // when that is the folder just refused: it would only be refused again.
@@ -271,7 +269,6 @@ function renderJob() {
   const head = paused
     ? (paused.why === "helper" ? "Paused · the helper stopped"
        : paused.why === "not-a-player" ? "Paused · is this your player?"
-       : paused.why === "folder" ? `Paused · waiting for ${paused.player || "its folder"}`
        : `Paused · ${paused.player || where} disconnected`)
     : JOB.current
     ? `${DOING[j.op]} ${Math.min(done.length + 1, items.length)} of ${items.length} ` +
@@ -296,8 +293,6 @@ function renderJob() {
       : paused.why === "not-a-player"
         ? `${paused.path} is not where players mount and has not been synced to before. ` +
           `If it is your player, say so to carry on · ${n}`
-      // Another folder was chosen since it was queued; only that one will do.
-      : paused.why === "folder" ? `Choose that folder again in Settings to carry on · ${n}`
       : `Plug it back in to carry on · ${n}`;
   } else if (JOB.current && done.length && startedAt) {
     const rate = (moved || 1) / (Date.now() - startedAt);
@@ -478,7 +473,7 @@ function renderSpace(rows) {
   if (!shown) { free.textContent = ""; return null; }
   if (!plan) {
     free.textContent = freeOf(ST.free);
-    $("#playerToggle").title = BACKEND === "folder" ? "Change player" : (PLAYER.devicePath || "Choose player");
+    $("#playerToggle").title = PLAYER.devicePath || "Choose player";
     return null;
   }
 
@@ -578,7 +573,7 @@ async function refresh() {
     ST = { both: [], serverOnly: [], deviceOnly: [] };
     KNOWN = false;
     render();
-    if (BACKEND === "helper" && /device not mounted at|no device path is set/.test(msg)) {
+    if (/device not mounted at|no device path is set/.test(msg)) {
       status("");
       await needPlayer(PLAYER.devicePath
         ? `${baseName(PLAYER.devicePath)} isn't plugged in. Connect it, or pick another:`
@@ -592,9 +587,10 @@ async function refresh() {
 /* Something has to happen before there is anything to copy. Say what, with
  * the one button that does it, in place of a shelf whose every control could
  * only do nothing. Each step is [text] or [text, code]. */
-function setup({ title, why = "", steps = [], get = null, opts = false, retry = false }) {
+function setup({ title, why = "", note = "", steps = [], get = null, opts = false, retry = false }) {
   $("#setupTitle").textContent = title;
   $("#setupWhy").textContent = why;
+  $("#setupNote").textContent = note;
   const ol = $("#setupSteps");
   ol.replaceChildren(...steps.map(([t, code]) => {
     const li = el("li", "", t);
@@ -635,18 +631,19 @@ function clearSetup() {
   $("#act").classList.remove("hidden");
 }
 
+/** Whether this was set up for Chrome's folder mode, which is gone; see
+ *  background.js, "folder mode, taken out". */
+async function folderModeEnded() {
+  try {
+    return !!(await browser.storage.local.get({ folderModeEnded: false })).folderModeEnded;
+  } catch {
+    return false;
+  }
+}
+
 /* The helper, from the release this extension came from. */
 function getHelper() {
   return ABSH.helperDownload(globalThis.ABSH_CONFIG);
-}
-
-/* A line under the status that opens Settings. Only the folder backend
- * (Chrome) asks for one: what fixes its problems is a click there. */
-function optionsLink(text) {
-  const a = el("a", "note-link options-link", text);
-  a.href = "#";
-  a.addEventListener("click", (e) => { e.preventDefault(); browser.runtime.openOptionsPage(); });
-  $("#status").after(a);
 }
 
 /* -------------------------------------------------------------- the player
@@ -659,7 +656,6 @@ function optionsLink(text) {
  * pre-selected, in the machine's colour, and nothing is saved until you
  * press Use. */
 const PLAYER = { devicePath: "", subdir: ABSH.DEFAULTS.subdir || "AUDIOBOOKS" };
-let BACKEND = "helper";                // or "folder" (Chrome without the helper)
 let DEVICES = [];
 
 function showPlayer(name, { missing = false, was = "" } = {}) {
@@ -667,7 +663,7 @@ function showPlayer(name, { missing = false, was = "" } = {}) {
   n.textContent = name;
   n.classList.toggle("missing", missing);
   $("#playerToggle").classList.toggle("missing", missing);
-  $("#playerToggle").title = BACKEND === "folder" ? "Change player" : (PLAYER.devicePath || "Choose player");
+  $("#playerToggle").title = PLAYER.devicePath || "Choose player";
   $("#playerWas").textContent = was;
   if (missing) {
     $("#free").textContent = "";
@@ -676,7 +672,6 @@ function showPlayer(name, { missing = false, was = "" } = {}) {
 }
 
 function showSavedPlayer() {
-  if (BACKEND === "folder") return;
   showPlayer(PLAYER.devicePath ? baseName(PLAYER.devicePath) : "Not chosen");
 }
 
@@ -766,11 +761,6 @@ function choose(d, how) {
 
 function updateUse() {
   const btn = $("#use");
-  if (BACKEND === "folder") {
-    btn.disabled = false;
-    $("#useLabel").textContent = `Use ${playerLabel()}`;
-    return;
-  }
   const path = $("#devicePath").value.trim();
   const d = DEVICES.find((x) => x.path === path);
   // The player that just went missing is not a choice; plug it in and Detect.
@@ -875,16 +865,14 @@ $("#playerToggle").addEventListener("click", async () => {
     return;
   }
   openPlayer(true);
-  if (BACKEND === "helper" && !$("#playerList").children.length) await detect();
+  if (!$("#playerList").children.length) await detect();
 });
 $("#detect").addEventListener("click", detect);
 $("#cancelPlayer").addEventListener("click", closePlayer);
 $("#use").addEventListener("click", async () => {
-  if (BACKEND === "helper") {
-    const path = $("#devicePath").value.trim();
-    if (!path) return;
-    await savePlayer({ devicePath: path });
-  }
+  const path = $("#devicePath").value.trim();
+  if (!path) return;
+  await savePlayer({ devicePath: path });
   await savePlayer({ subdir: $("#subdir").value.trim() });
   NO_PLAYER = false;
   showSavedPlayer();
@@ -900,12 +888,9 @@ $("#devicePath").addEventListener("input", () => {
 $("#devicePath").addEventListener("change", () => savePlayer({ devicePath: $("#devicePath").value.trim() }));
 $("#subdir").addEventListener("input", () => saveTyped({ subdir: $("#subdir").value.trim() }));
 $("#subdir").addEventListener("change", () => savePlayer({ subdir: $("#subdir").value.trim() }));
-$("#folderChange").addEventListener("click", (e) => { e.preventDefault(); browser.runtime.openOptionsPage(); });
 
 async function load() {
   status("Checking the helper…");
-  // Links a previous pass added under the status; nothing else carries the class.
-  for (const a of document.querySelectorAll("a.options-link")) a.remove();
   clearSetup();
   let p;
   try {
@@ -938,39 +923,17 @@ async function load() {
       setup({
         title: absent ? "Install the helper app" : "Reinstall the helper app",
         why: absent ? "" : p.error,
+        // Someone who copied with Chrome's folder mode, which is gone, is
+        // told why the helper is suddenly needed rather than left to wonder.
+        note: (await folderModeEnded()) ? ABSH.FOLDER_MODE_ENDED : "",
         steps: [["Unzip it."], ["In that folder, run", "python3 install.py"],
                 [`Restart ${browserName}.`]],
         get: getHelper(),
       });
-      if (p.folderAvailable) optionsLink("Or, in Chrome, choose your player's folder in Settings");
       return;
     }
-    BACKEND = p.backend === "folder" ? "folder" : "helper";
-    FOLDER = p.folder || "";
-    $("#pathField").classList.toggle("hidden", BACKEND === "folder");
-    $("#detect").classList.toggle("hidden", BACKEND === "folder");
-    $("#folderChange").classList.toggle("hidden", BACKEND !== "folder");
-    $("#pollNote").classList.toggle("hidden", !(BACKEND === "helper" && p.polls === true));
-    if (BACKEND === "folder") {
-      const gone = p.access === "prompt" || p.access === "missing";
-      showPlayer(gone ? "Not available" : FOLDER, { missing: gone, was: gone ? FOLDER : "" });
-    } else {
-      showSavedPlayer();
-    }
-    // Chrome without the helper: the folder has to be usable before anything
-    // on it can be listed. The popup cannot restore access itself - Chrome
-    // only renews it from one of the extension's tabs - so it sends you there.
-    if (p.backend === "folder" && p.access === "prompt") {
-      status("");
-      setup({ title: "Allow access again", why: `Chrome paused access to “${p.folder}”.`,
-              opts: true });
-      return;
-    }
-    if (p.backend === "folder" && p.access === "missing") {
-      status("");
-      setup({ title: "Plug the player in", why: `“${p.folder}” isn't there.`, retry: true });
-      return;
-    }
+    $("#pollNote").classList.toggle("hidden", p.polls !== true);
+    showSavedPlayer();
     if (!p.configured) {
       const missing = p.missing || [];
       const serverGaps = missing.filter((m) => !m.startsWith("devicePath"));
@@ -1003,9 +966,7 @@ async function load() {
   // Set last: refresh() reports its own outcome, and this should be what
   // remains on screen when everything is fine.
   if (!$("#status").classList.contains("err") && !NO_PLAYER) {
-    status(p.backend === "folder"
-      ? `using the folder “${p.folder}”, not the helper (tags: ${p.tags})`
-      : `helper ok (${p.release || p.version}, tags: ${p.tags})`, "ok");
+    status(`helper ok (${p.release || p.version}, tags: ${p.tags})`, "ok");
   }
 }
 
@@ -1229,7 +1190,7 @@ document.addEventListener("keydown", (e) => {
   } else if (k === "/" && !PANEL_OPEN) {
     e.preventDefault();
     $("#filter").focus();
-  } else if (k === "d" && PANEL_OPEN && BACKEND === "helper") {
+  } else if (k === "d" && PANEL_OPEN) {
     e.preventDefault();
     detect();
   } else if (k === "r" && !PANEL_OPEN) {

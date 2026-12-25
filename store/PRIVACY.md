@@ -19,7 +19,6 @@ Everything is kept in the browser's own extension storage, on your machine:
 | The path your player mounts at | To know where to copy books |
 | Folder name, folder template, rename and source preferences | Your settings |
 | The last library you picked | So the picker opens where you left it |
-| Chrome only, if you chose your player's folder instead of installing the helper: a reference to that folder | So Chrome can write books there. Chrome itself keeps the permission to use it |
 
 None of it leaves your computer. It is removed when you uninstall the add-on.
 
@@ -37,11 +36,6 @@ Two things, both yours:
    itself, and reports back what it copied, what is already on the device, and
    what it deleted or uploaded when you ask it to.
 
-In Chrome you can choose your player's folder instead of installing the helper.
-Then there is no second thing: the add-on downloads the books you select from
-your server itself and writes them into that folder, and uploads a book from it
-only when you ask.
-
 There is no third destination. The add-on has no ability to reach any server
 you have not configured: it ships with no host permissions at all and asks for
 access to exactly one origin — yours — which you grant explicitly.
@@ -50,7 +44,7 @@ access to exactly one origin — yours — which you grant explicitly.
 
 Your API key is stored in extension storage and sent only to your own server,
 only as an `Authorization: Bearer` header - for API requests and downloads
-alike, with or without the helper. It is never put in a URL, so it does not
+alike. It is never put in a URL, so it does not
 end up in your server's access log or any proxy's. The helper receives it over
 the browser's local connection to it and keeps it in memory only. Treat it as
 you would any credential: if your server is exposed to the internet, prefer a
@@ -63,7 +57,7 @@ scoped key.
 | `storage` | To keep the settings listed above |
 | `nativeMessaging` | To talk to the local helper, which is the only component able to write to a USB device |
 | `scripting` | To add the "Sync to device" button to your Audiobookshelf pages, registered only for your server |
-| Host access to your server | To read your library and download the books you pick, and, in Chrome without the helper, to upload a book you choose |
+| Host access to your server | To read your library and download the books you pick |
 
 Host access is **not** requested in the manifest. It is requested at runtime,
 for your server's origin only, when you press *Grant access*.

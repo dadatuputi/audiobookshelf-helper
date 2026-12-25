@@ -1,30 +1,22 @@
-#!/usr/bin/env python3
-"""Test vectors that hold the Chromium folder backend to the helper's rules.
+"""Cases that pin what absh does: naming, the files a pull, push and remove
+leave on a player, scan and classification of device trees, and the built-in
+MP4/ID3 tag readers.
 
-On Chrome the extension can write to the player itself (extension/src/folder.js)
-instead of asking the helper. That is a second copy of naming, matching, tag
-reading and the per-file layout, and a second copy drifts. So the rules stay defined
-once, here in Python, and this script records what the real absh code does
-with a set of inputs:
+They began as the parity vectors that held Chrome's folder mode to the
+helper. That mode is gone, and what is left is their real value: each case is
+run through absh itself - sync.pull on a real temporary directory, device.scan
+on real files - never by restating a rule here, and
+tests/python/test_absh_cases.py asserts the outcomes that matter and that a
+pull comes out the same on a disk that folds Unicode forms or case.
 
-    tests/fixtures/parity/naming.json   names, extensions, normalize_item,
-                                        and the files pull/push/remove produce
-    tests/fixtures/parity/device.json   scan + classification of device trees
-    tests/fixtures/parity/tags.json     the built-in MP4/ID3 readers
+What each case gives is also committed, under tests/python/fixtures/absh_cases/,
+and test_absh_cases.py compares a fresh run with those files byte for byte.
+They are the expected outputs: a change to a rule in absh/ (a tag decoded with
+the wrong byte order, a book keyed differently) fails there, and the diff of
+the regenerated files is the review of what it changed.
 
-tests/python/test_parity_vectors.py regenerates these and fails if the files
-differ, so a change to absh/ must be followed by --write. The JavaScript tests
-(tests/js/folder.test.js, and tests/e2e/folder.spec.js against a real browser
-filesystem) assert the same files, so --write then fails them until folder.js
-agrees. Neither side can change alone.
-
-    python3 tools/parity_vectors.py --write    # after changing a rule
-    python3 tools/parity_vectors.py --check    # what the test does
-
-Everything is computed by running absh itself - sync.pull on a real temporary
-directory, device.scan on real files - never by restating a rule here. Tags
-are read by the built-in parsers, the only ones the helper has, which is
-what the browser matches.
+    python3 tests/python/absh_cases.py --write    # after a deliberate change
+    python3 tests/python/absh_cases.py --check    # what the test does
 """
 import argparse
 import base64
@@ -36,7 +28,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(__file__).resolve().parent / "fixtures" / "absh_cases"
 sys.path.insert(0, str(ROOT))
 
 from absh import device as device_mod   # noqa: E402
@@ -44,7 +37,6 @@ from absh import index as index_mod     # noqa: E402
 from absh import naming, sync, tags     # noqa: E402
 from absh.abs_api import AbsError, normalize_item  # noqa: E402
 
-OUT = ROOT / "tests" / "fixtures" / "parity"
 B64 = lambda b: base64.b64encode(b).decode()   # noqa: E731
 
 
@@ -101,9 +93,8 @@ def portable(tree):
 
     pathlib sorts case-insensitively on Windows and case-sensitively
     elsewhere, so such a tree scans in a different order on a Windows runner
-    and the fixture could not hold on every OS. The browser port follows the
-    POSIX order; the difference for mixed-case names is real, and deliberately
-    not what these vectors are about."""
+    and a case could not hold on every OS. The difference for mixed-case
+    names is real, and deliberately not what these cases are about."""
     kids = {}
     for rel in tree:
         parts = rel.split("/")
@@ -180,7 +171,7 @@ class FakeResponse:
 
 
 class FakeClient:
-    """Serves the vector's books exactly as the browser will receive them:
+    """Serves the case's books as Audiobookshelf does:
     each item in full with its files, and the whole-book download with the
     same body bytes and the same two headers. A book the vector does not
     serve in full is refused, as a server that cannot say would refuse it,
@@ -627,8 +618,8 @@ def pull_cases():
         # tells case apart or not (Linux does; Windows and macOS runners do
         # not). With one there, the written file would keep the old name on
         # those and sit beside it here. On a case-blind disk, deleting the
-        # recorded name would delete the new copy, so the vector still bites
-        # there; tests/js/folder.test.js runs it on a case-blind folder, and
+        # recorded name would delete the new copy, so the case still bites
+        # there; test_absh_cases runs it on a case-blind disk, and
         # test_transfer covers the case-blind rule on Linux with a hard link.
         {"name": "copied again: a recorded name differing only in case is kept",
          "items": [hobbit], "opts": {"force": True},
@@ -1145,8 +1136,8 @@ def device_cases():
                   **index_tree({"Brian Jacques - Redwall.m4a": {
                       "itemId": "li_r", "title": "Redwall", "author": "Brian Jacques",
                       "kind": "file", "subdir": "Lydbker"}})}},
-        # macOS lists names decomposed (NFD) on a FAT or exFAT card, and
-        # Chrome's folder access may too, while this tool writes and indexes
+        # macOS lists names decomposed (NFD) on a FAT or exFAT card, while
+        # absh writes and indexes
         # them composed (NFC). Looked up as listed, every such book lost its
         # record on each look and was copied again; a side-loaded one missed
         # its server book by name. The names stay as listed, never renamed.
@@ -1329,32 +1320,43 @@ def tag_vectors():
 
 # ------------------------------------------------------------ entry point
 def generate():
-    return {"naming.json": naming_vectors(), "device.json": device_vectors(),
-            "tags.json": tag_vectors()}
+    return {"naming": naming_vectors(), "device": device_vectors(), "tags": tag_vectors()}
+
+
+def plain(obj):
+    """As the cases would read back from JSON: tuples as lists, keys sorted."""
+    return json.loads(json.dumps(obj, sort_keys=True))
 
 
 def dumps(obj):
-    return json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=True) + "\n"
+    """One text for one result on every OS: keys sorted, ASCII only, and
+    "\n" line endings, since the bytes are written as they are rather than in
+    text mode, which on Windows would write "\r\n"."""
+    return (json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=True) + "\n").encode("ascii")
+
+
+def expected():
+    """The committed file name and bytes of each section, freshly generated."""
+    return {f"{name}.json": dumps(data) for name, data in generate().items()}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--write", action="store_true", help="regenerate the fixture files")
+    g.add_argument("--write", action="store_true", help="regenerate the expected-output files")
     g.add_argument("--check", action="store_true", help="fail if they are out of date")
     a = ap.parse_args(argv)
     stale = []
-    for name, data in generate().items():
+    for name, blob in expected().items():
         path = OUT / name
-        text = dumps(data)
         if a.write:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-            print(f"  wrote {path.relative_to(ROOT)}")
-        elif not path.exists() or path.read_text(encoding="utf-8") != text:
-            stale.append(str(path.relative_to(ROOT)))
+            path.write_bytes(blob)
+            print(f"  wrote {path.relative_to(ROOT).as_posix()}")
+        elif not path.exists() or path.read_bytes() != blob:
+            stale.append(path.relative_to(ROOT).as_posix())
     if stale:
-        print("out of date - run: python3 tools/parity_vectors.py --write\n  " +
+        print("out of date - run: python3 tests/python/absh_cases.py --write\n  " +
               "\n  ".join(stale), file=sys.stderr)
         return 1
     return 0

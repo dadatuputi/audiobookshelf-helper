@@ -110,7 +110,7 @@ def books_folder(subdir):
 
 def _folder_key(subdir):
     # FAT and exFAT on the player take "Audiobooks" and "AUDIOBOOKS" for one
-    # folder. NFC, then a plain lower(), as folder.js does. On a player
+    # folder. NFC, then a plain lower(). On a player
     # formatted case-sensitive (ext4, say) those are two folders, and this
     # takes one's records for the other's: a look at either judges both, so a
     # book in the one not looked at loses its record and is then shown as one
@@ -166,7 +166,7 @@ def folder_entries(entries, subdir):
     """The records of the books folder `subdir`, by name: those keyed with
     their folder first, in the index's order, then those of the old shape
     that in_folder says are this folder's, unless one of the first already
-    holds a name that composes alike. folder.js folderEntries does the same."""
+    holds a name that composes alike."""
     new, old = {}, {}
     for k, rec in entries.items():
         name = _mine(k, rec, subdir)
@@ -236,7 +236,7 @@ def _record(device_path, name, item, files, kind, source_ext, subdir):
         "syncedAt": _now(),
     }
     # No folder given is the default one, where the copy went: safe_subdir
-    # says AUDIOBOOKS for nothing, as folder.js does.
+    # says AUDIOBOOKS for nothing.
     rec["subdir"] = books_folder(subdir)
     return save(device_path, data)
 
