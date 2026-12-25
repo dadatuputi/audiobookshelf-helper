@@ -196,6 +196,49 @@ def ready_env(root, key=None):
     return env
 
 
+def pointed_key(root):
+    """The key `current` names, if it is one this module could have written."""
+    try:
+        key = (env_base(root) / POINTER).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+    if len(key) != 16 or key.strip("0123456789abcdef"):
+        return None
+    return key
+
+
+def current_env(root):
+    """The environment the launcher runs, whichever Python it was built
+    for: (env, None) if it is ready, or (None, why it cannot be used).
+
+    For a command line started with another Python than the helper's - a
+    `python3 -m absh.cli` where python3 is not the Python install.py ran
+    with. That Python has no environment of its own (ready_env is per
+    Python version), but the program is pure Python and runs as well in
+    the helper's. It has to have been built from this copy's requirements,
+    or it may lack what the code now imports.
+    """
+    key = pointed_key(root)
+    if not key:
+        return None, "none has been built yet"
+    env = env_base(root) / key
+    stamp = _stamp(env)
+    if not stamp or stamp.get("key") != key:
+        return None, f"{env} was not built to the end"
+    try:
+        version = tuple(int(x) for x in str(stamp.get("python")).split("."))[:2]
+        impl = str(stamp.get("implementation") or "cpython")
+    except ValueError:
+        version, impl = None, None
+    if not version or len(version) != 2 or key_for(root, version, impl) != key:
+        return None, ("it was built for other requirements than this copy's "
+                      "(absh/requirements.txt)")
+    if ready_env(root, key) is None:
+        base = recorded_base(env) or stamp.get("base") or "unknown"
+        return None, f"the Python it was made from ({base}) is gone"
+    return env, None
+
+
 def running_in(env):
     try:
         return Path(sys.prefix).resolve() == Path(env).resolve()
@@ -573,6 +616,7 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
             record_base(work, base)
             _write_atomic(work / STAMP, json.dumps({
                 "key": key, "base": base, "python": f"{version[0]}.{version[1]}",
+                "implementation": impl,
                 "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }, indent=2) + "\n")
         try:
@@ -698,7 +742,9 @@ def activate(root=None, argv=None, auto_build=False):
     # self-check - chooses its environment for itself.
     if os.environ.pop(_REEXEC, None):
         return
-    env = ready_env(root)
+    # This Python's own environment, or else the helper's: a command line
+    # started with another Python runs in that one (current_env).
+    env = ready_env(root) or current_env(root)[0]
     if env is None:
         if auto_build and not (root / ".git").exists():
             build_in_background(root)

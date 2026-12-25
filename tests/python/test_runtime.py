@@ -32,8 +32,11 @@ class RuntimeCase(unittest.TestCase):
         (self.root / "absh" / "requirements.txt").write_bytes(b"pynacl==1 \\\n  --hash=sha256:00\n")
         (self.root / "absh" / "requirements-pip.txt").write_bytes(b"pip==1 \\\n  --hash=sha256:00\n")
 
-    def fake_env(self, key=None, python=None):
-        """A built environment as far as anything but running it can tell."""
+    def fake_env(self, key=None, python=None, version=None):
+        """A built environment as far as anything but running it can tell.
+        `version`: the (major, minor) of another Python it was built for."""
+        if version:
+            key = runtime.key_for(self.root, version, sys.implementation.name)
         key = key or runtime.key_for(self.root)
         env = runtime.env_base(self.root) / key
         py = runtime.env_python(env)
@@ -43,7 +46,10 @@ class RuntimeCase(unittest.TestCase):
             py.chmod(0o755)
         else:
             py.write_bytes(b"")
-        (env / runtime.STAMP).write_text(json.dumps({"key": key, "base": sys.executable}))
+        v = version or sys.version_info[:2]
+        (env / runtime.STAMP).write_text(json.dumps({
+            "key": key, "base": sys.executable, "python": f"{v[0]}.{v[1]}",
+            "implementation": sys.implementation.name}))
         runtime.record_base(env, sys.executable)
         return env
 
@@ -141,6 +147,55 @@ class Ready(RuntimeCase):
         self.fake_env()
         (self.root / "absh" / "requirements.txt").write_bytes(b"keyring==1\n")
         self.assertIsNone(runtime.ready_env(self.root))
+
+
+class AnotherPython(RuntimeCase):
+    """`python3 -m absh.cli` run with a Python other than the one the
+    environment was built for: that Python has no environment of its own,
+    and the one `current` names serves it, as the CLI is pure Python."""
+
+    OTHER = (3, 99)
+
+    def test_the_environment_current_names_serves_another_python(self):
+        env = self.fake_env(version=self.OTHER)
+        runtime._point(self.root, env.name)
+        self.assertIsNone(runtime.ready_env(self.root))
+        self.assertEqual(runtime.current_env(self.root), (env, None))
+
+    def test_not_once_the_python_it_came_from_is_gone(self):
+        env = self.fake_env(version=self.OTHER)
+        runtime._point(self.root, env.name)
+        gone = self.base_gone(env)
+        found, why = runtime.current_env(self.root)
+        self.assertIsNone(found)
+        self.assertIn(gone, why)
+
+    def test_not_one_built_for_other_requirements(self):
+        env = self.fake_env(version=self.OTHER)
+        runtime._point(self.root, env.name)
+        (self.root / "absh" / "requirements.txt").write_bytes(b"keyring==1\n")
+        found, why = runtime.current_env(self.root)
+        self.assertIsNone(found)
+        self.assertIn("requirements", why)
+
+    def test_nothing_built_yet(self):
+        found, why = runtime.current_env(self.root)
+        self.assertIsNone(found)
+        self.assertTrue(why)
+
+    def test_update_says_why_when_the_helpers_environment_cannot_serve_it(self):
+        from absh import update
+        env = self.fake_env(version=self.OTHER)
+        runtime._point(self.root, env.name)
+        gone = self.base_gone(env)
+        why = update._no_verifier(self.root)
+        self.assertNotIn("It is built when the helper starts", why)
+        self.assertIn(f"{sys.version_info[0]}.{sys.version_info[1]}", why)
+        self.assertIn(gone, why)
+
+    def test_update_without_any_environment_says_it_is_not_set_up(self):
+        from absh import update
+        self.assertIn("not set up", update._no_verifier(self.root))
 
 
 class Fails(RuntimeCase):
@@ -464,6 +519,13 @@ class Activates(RuntimeCase):
 
     def test_moves_into_a_ready_environment_with_the_same_arguments(self):
         self.fake_env(python='#!/bin/sh\necho "in the environment: $*"\n')
+        p = self.run_activate()
+        self.assertEqual(p.stdout.strip(), "in the environment: host.py arg 1", p.stderr)
+
+    def test_moves_into_the_environment_current_names_from_another_python(self):
+        env = self.fake_env(version=(3, 99),
+                            python='#!/bin/sh\necho "in the environment: $*"\n')
+        runtime._point(self.root, env.name)
         p = self.run_activate()
         self.assertEqual(p.stdout.strip(), "in the environment: host.py arg 1", p.stderr)
 

@@ -228,6 +228,19 @@ def _no_verifier(root):
     if st["state"] == "failed":
         return lead + (f"which could not be set up: {st.get('reason')}. Fix that, "
                        "or run install.py from the latest release again.")
+    if runtime.pointed_key(root):
+        # There is one, for the helper's Python, and it cannot serve the
+        # Python this runs on (activate would have moved there if it could).
+        env, why = runtime.current_env(root)
+        this = f"{sys.version_info[0]}.{sys.version_info[1]}, {sys.executable}"
+        if env is not None:
+            return lead + (f"which is ready in {env}, but this command is not "
+                           f"running in it; run it as {runtime.env_python(env)} "
+                           "-m absh.cli update.")
+        return lead + (f"which has none for this Python ({this}), and the "
+                       f"helper's own cannot be used: {why}. The helper builds a "
+                       "new one when it next starts (restart the browser); or "
+                       "run install.py from the latest release again.")
     return lead + ("which is not set up. It is built when the helper starts; "
                    "or run install.py from the latest release again.")
 
