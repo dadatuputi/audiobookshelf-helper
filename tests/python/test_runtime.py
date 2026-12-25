@@ -198,6 +198,140 @@ class AnotherPython(RuntimeCase):
         self.assertIn("not set up", update._no_verifier(self.root))
 
 
+class BaseUpgraded(RuntimeCase):
+    """The Python an environment was made from moved on to another version
+    under the same path: `brew upgrade`, or a distribution upgrade, takes
+    /usr/bin/python3 from 3.12 to 3.13. On POSIX the environment's python
+    is a link to that path, so it runs 3.13 now, but its packages are in
+    lib/python3.12, which 3.13 does not read. It is not ready, and a
+    helper running in it builds the one for 3.13."""
+
+    OTHER = (3, 99)
+
+    def pointed(self, **kw):
+        env = self.fake_env(version=self.OTHER, **kw)
+        runtime._point(self.root, env.name)
+        return env
+
+    def activate_in(self, env, reexec=False):
+        started = []
+        with mock.patch.dict(os.environ), \
+                mock.patch.object(runtime.sys, "prefix", str(env)), \
+                mock.patch.object(runtime, "build_in_background",
+                                  side_effect=lambda *a, **k: started.append(a) or True):
+            os.environ.pop(runtime._REEXEC, None)
+            if reexec:
+                os.environ[runtime._REEXEC] = "1"
+            runtime.activate(self.root, argv=["host.py"], auto_build=True)
+        return started
+
+    def test_not_ready_from_inside_once_it_runs_another_version(self):
+        env = self.pointed()
+        with mock.patch.object(runtime.sys, "prefix", str(env)):
+            self.assertIsNone(runtime.ready_env(self.root, env.name))
+            found, why = runtime.current_env(self.root)
+        self.assertIsNone(found)
+        self.assertIn(f"{sys.version_info[0]}.{sys.version_info[1]}", why)
+        self.assertEqual(runtime.current_env(self.root), (env, None))   # from outside
+
+    def test_not_ready_when_pyvenv_cfg_names_another_version(self):
+        env = self.pointed()
+        (env / "pyvenv.cfg").write_text("home = /x\nversion = 3.98.1\n".replace(
+            "/x", str(Path(sys.executable).parent)))
+        self.assertIsNone(runtime.ready_env(self.root, env.name))
+        (env / "pyvenv.cfg").write_text(
+            f"home = {Path(sys.executable).parent}\nversion_info = 3.99.0.final.0\n")
+        self.assertEqual(runtime.ready_env(self.root, env.name), env)
+
+    @unittest.skipIf(os.name == "nt", "the environment's python is a link on POSIX only")
+    def test_not_ready_when_its_python_now_links_to_another_version(self):
+        env = self.pointed()
+        py = runtime.env_python(env)
+        py.unlink()
+        real = self.root / "bin" / "python3.98"
+        real.parent.mkdir()
+        real.write_text("")
+        py.symlink_to(real)
+        self.assertIsNone(runtime.ready_env(self.root, env.name))
+        real.rename(real.with_name("python3.99"))
+        py.unlink()
+        py.symlink_to(real.with_name("python3.99"))
+        self.assertEqual(runtime.ready_env(self.root, env.name), env)
+
+    def test_a_helper_running_in_it_builds_the_one_for_its_python(self):
+        env = self.pointed()
+        self.assertTrue(self.activate_in(env))
+
+    def test_so_does_one_moved_into_it_from_another_python(self):
+        env = self.pointed()
+        self.assertTrue(self.activate_in(env, reexec=True))
+
+    def test_one_that_still_fits_builds_nothing(self):
+        env = self.fake_env()
+        runtime._point(self.root, env.name)
+        self.assertFalse(self.activate_in(env))
+        self.assertFalse(self.activate_in(env, reexec=True))
+
+
+def _two_pythons():
+    """Two CPython interpreters of different minor versions on this machine,
+    or None."""
+    seen = {}
+    for name in ("python3.9", "python3.10", "python3.11", "python3.12",
+                 "python3.13", "python3.14"):
+        exe = shutil.which(name)
+        if exe and not exe.startswith(sys.prefix):
+            seen[name] = exe
+        if len(seen) == 2:
+            return list(seen.values())
+    return None
+
+
+@unittest.skipIf(os.name == "nt", "the environment's python is a link on POSIX only")
+@unittest.skipUnless(_two_pythons(), "needs two Python versions")
+class BaseUpgradedForReal(RuntimeCase):
+    """As a reviewer found it: an environment made from an unversioned
+    python3 link, the link then pointed at a newer Python."""
+
+    def test_the_next_start_builds_the_one_for_the_new_python(self):
+        old, new = _two_pythons()
+        link = self.root / "bin" / "python3"
+        link.parent.mkdir()
+        link.symlink_to(old)
+        probe = "import sys; print(sys.implementation.name, *sys.version_info[:2])"
+        impl, major, minor = subprocess.run(
+            [str(link), "-c", probe], capture_output=True, text=True,
+            check=True).stdout.split()
+        key = runtime.key_for(self.root, (int(major), int(minor)), impl)
+        env = runtime.env_base(self.root) / key
+        subprocess.run([str(link), "-m", "venv", "--without-pip", str(env)], check=True)
+        runtime.record_base(env, str(link))
+        (env / runtime.STAMP).write_text(json.dumps({
+            "key": key, "base": str(link), "python": f"{major}.{minor}",
+            "implementation": impl}))
+        runtime._point(self.root, key)
+        self.assertEqual(runtime.ready_env(self.root, key), env)
+
+        link.unlink()
+        link.symlink_to(new)                    # brew upgrade
+        self.assertIsNone(runtime.ready_env(self.root, key))
+        self.assertIsNone(runtime.current_env(self.root)[0])
+        code = (f"import sys; sys.path.insert(0, {str(self.root / 'absh')!r}); "
+                "import runtime; "
+                "runtime.build_in_background = lambda *a, **k: print('build started'); "
+                f"runtime.activate({str(self.root)!r}, argv=['host.py'], auto_build=True); "
+                "print('stayed')")
+        env_vars = dict(os.environ)
+        env_vars.pop(runtime._REEXEC, None)
+        # As the launcher runs it, and as a helper started by another
+        # Python ends up in it.
+        for extra in ({}, {runtime._REEXEC: "1"}):
+            p = subprocess.run([str(runtime.env_python(env)), "-c", code],
+                               capture_output=True, text=True, timeout=60,
+                               env=dict(env_vars, **extra))
+            self.assertEqual(p.stdout.split(), ["build", "started", "stayed"], p.stderr)
+
+
 class Fails(RuntimeCase):
     def test_a_python_that_cannot_make_a_venv_says_what_to_install(self):
         # A Debian Python without python3-venv: `-m venv` fails.

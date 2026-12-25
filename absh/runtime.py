@@ -25,7 +25,8 @@ Who builds it:
   - The helper itself, in a detached process, when it starts without a ready
     environment: after an update from a release that predates this file (its
     updater knows nothing of environments), after the Python it was built
-    with goes away, or when an install could not build one.
+    with goes away or becomes another version under the same path, or when
+    an install could not build one.
 
 Until one is ready the helper runs on the Python it was started with, and
 does without: the API key stays in the config file (absh/config.py), and
@@ -155,14 +156,75 @@ def recorded_base(env):
 
 def _venv_home(env):
     """pyvenv.cfg's `home`: the folder of the Python the venv runs."""
+    return _venv_cfg(env, "home")
+
+
+def _version(text):
+    """(major, minor) from "3.12", "3.12.3" or "3.12.3.final.0", or None."""
+    try:
+        version = tuple(int(x) for x in str(text).split(".")[:2])
+    except ValueError:
+        return None
+    return version if len(version) == 2 else None
+
+
+def _venv_cfg(env, *names):
+    """The first of `names` that pyvenv.cfg sets, or None."""
     try:
         text = (Path(env) / "pyvenv.cfg").read_text(encoding="utf-8")
     except (OSError, ValueError):
         return None
+    found = {}
     for line in text.splitlines():
         name, sep, value = line.partition("=")
-        if sep and name.strip().lower() == "home":
-            return value.strip() or None
+        if sep:
+            found.setdefault(name.strip().lower(), value.strip())
+    for name in names:
+        if found.get(name):
+            return found[name]
+    return None
+
+
+def _runs(env):
+    """(implementation or None, (major, minor)) of the Python `env` runs
+    now, or None where that cannot be told without running it.
+
+    Not what it was built with: on POSIX its python is a link to the path
+    it was made from, an unversioned /usr/bin/python3 or
+    /opt/homebrew/bin/python3, and `brew upgrade` or a distribution upgrade
+    moves that path from 3.12 to 3.13. The environment then runs 3.13, with
+    its packages in lib/python3.12, which 3.13 does not read. So: the
+    running Python, from inside; from outside, the version in the name of
+    the file the link ends at (python3.13), where it has one, and else
+    pyvenv.cfg's.
+    """
+    if running_in(env):
+        return sys.implementation.name, tuple(sys.version_info[:2])
+    if os.name != "nt":
+        name = Path(os.path.realpath(env_python(env))).name
+        if name.startswith("python") and _version(name[len("python"):]):
+            return None, _version(name[len("python"):])
+    version = _version(_venv_cfg(env, "version_info", "version") or "")
+    return (None, version) if version else None
+
+
+def _built_for(stamp):
+    """(implementation, (major, minor)) an environment was built for, from
+    its stamp, or None."""
+    version = _version(stamp.get("python"))
+    if not version:
+        return None
+    return str(stamp.get("implementation") or "cpython"), version
+
+
+def _moved_on(env, stamp):
+    """"3.13" if `env` now runs another Python than it was built for (see
+    _runs), else None."""
+    built, now = _built_for(stamp), _runs(env)
+    if not built or not now:
+        return None
+    if now[1] != built[1] or (now[0] and now[0] != built[0]):
+        return f"{now[1][0]}.{now[1][1]}"
     return None
 
 
@@ -170,13 +232,14 @@ def ready_env(root, key=None):
     """The ready environment for this Python, or None.
 
     Ready means built to the end (the stamp is written last) for this key,
-    and the Python it was made from is still there. Its own python being
-    there is not enough: on POSIX that is a link to the base Python, but on
-    Windows it is a redirector, which stays when the base Python is
-    uninstalled and then exits with "No Python at ...". So the base the
-    launchers check (BASE) must exist, and so must pyvenv.cfg's `home`, the
-    folder the redirector runs from. One that fails this is rebuilt with the
-    Python the helper is running on, as if it had never been built.
+    and the Python it was made from is still there, and still the version
+    it was built for (_runs). Its own python being there is not enough: on
+    POSIX that is a link to the base Python, but on Windows it is a
+    redirector, which stays when the base Python is uninstalled and then
+    exits with "No Python at ...". So the base the launchers check (BASE)
+    must exist, and so must pyvenv.cfg's `home`, the folder the redirector
+    runs from. One that fails this is rebuilt with the Python the helper is
+    running on, as if it had never been built.
     """
     key = key or key_for(root)
     if not key:
@@ -192,6 +255,8 @@ def ready_env(root, key=None):
         return None
     home = _venv_home(env)
     if home and not Path(home).is_dir():
+        return None
+    if _moved_on(env, stamp):
         return None
     return env
 
@@ -225,16 +290,16 @@ def current_env(root):
     stamp = _stamp(env)
     if not stamp or stamp.get("key") != key:
         return None, f"{env} was not built to the end"
-    try:
-        version = tuple(int(x) for x in str(stamp.get("python")).split("."))[:2]
-        impl = str(stamp.get("implementation") or "cpython")
-    except ValueError:
-        version, impl = None, None
-    if not version or len(version) != 2 or key_for(root, version, impl) != key:
+    built = _built_for(stamp)
+    if not built or key_for(root, built[1], built[0]) != key:
         return None, ("it was built for other requirements than this copy's "
                       "(absh/requirements.txt)")
     if ready_env(root, key) is None:
         base = recorded_base(env) or stamp.get("base") or "unknown"
+        now = _moved_on(env, stamp)
+        if now:
+            return None, (f"the Python it was made from ({base}) is Python {now} "
+                          f"now, not {stamp.get('python')}")
         return None, f"the Python it was made from ({base}) is gone"
     return env, None
 
@@ -722,6 +787,19 @@ def build_in_background(root=None, base=None):
         return False
 
 
+def _in_unready_env(root):
+    """Whether this process runs in one of the helper's environments that
+    is not ready (ready_env): one whose Python has moved on to another
+    version under it."""
+    here = Path(sys.prefix)
+    try:
+        if here.resolve().parent != env_base(root).resolve():
+            return False
+    except OSError:
+        return False
+    return _stamp(here) is not None and ready_env(root, here.name) is None
+
+
 def activate(root=None, argv=None, auto_build=False):
     """Run the rest of this program in the helper's environment.
 
@@ -741,6 +819,11 @@ def activate(root=None, argv=None, auto_build=False):
     # Taken out as it is read, so what this process starts - the update's
     # self-check - chooses its environment for itself.
     if os.environ.pop(_REEXEC, None):
+        # The Python that started this one took the environment for ready
+        # from outside, where a version change cannot always be seen (a
+        # pyenv shim names no version). From inside it can.
+        if auto_build and _in_unready_env(root) and not (root / ".git").exists():
+            build_in_background(root)
         return
     # This Python's own environment, or else the helper's: a command line
     # started with another Python runs in that one (current_env).
