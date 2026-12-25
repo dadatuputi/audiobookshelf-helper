@@ -167,7 +167,7 @@ def settings(msg):
     refused as not configured.
     """
     supplied = {k: msg[k] for k in config_mod.DEFAULTS if k in msg and msg[k] not in (None, "")}
-    stored = config_mod.load()
+    stored = config_mod.load(secret=False)
     cfg = config_mod.load(supplied)
     if "apiKey" not in supplied and not _same_server(cfg["absUrl"], stored["absUrl"]):
         cfg["apiKey"] = ""
@@ -232,7 +232,7 @@ def require_player(cfg):
     points too.
     """
     path = cfg["devicePath"]
-    if _same_path(path, config_mod.load().get("devicePath")):
+    if _same_path(path, config_mod.load(secret=False).get("devicePath")):
         return
     marker = Path(path) / index_mod.INDEX_DIR
     if marker.is_dir() and not marker.is_symlink():
@@ -345,9 +345,19 @@ def cmd_ping(msg, emit):
             # rather than cached with the answer from the release feed.
             "updateRefused": _update_refused(),
             "python": sys.version.split()[0],
+            # Whether the helper runs in its own environment (absh/runtime.py):
+            # ready, building, missing or failed, and whether this process is in it.
+            "env": _env_state(),
             "tags": tags_mod.available(),
             "configured": not config_mod.missing(cfg),
             "missing": config_mod.missing(cfg)}
+
+
+def _env_state():
+    from . import runtime
+    st = runtime.status()
+    return {"state": st["state"], "active": bool(st.get("active")),
+            "reason": st.get("reason")}
 
 
 def cmd_config(msg, emit):

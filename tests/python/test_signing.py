@@ -1,11 +1,13 @@
 """The signature check `absh update` rests on: Ed25519, and the release format.
 
-The verifier is plain Python, so the first thing to establish is that it is
-Ed25519 at all - RFC 8032's own test vectors (section 7.1), byte for byte, for
-the public key, the signature, and verification. Then that it says no to
+The arithmetic is PyNaCl's (libsodium). What is established here is that the
+way signing.py uses it is RFC 8032's Ed25519 - section 7.1's test vectors,
+byte for byte, which is also what makes a signature made now readable by the
+plain-Python verifier in releases up to v1.0.0-beta.8 - and that it says no to
 everything it should: a flipped bit anywhere, the wrong key, the
-non-canonical encodings the RFC requires refusing, and input of the wrong
-shape, which must be a "no" rather than an exception.
+non-canonical encodings the RFC requires refusing, keys and R of small order
+(which OpenSSL's Ed25519 would accept), and input of the wrong shape, which
+must be a "no" rather than an exception.
 
 Then the manifest and signature files, which are parsed strictly because they
 are what the signature covers, and the trust list, which is read as data.
@@ -20,7 +22,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from absh import ed25519, signing  # noqa: E402
+from absh import signing  # noqa: E402
+
+# The group order and the field prime, for building non-canonical encodings.
+L = 2 ** 252 + 27742317777372353535851937790883648493
+P = 2 ** 255 - 19
 
 # RFC 8032 section 7.1: (secret key, public key, message, signature), in hex.
 RFC8032 = {
@@ -98,17 +104,17 @@ class Rfc8032(unittest.TestCase):
     def test_public_keys(self):
         for name, sk, pk, _, _ in vectors():
             with self.subTest(name):
-                self.assertEqual(ed25519.public_key(sk), pk)
+                self.assertEqual(signing.public_key(sk), pk)
 
     def test_signatures(self):
         for name, sk, _, msg, sig in vectors():
             with self.subTest(name):
-                self.assertEqual(ed25519.sign(sk, msg), sig)
+                self.assertEqual(signing.sign(sk, msg), sig)
 
     def test_verification(self):
         for name, _, pk, msg, sig in vectors():
             with self.subTest(name):
-                self.assertTrue(ed25519.verify(pk, msg, sig))
+                self.assertTrue(signing.verify_one(pk, msg, sig))
 
 
 class Refuses(unittest.TestCase):
@@ -119,39 +125,39 @@ class Refuses(unittest.TestCase):
         for i in range(0, 512, 7):
             bad = bytearray(self.sig)
             bad[i // 8] ^= 1 << (i % 8)
-            self.assertFalse(ed25519.verify(self.pk, self.msg, bytes(bad)), i)
+            self.assertFalse(signing.verify_one(self.pk, self.msg, bytes(bad)), i)
 
     def test_a_different_message(self):
-        self.assertFalse(ed25519.verify(self.pk, self.msg + b"\x00", self.sig))
-        self.assertFalse(ed25519.verify(self.pk, b"\xaf\x83", self.sig))
+        self.assertFalse(signing.verify_one(self.pk, self.msg + b"\x00", self.sig))
+        self.assertFalse(signing.verify_one(self.pk, b"\xaf\x83", self.sig))
 
     def test_a_different_key(self):
-        other = ed25519.public_key(os.urandom(32))
-        self.assertFalse(ed25519.verify(other, self.msg, self.sig))
+        other = signing.public_key(os.urandom(32))
+        self.assertFalse(signing.verify_one(other, self.msg, self.sig))
 
     def test_a_non_canonical_s(self):
         # S + L verifies under a sloppy implementation and is the same
         # signature in every way that matters; RFC 8032 requires refusing it.
-        s = int.from_bytes(self.sig[32:], "little") + ed25519.L
+        s = int.from_bytes(self.sig[32:], "little") + L
         self.assertLess(s, 2 ** 256)
         bad = self.sig[:32] + s.to_bytes(32, "little")
-        self.assertFalse(ed25519.verify(self.pk, self.msg, bad))
+        self.assertFalse(signing.verify_one(self.pk, self.msg, bad))
 
     def test_a_non_canonical_point(self):
         # y >= p is not a valid encoding even when y - p would be.
-        bad = (ed25519.p + 1).to_bytes(32, "little")
-        self.assertFalse(ed25519.verify(bad, self.msg, self.sig))
+        bad = (P + 1).to_bytes(32, "little")
+        self.assertFalse(signing.verify_one(bad, self.msg, self.sig))
 
     def test_input_of_the_wrong_shape_is_a_no_not_an_exception(self):
         for pk, sig in ((self.pk[:31], self.sig), (self.pk, self.sig[:63]),
                         (self.pk + b"\x00", self.sig), (b"", b""),
                         ("not bytes", self.sig), (self.pk, None)):
-            self.assertFalse(ed25519.verify(pk, self.msg, sig))
+            self.assertFalse(signing.verify_one(pk, self.msg, sig))
 
     def test_round_trip_with_fresh_keys(self):
         for n in (0, 1, 100, 5000):
             sk, msg = os.urandom(32), os.urandom(n)
-            self.assertTrue(ed25519.verify(ed25519.public_key(sk), msg, ed25519.sign(sk, msg)))
+            self.assertTrue(signing.verify_one(signing.public_key(sk), msg, signing.sign(sk, msg)))
 
 
 # The eight points of small order on edwards25519, in canonical encoding (the
@@ -182,17 +188,10 @@ class SmallOrder(unittest.TestCase):
     checks too.
     """
 
-    def test_the_small_order_points_are_points(self):
-        # Otherwise the tests below would pass for the wrong reason.
-        for enc in SMALL_ORDER:
-            P = ed25519._decompress(enc)
-            self.assertIsNotNone(P, enc.hex())
-            self.assertTrue(ed25519._equal(ed25519._mul(8, P), ed25519._mul(0, P)), enc.hex())
-
     def test_the_identity_key_signs_nothing(self):
         forged = IDENTITY + bytes(32)
         for msg in (b"", b"any release at all", os.urandom(100)):
-            self.assertFalse(ed25519.verify(IDENTITY, msg, forged))
+            self.assertFalse(signing.verify_one(IDENTITY, msg, forged))
 
     def test_no_small_order_key_verifies_anything(self):
         msg = b"a release"
@@ -200,45 +199,36 @@ class SmallOrder(unittest.TestCase):
             for R in SMALL_ORDER:
                 for s in (0, 1):
                     sig = R + s.to_bytes(32, "little")
-                    self.assertFalse(ed25519.verify(A, msg, sig), (A.hex(), R.hex(), s))
+                    self.assertFalse(signing.verify_one(A, msg, sig), (A.hex(), R.hex(), s))
+
+    # Both made with the plain-Python Ed25519 this project used to carry
+    # (absh/ed25519.py, removed under K1), whose internals could build them.
+
+    # A' = A + T, T of order 2, for the key with seed bytes(range(32)): a key
+    # that is not of prime order. With h even, [h]T vanishes, so the holder of
+    # A's secret made this signature over b"a release", which satisfies the
+    # verification equation under A' - one key, two encodings. Only the
+    # prime-order check can refuse it.
+    MIXED_KEY = bytes.fromhex(
+        "ea5ef8400c31ef41e28f22e718b43f66981b29cf645af2a0e223799bedaace47")
+    MIXED_SIG = bytes.fromhex(
+        "c9a3f86aae465f0e56513864510f3997561fa2c9e85ea21dc2292309f3cd6022"
+        "c4e92aa99f5350f7747adf931c95f3d10a2c2dc87c346792f63ae0254b10610a")
+    # R = identity and s = h * a for the same seed's real key: the equation
+    # holds, but it is not a signature the RFC's signer would ever produce.
+    SMALL_R_SIG = bytes.fromhex(
+        "0100000000000000000000000000000000000000000000000000000000000000"
+        "f455b984c1aded952e529d7c6972589221f7502098a9baac47f82594d4c01a0e")
 
     def test_a_key_with_a_small_order_component_is_refused(self):
-        # A' = A + T, T of order 2: a key that is not of prime order. When h is
-        # even, [h]T vanishes, so the holder of A's secret can make a
-        # signature that verifies under A' too - one key, two encodings.
-        sk = bytes(range(32))
-        a, prefix = ed25519._expand(sk)
-        T = ed25519._decompress(SMALL_ORDER[1])
-        A2 = ed25519._compress(ed25519._add(ed25519._mul(a, ed25519.G), T))
-        msg = b"a release"
-        for r in range(1, 64):
-            R = ed25519._compress(ed25519._mul(r, ed25519.G))
-            h = ed25519._sha512_int(R + A2 + msg) % ed25519.L
-            if h % 2 == 0:
-                break
-        else:
-            self.fail("no even h in 63 tries")
-        s = (r + h * a) % ed25519.L
-        sig = R + s.to_bytes(32, "little")
-        # The equation holds, so only the prime-order check can refuse it.
-        lhs = ed25519._mul(s, ed25519.G)
-        rhs = ed25519._add(ed25519._decompress(R), ed25519._mul(h, ed25519._decompress(A2)))
-        self.assertTrue(ed25519._equal(lhs, rhs))
-        self.assertFalse(ed25519.verify(A2, msg, sig))
+        self.assertFalse(signing.is_valid_public_key(self.MIXED_KEY))
+        self.assertFalse(signing.verify_one(self.MIXED_KEY, b"a release", self.MIXED_SIG))
+        with self.assertRaises(signing.SignatureError):
+            signing.parse_pinned(f'KEYS = ["{signing.format_key(self.MIXED_KEY)}"]\n')
 
     def test_a_small_order_r_is_refused(self):
-        # With R = identity and s = h * a, the equation holds for a real key.
-        # Only the key's holder can make it, but it is not a signature the RFC's
-        # signer would ever produce, and libsodium refuses it.
-        sk = bytes(range(32))
-        a, _ = ed25519._expand(sk)
-        A = ed25519.public_key(sk)
-        msg = b"a release"
-        h = ed25519._sha512_int(IDENTITY + A + msg) % ed25519.L
-        sig = IDENTITY + ((h * a) % ed25519.L).to_bytes(32, "little")
-        lhs = ed25519._mul((h * a) % ed25519.L, ed25519.G)
-        self.assertTrue(ed25519._equal(lhs, ed25519._mul(h, ed25519._decompress(A))))
-        self.assertFalse(ed25519.verify(A, msg, sig))
+        A = signing.public_key(bytes(range(32)))
+        self.assertFalse(signing.verify_one(A, b"a release", self.SMALL_R_SIG))
 
     def test_a_pinned_small_order_key_is_an_error_not_a_key(self):
         # Refused when the trust list is read, so a bad line fails loudly
@@ -251,8 +241,8 @@ class SmallOrder(unittest.TestCase):
     def test_ordinary_keys_still_verify(self):
         for _ in range(8):
             sk, msg = os.urandom(32), os.urandom(40)
-            pk = ed25519.public_key(sk)
-            self.assertTrue(ed25519.verify(pk, msg, ed25519.sign(sk, msg)))
+            pk = signing.public_key(sk)
+            self.assertTrue(signing.verify_one(pk, msg, signing.sign(sk, msg)))
             self.assertEqual(signing.parse_pinned(f'KEYS = ["{signing.format_key(pk)}"]\n'), [pk])
 
 
@@ -294,11 +284,11 @@ class AgainstOpenSSL(unittest.TestCase):
                                       "-in", str(msgf)], check=True, capture_output=True,
                                      timeout=30).stdout
                 self.assertEqual(len(sig), 64)
-                self.assertTrue(ed25519.verify(pk, msg, sig), i)
-                self.assertFalse(ed25519.verify(pk, msg + b"!", sig), i)
+                self.assertTrue(signing.verify_one(pk, msg, sig), i)
+                self.assertFalse(signing.verify_one(pk, msg + b"!", sig), i)
                 bad = bytearray(sig)
                 bad[i] ^= 1
-                self.assertFalse(ed25519.verify(pk, msg, bytes(bad)), i)
+                self.assertFalse(signing.verify_one(pk, msg, bytes(bad)), i)
 
 
 class Manifest(unittest.TestCase):
@@ -338,7 +328,7 @@ class Signature(unittest.TestCase):
 
     def test_verifies_against_whichever_pinned_key_signed(self):
         sig = signing.sign_manifest([self.a, self.b], self.manifest).encode()
-        for keys in ([ed25519.public_key(self.a)], [ed25519.public_key(self.b)]):
+        for keys in ([signing.public_key(self.a)], [signing.public_key(self.b)]):
             self.assertIn(signing.verify(self.manifest, sig, keys),
                           {signing.key_id(k) for k in keys})
 
@@ -348,7 +338,7 @@ class Signature(unittest.TestCase):
             signing.verify(self.manifest, sig, [])
 
     def test_refuses_a_malformed_signature_file(self):
-        keys = [ed25519.public_key(self.a)]
+        keys = [signing.public_key(self.a)]
         for bad in (b"", b"ed25519 abc def\n", (signing.SIGNATURE_HEADER + "\n").encode(),
                     (signing.SIGNATURE_HEADER + "\nrsa abc def\n").encode(),
                     (signing.SIGNATURE_HEADER + "\ned25519 abc !!!\n").encode()):
@@ -364,7 +354,7 @@ class PinnedKeys(unittest.TestCase):
         return d / "release_keys.py"
 
     def test_reads_the_list(self):
-        pk = ed25519.public_key(os.urandom(32))
+        pk = signing.public_key(os.urandom(32))
         path = self.write(f'"""doc"""\nKEYS = [\n    "{signing.format_key(pk)}",  # someone\n]\n')
         self.assertEqual(signing.read_pinned(path), [pk])
 

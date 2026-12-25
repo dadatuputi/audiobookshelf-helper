@@ -1,0 +1,209 @@
+"""The helper's own Python environment (absh/runtime.py), without building one.
+
+A real build downloads from PyPI; tests/python/test_update_from_release.py
+does that, end to end. Here: which environment a copy wants, when one counts
+as ready, what a failed build leaves behind and says, and that a helper
+started on another Python moves into a ready environment and otherwise
+carries on where it is.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from absh import runtime  # noqa: E402
+
+
+class RuntimeCase(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="absh-rt-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        (self.root / "absh").mkdir()
+        shutil.copy2(ROOT / "absh" / "runtime.py", self.root / "absh" / "runtime.py")
+        (self.root / "absh" / "requirements.txt").write_bytes(b"pynacl==1 \\\n  --hash=sha256:00\n")
+
+    def fake_env(self, key=None, python=None):
+        """A built environment as far as anything but running it can tell."""
+        key = key or runtime.key_for(self.root)
+        env = runtime.env_base(self.root) / key
+        py = runtime.env_python(env)
+        py.parent.mkdir(parents=True)
+        if python:
+            py.write_text(python)
+            py.chmod(0o755)
+        else:
+            py.write_bytes(b"")
+        (env / runtime.STAMP).write_text(json.dumps({"key": key, "base": sys.executable}))
+        return env
+
+
+class Keys(RuntimeCase):
+    def test_one_environment_per_requirements_and_python(self):
+        a = runtime.key_for(self.root, (3, 12), "cpython")
+        self.assertEqual(a, runtime.key_for(self.root, (3, 12), "cpython"))
+        self.assertNotEqual(a, runtime.key_for(self.root, (3, 13), "cpython"))
+        (self.root / "absh" / "requirements.txt").write_bytes(b"pynacl==2\n")
+        self.assertNotEqual(a, runtime.key_for(self.root, (3, 12), "cpython"))
+
+    def test_line_endings_do_not_make_another_environment(self):
+        lf = runtime.key_for(self.root)
+        req = self.root / "absh" / "requirements.txt"
+        req.write_bytes(req.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(runtime.key_for(self.root), lf)
+
+    def test_no_requirements_no_environment(self):
+        (self.root / "absh" / "requirements.txt").unlink()
+        self.assertIsNone(runtime.key_for(self.root))
+        self.assertEqual(runtime.status(self.root)["state"], "missing")
+
+
+class Ready(RuntimeCase):
+    def test_ready_only_with_its_stamp_and_its_python(self):
+        self.assertIsNone(runtime.ready_env(self.root))
+        env = self.fake_env()
+        self.assertEqual(runtime.ready_env(self.root), env)
+        self.assertEqual(runtime.status(self.root)["state"], "ready")
+        runtime.env_python(env).unlink()          # the Python it came from went
+        self.assertIsNone(runtime.ready_env(self.root))
+
+    def test_a_half_built_environment_is_not_ready(self):
+        env = self.fake_env()
+        (env / runtime.STAMP).unlink()
+        self.assertIsNone(runtime.ready_env(self.root))
+
+    def test_another_requirements_files_environment_is_not_this_ones(self):
+        self.fake_env()
+        (self.root / "absh" / "requirements.txt").write_bytes(b"keyring==1\n")
+        self.assertIsNone(runtime.ready_env(self.root))
+
+
+class Fails(RuntimeCase):
+    def test_a_python_that_cannot_make_a_venv_says_what_to_install(self):
+        # A Debian Python without python3-venv: `-m venv` fails.
+        fake = self.root / "fakepy.py"
+        fake.write_text(textwrap.dedent("""\
+            import sys
+            if "-c" in sys.argv:
+                print(sys.implementation.name, *sys.version_info[:2])
+            else:
+                sys.exit("Error: ensurepip is not available")
+        """))
+        with mock.patch.object(runtime.subprocess, "run", side_effect=self.run_as(fake)):
+            with self.assertRaises(runtime.EnvError) as e:
+                runtime.build(self.root, base="python-under-test")
+        self.assertIn("python3-venv", str(e.exception))
+        st = runtime.status(self.root)
+        self.assertEqual(st["state"], "failed")
+        self.assertIn("ensurepip", st["reason"])
+        # Nothing half-built is left for a launcher to pick up, and no lock.
+        left = sorted(p.name for p in runtime.env_base(self.root).iterdir())
+        self.assertEqual(left, [runtime.LOG, runtime.FAILURE])
+
+    @staticmethod
+    def run_as(script):
+        real = subprocess.run
+
+        def run(argv, **kw):
+            return real([sys.executable, str(script), *map(str, argv[1:])], **kw)
+        return run
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.dict(os.environ)
+        p.start()
+        self.addCleanup(p.stop)
+        os.environ.pop("ABSH_ENV_BUILD", None)
+
+    def test_a_recent_failure_is_not_retried_in_the_background(self):
+        runtime._record_failure(self.root, runtime.key_for(self.root), "no network")
+        with mock.patch.object(runtime.subprocess, "Popen") as popen:
+            self.assertFalse(runtime.build_in_background(self.root))
+        popen.assert_not_called()
+
+    def test_an_old_failure_is(self):
+        runtime._record_failure(self.root, runtime.key_for(self.root), "no network")
+        old = time.time() - runtime.RETRY_AFTER - 1
+        data = json.loads((runtime.env_base(self.root) / runtime.FAILURE).read_text())
+        data["time"] = old
+        (runtime.env_base(self.root) / runtime.FAILURE).write_text(json.dumps(data))
+        with mock.patch.object(runtime.subprocess, "Popen") as popen:
+            self.assertTrue(runtime.build_in_background(self.root))
+        argv = popen.call_args.args[0]
+        self.assertEqual(argv[-2:], ["build", str(self.root)])
+        # Never on the browser's channel.
+        self.assertEqual(popen.call_args.kwargs["stdout"], subprocess.DEVNULL)
+
+    def test_a_running_build_is_not_started_twice(self):
+        runtime.env_base(self.root).mkdir()
+        (runtime.env_base(self.root) / runtime.LOCK).write_text("1")
+        self.assertEqual(runtime.status(self.root)["state"], "building")
+        with mock.patch.object(runtime.subprocess, "Popen") as popen:
+            self.assertFalse(runtime.build_in_background(self.root))
+        popen.assert_not_called()
+
+    def test_a_dead_builds_lock_is_taken_over(self):
+        runtime.env_base(self.root).mkdir()
+        lock = runtime.env_base(self.root) / runtime.LOCK
+        lock.write_text("1")
+        old = time.time() - runtime.STALE_LOCK - 1
+        os.utime(lock, (old, old))
+        self.assertIsNotNone(runtime._take_lock(self.root))
+
+
+@unittest.skipIf(os.name == "nt", "a shell script stands in for the environment's python")
+class Activates(RuntimeCase):
+    def run_activate(self, auto_build=False, extra_env=None):
+        code = (f"import sys; sys.path.insert(0, {str(self.root / 'absh')!r}); "
+                "import runtime; "
+                f"runtime.activate({str(self.root)!r}, argv=['host.py', 'arg 1'], "
+                f"auto_build={auto_build!r}); print('stayed')")
+        env = dict(os.environ)
+        env.pop(runtime._REEXEC, None)
+        env.pop("ABSH_ENV_BUILD", None)
+        env.update(extra_env or {})
+        return subprocess.run([sys.executable, "-c", code], capture_output=True,
+                              text=True, timeout=60, env=env)
+
+    def test_moves_into_a_ready_environment_with_the_same_arguments(self):
+        self.fake_env(python='#!/bin/sh\necho "in the environment: $*"\n')
+        p = self.run_activate()
+        self.assertEqual(p.stdout.strip(), "in the environment: host.py arg 1", p.stderr)
+
+    def test_carries_on_where_it_is_without_one(self):
+        with mock.patch.dict(os.environ, {}):
+            p = self.run_activate()
+        self.assertEqual(p.stdout.strip(), "stayed", p.stderr)
+
+    def test_never_loops(self):
+        self.fake_env(python='#!/bin/sh\necho "in the environment"\n')
+        p = self.run_activate(extra_env={runtime._REEXEC: "1"})
+        self.assertEqual(p.stdout.strip(), "stayed", p.stderr)
+
+    def test_starts_a_build_for_next_time(self):
+        # The build itself fails at once here (the requirements are fake, and
+        # no index is reachable); what matters is that it was started, apart
+        # from this process, and that this process did not wait for it.
+        p = self.run_activate(auto_build=True,
+                              extra_env={"PIP_NO_INDEX": "1", "PIP_FIND_LINKS": str(self.root)})
+        self.assertEqual(p.stdout.strip(), "stayed", p.stderr)
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            st = runtime.status(self.root)
+            if st["state"] == "failed":
+                break
+            time.sleep(0.5)
+        self.assertEqual(st["state"], "failed", st)
+        self.assertTrue((runtime.env_base(self.root) / runtime.LOG).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,7 +4,8 @@ The store-rejection this guards against is silent and slow: a zip whose
 manifest sits one directory down is refused at upload with a message that
 never mentions nesting.
 """
-import importlib.util, json, os, shutil, sys, tempfile, unittest, zipfile
+import importlib.util
+import io, json, os, shutil, sys, tempfile, unittest, zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -123,7 +124,8 @@ class TestNativeArchive(PackageBase):
             body = json.dumps({"cmd": "ping"}).encode()
             p = subprocess.run([sys.executable, str(out / "absh_host.py")],
                                input=struct.pack("<I", len(body)) + body,
-                               capture_output=True, timeout=60)
+                               capture_output=True, timeout=60,
+                               env=dict(os.environ, ABSH_ENV_BUILD="off"))
             self.assertEqual(p.returncode, 0, p.stderr.decode()[:400])
             n = struct.unpack("<I", p.stdout[:4])[0]
             self.assertTrue(json.loads(p.stdout[4:4 + n])["ok"])
@@ -166,7 +168,8 @@ class TestReleaseInstallsItself(PackageBase):
         self.home = self.tmp / "home"
         self.home.mkdir()
         self.env = {k: v for k, v in os.environ.items()
-                    if not k.startswith("XDG_")} | {"HOME": str(self.home)}
+                    if not k.startswith("XDG_")} | {"HOME": str(self.home),
+                                                    "ABSH_ENV_BUILD": "off"}
 
     def unzip(self):
         dl = self.tmp / "Downloads" / "app"
@@ -191,7 +194,8 @@ class TestReleaseInstallsItself(PackageBase):
         body = json.dumps({"cmd": "ping"}).encode()
         p = subprocess.run([launcher], input=struct.pack("<I", len(body)) + body,
                            capture_output=True, timeout=60,
-                           env={"PATH": "/nonexistent", "HOME": str(self.home)})
+                           env={"PATH": "/nonexistent", "HOME": str(self.home),
+                                "ABSH_ENV_BUILD": "off"})
         self.assertEqual(p.returncode, 0, p.stderr.decode()[:400])
         n = struct.unpack("<I", p.stdout[:4])[0]
         return json.loads(p.stdout[4:4 + n])
@@ -258,7 +262,10 @@ class TestPlacedOnEveryOS(PackageBase):
         spec.loader.exec_module(self.inst)
         env = {"HOME": str(self.tmp / "home"), "USERPROFILE": str(self.tmp / "home"),
                "LOCALAPPDATA": str(self.tmp / "local"),
-               "XDG_DATA_HOME": str(self.tmp / "share")}
+               "XDG_DATA_HOME": str(self.tmp / "share"),
+               # A placed copy that starts would build its environment in the
+               # background, downloading from PyPI into a folder about to go.
+               "ABSH_ENV_BUILD": "off"}
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -342,6 +349,60 @@ class TestPlacedOnEveryOS(PackageBase):
         self.assertFalse(host.parent.with_name(host.parent.name + ".new").exists())
 
 
+    def fake_env(self, home):
+        """An environment as absh/runtime.py leaves one: built under the
+        app home, named by `current`."""
+        env = home / "absh-venv" / "0123456789abcdef"
+        (env / "lib").mkdir(parents=True)
+        (env / "lib" / "marker").write_text("built")
+        (home / "absh-venv" / "current").write_text("0123456789abcdef\n")
+        return env
+
+    def test_a_reinstall_keeps_the_environment(self):
+        host = self.inst.place(dry=False)
+        env = self.fake_env(host.parent)
+        self.assertEqual(self.inst.place(dry=False), host)
+        self.assertEqual((env / "lib" / "marker").read_text(), "built")
+        self.assertTrue((host.parent / "absh-venv" / "current").is_file())
+
+    def test_a_reinstall_by_copying_over_keeps_the_environment_too(self):
+        host = self.inst.place(dry=False)
+        env = self.fake_env(host.parent)
+        with mock.patch.object(Path, "rename", side_effect=PermissionError("in use")):
+            self.inst.place(dry=False)
+        self.assertEqual((env / "lib" / "marker").read_text(), "built")
+
+    @unittest.skipIf(os.name == "nt", "a shell script stands in for the environment's python")
+    def test_the_launcher_runs_the_environment_current_names(self):
+        import subprocess
+        host = self.inst.place(dry=False)
+        env = self.fake_env(host.parent)
+        launcher = self.launcher_for(host)
+        (env / "bin").mkdir()
+        (env / "bin" / "python").write_text('#!/bin/sh\necho "environment $1"\n')
+        (env / "bin" / "python").chmod(0o755)
+        p = subprocess.run([str(launcher)], capture_output=True, timeout=60, text=True)
+        self.assertEqual(p.stdout.strip(), f"environment {host}")
+        # A name runtime.py could not have written is ignored, and so is a
+        # pointer at nothing: the Python install.py ran with starts the helper.
+        for bad in ("../../tmp\n", "fedcba9876543210\n"):
+            (host.parent / "absh-venv" / "current").write_text(bad)
+            p = subprocess.run([str(launcher)], input=b"", capture_output=True, timeout=60)
+            self.assertNotIn(b"environment", p.stdout)
+            self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_the_installer_does_not_fail_when_the_environment_cannot_be_built(self):
+        host = self.inst.place(dry=False)
+        rt = self.inst._runtime(host.parent)
+        os.environ.pop("ABSH_ENV_BUILD")
+        with mock.patch.object(self.inst, "_runtime", return_value=rt), \
+                mock.patch.object(rt, "build", side_effect=rt.EnvError("no network")), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertFalse(self.inst.build_env(host, dry=False))
+        self.assertIn("no network", out.getvalue())
+        self.assertIn("keeps the API key in its config file", out.getvalue().replace("\n  ", " "))
+
+
 class TestManifest(PackageBase):
     """SHA256SUMS is what the maintainer signs and `absh update` checks."""
 
@@ -359,7 +420,7 @@ class TestManifest(PackageBase):
         # Without these an installed copy cannot check the update after it.
         with zipfile.ZipFile(self.find("native")) as z:
             names = set(z.namelist())
-        for f in ("absh/ed25519.py", "absh/signing.py", "absh/release_keys.py"):
+        for f in ("absh/signing.py", "absh/requirements.txt", "absh/release_keys.py"):
             self.assertIn(f, names)
 
 

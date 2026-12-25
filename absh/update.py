@@ -201,11 +201,35 @@ def refuse_reason(root=None):
                 "update from; install a release first")
     if not os.access(root, os.W_OK):
         return f"{root} is not writable by you"
+    if not signing.available():
+        # First: without the library the key list cannot be read either,
+        # and "cannot read the signing keys" would send someone to the
+        # wrong fix.
+        return _no_verifier(root)
     try:
         trusted_keys(root)
     except UpdateError as e:
         return str(e)
     return None
+
+
+def _no_verifier(root):
+    """Why this copy cannot check a signature yet, and what happens next."""
+    from . import runtime
+    st = runtime.status(root)
+    lead = ("this copy cannot check a release's signature yet, so it will not "
+            "install one: the library that does (PyNaCl) lives in the helper's "
+            "own Python environment, ")
+    if st["state"] == "building":
+        return lead + "which is being set up now. Try again in a minute."
+    if st["state"] == "ready":
+        return lead + ("which is ready; restart the browser (or run this from the "
+                       "installed copy) so the helper starts in it.")
+    if st["state"] == "failed":
+        return lead + (f"which could not be set up: {st.get('reason')}. Fix that, "
+                       "or run install.py from the latest release again.")
+    return lead + ("which is not set up. It is built when the helper starts; "
+                   "or run install.py from the latest release again.")
 
 
 def trusted_keys(root=None):
@@ -473,6 +497,24 @@ def _apply(tag, root, on_step):
         made = sorted({d for p in _files_in(new) for d in p.parents
                        if d != Path(".") and not (root / d).is_dir()})
 
+        from . import runtime
+        pointer = runtime.env_base(root) / runtime.POINTER
+        try:
+            pointed = pointer.read_text(encoding="utf-8")
+        except OSError:
+            pointed = None
+        if not (new / "absh" / "runtime.py").is_file():
+            # A release from before the keychain reads its key from the file
+            # only. Going back to one (--tag) must not leave it without a key.
+            from . import config as config_mod
+            try:
+                if config_mod.export_key_to_file():
+                    on_step("moved the API key from the system keychain back to "
+                            "the config file, where this release looks for it")
+            except OSError as e:
+                raise UpdateError(f"could not move the API key back to the config "
+                                  f"file for {rel['tag']}: {e}", reason="key")
+
         on_step(f"replacing {current} with {rel['tag']}")
         try:
             _put(new, root)
@@ -493,8 +535,14 @@ def _apply(tag, root, on_step):
                 keep_work = True
             raise
         else:
-            problem = _self_check(root)
+            problem = _prepare_env(root, on_step) or _self_check(root)
         if problem:
+            if pointed is not None:
+                # The launcher goes back to the environment the old files use.
+                try:
+                    runtime._write_atomic(pointer, pointed)
+                except OSError:
+                    pass
             try:
                 _restore(backup, root, added, made)
             except OSError as e:
@@ -513,6 +561,33 @@ def _apply(tag, root, on_step):
 
     return {"updated": True, "current": current, "latest": rel["tag"],
             "prerelease": rel["prerelease"]}
+
+
+def _prepare_env(root, on_step, timeout=None):
+    """Build the new version's Python environment, by the new version's own
+    absh/runtime.py, before the self-check runs in it. None, or the problem
+    that rolls the update back - a version whose dependencies cannot be
+    installed is not one to leave in place. Usually nothing to do: the
+    environment is per requirements file, and most releases keep it."""
+    from . import runtime
+    script = root / "absh" / "runtime.py"
+    if not script.is_file() or not runtime.requirements(root).is_file():
+        return None
+    on_step("setting up the helper's Python environment")
+    try:
+        p = subprocess.run(
+            [runtime.base_python(), "-I", str(script), "build", str(root)],
+            stdin=subprocess.DEVNULL, capture_output=True,
+            timeout=timeout or runtime.BUILD_TIMEOUT + 60)
+    except subprocess.TimeoutExpired:
+        return "the new version's Python environment took too long to set up"
+    except OSError as e:
+        return f"could not set up the new version's Python environment ({e})"
+    if p.returncode != 0:
+        said = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        return said[-1] if said else (
+            f"the new version's Python environment was not set up (exit {p.returncode})")
+    return None
 
 
 def _files_in(base):

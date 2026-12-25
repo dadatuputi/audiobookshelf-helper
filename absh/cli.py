@@ -202,6 +202,10 @@ def cmd_config(args, cfg):
         print(f"wrote {p}")
     for k, v in sorted(config_mod.redacted(cfg).items()):
         print(f"  {k:16s} {v}")
+    where, why = config_mod.key_storage(args.config)
+    if where != "none":
+        print(paint(f"  (the API key is kept in {_KEY_PLACES[where]}"
+                    + (f": {why}" if why and where == "file" else "") + ")", DIM))
     if not changed:
         print(f"\n({config_mod.config_path(args.config)})")
     return 0
@@ -429,11 +433,33 @@ def cmd_rm(args, cfg):
     return show_report(rep, "remove")
 
 
+_KEY_PLACES = {"keychain": "the system keychain", "file": "the config file"}
+
+
 def cmd_doctor(args, cfg):
     """Check every moving part and say which one is broken."""
+    from . import runtime, signing
     ok = True
     print(f"config      {config_mod.config_path(args.config)}")
+    where, why = config_mod.key_storage(args.config)
+    if where == "keychain" and why:
+        print(f"api key     {paint('in the system keychain, NOT READABLE here', RED)}"
+              f"\n            {why}")
+        ok = False
+    elif where != "none":
+        print(f"api key     in {_KEY_PLACES[where]}"
+              + (paint(f" ({why})", DIM) if why else ""))
     print(f"tags        {tags_mod.available()}")
+    env = runtime.status()
+    line = {"ready": paint("ready", GREEN), "building": paint("being built", YELLOW),
+            "failed": paint("COULD NOT BE BUILT", RED),
+            "missing": paint("not built", YELLOW)}[env["state"]]
+    print(f"python env  {line}  {env.get('env') or ''}".rstrip())
+    if env.get("reason"):
+        print(paint(f"            {env['reason']}", DIM))
+    if not signing.available():
+        print(paint("            without it, release signatures cannot be checked, "
+                    "so `absh update` will not install anything", YELLOW))
 
     if cfg.get("devicePath"):
         mounted = Path(cfg["devicePath"]).is_dir()
@@ -612,4 +638,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Into the helper's own environment, if it has one ready: `python3 -m
+    # absh.cli` in the installed copy, as the README says, starts on the
+    # system's Python. See absh/runtime.py.
+    from absh import runtime
+    runtime.activate(argv=["-m", "absh.cli", *sys.argv[1:]])
     sys.exit(main())

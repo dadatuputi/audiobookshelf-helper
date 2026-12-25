@@ -2,7 +2,8 @@
 # see each batch together. The workflows pin actions by commit SHA with the
 # tag in a comment; Dependabot updates both. npm covers the dev and test
 # tooling in package.json; pip covers the hash-pinned tools CI installs
-# (.github/ci-tools). The helper itself is standard-library Python.
+# (.github/ci-tools) and the helper's own dependencies (absh/requirements.txt,
+# installed into its environment by absh/runtime.py).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -40,4 +41,16 @@ updates:
       default-days: 7
     groups:
       ci-tools:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /absh
+    schedule:
+      interval: weekly
+    # New releases wait a week before a version update PR, so a
+    # compromised release is likelier to be caught and pulled first.
+    # Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      helper:
         patterns: ["*"]

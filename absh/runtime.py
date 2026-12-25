@@ -1,0 +1,495 @@
+"""The helper's own Python environment: where it is, whether it is ready, and
+building it.
+
+The helper's dependencies (absh/requirements.txt: PyNaCl for release
+signatures, keyring for the API key) are installed into a virtual environment
+of its own, under the install, from that file's version and sha256 pins
+(`pip install --require-hashes`). Nothing is installed into the Python the
+helper was installed with, and nothing it brings can shadow a dependency.
+
+    <install>/absh-venv/<key>/        one environment per requirements file
+                                      and Python version
+    <install>/absh-venv/current       the <key> the launcher should run
+
+One per key, not one environment changed in place, because an update that
+changes the requirements has to build the next environment while the helper
+is running from the current one: Windows will not replace a loaded .pyd or
+rename a folder a running python.exe lives in. A new key gets a new folder,
+`current` moves to it once it is complete, and the old one is removed when
+nothing is using it.
+
+Who builds it:
+  - install.py, during the install, in the foreground.
+  - `absh update`, after swapping the files and before the self-check, so an
+    update whose environment cannot be built is put back.
+  - The helper itself, in a detached process, when it starts without a ready
+    environment: after an update from a release that predates this file (its
+    updater knows nothing of environments), after the Python it was built
+    with goes away, or when an install could not build one.
+
+Until one is ready the helper runs on the Python it was started with, and
+does without: the API key stays in the config file (absh/config.py), and
+`absh update` refuses with the reason (absh/signing.py), because a release
+it cannot check is a release it will not install.
+
+Standard library only, and no imports from the rest of the package:
+absh_host.py and install.py load this before the environment exists, and run
+it as a script to build one.
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ENV_DIR = "absh-venv"
+POINTER = "current"
+STAMP = "absh-ready.json"
+FAILURE = "last-failure.json"
+LOG = "build.log"
+LOCK = "build.lock"
+
+# A build that failed is not tried again by the helper on its own until this
+# has passed, so a machine with no network does not start pip on every
+# request. The installer and `absh update` always try.
+RETRY_AFTER = 6 * 3600
+# A lock older than this belongs to a build that died.
+STALE_LOCK = 20 * 60
+BUILD_TIMEOUT = 15 * 60
+
+# Set in the process this module re-executes into, so a mistake here can
+# never loop.
+_REEXEC = "ABSH_RUNTIME_REEXEC"
+
+
+class EnvError(Exception):
+    """Why the environment could not be built, in words a person can act on."""
+
+
+def install_root():
+    """The folder holding absh_host.py and the absh package."""
+    return Path(__file__).resolve().parent.parent
+
+
+def requirements(root):
+    return Path(root) / "absh" / "requirements.txt"
+
+
+def env_base(root):
+    return Path(root) / ENV_DIR
+
+
+def key_for(root, version=None, implementation=None):
+    """Which environment the given Python wants: a hash of the requirements
+    file and the interpreter's major.minor. None without a requirements file
+    (a release from before this module, or a damaged install)."""
+    try:
+        data = requirements(root).read_bytes()
+    except OSError:
+        return None
+    version = version or sys.version_info[:2]
+    implementation = implementation or sys.implementation.name
+    h = hashlib.sha256()
+    h.update(f"{implementation}-{version[0]}.{version[1]}\n".encode("ascii"))
+    # Line endings normalised, so a checkout on Windows with autocrlf names
+    # the same environment as the release archive.
+    h.update(data.replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def env_python(env):
+    env = Path(env)
+    if os.name == "nt":
+        return env / "Scripts" / "python.exe"
+    return env / "bin" / "python"
+
+
+def _stamp(env):
+    try:
+        data = json.loads((Path(env) / STAMP).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def ready_env(root, key=None):
+    """The ready environment for this Python, or None.
+
+    Ready means built to the end (the stamp is written last) for this key,
+    and its interpreter is still there - a venv's python is a link to the
+    one it was made from, and that one can be uninstalled under it.
+    """
+    key = key or key_for(root)
+    if not key:
+        return None
+    env = env_base(root) / key
+    stamp = _stamp(env)
+    if not stamp or stamp.get("key") != key:
+        return None
+    if not env_python(env).exists():
+        return None
+    return env
+
+
+def running_in(env):
+    try:
+        return Path(sys.prefix).resolve() == Path(env).resolve()
+    except OSError:
+        return False
+
+
+def base_python():
+    """The interpreter to build an environment from.
+
+    Not an environment's own python: on POSIX that is a link to the real
+    one, and an environment made from it would break when its parent is
+    removed. Inside an environment this module built, the stamp says which
+    interpreter it came from; elsewhere it is the one running.
+    """
+    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
+        stamp = _stamp(sys.prefix)
+        if stamp and stamp.get("base") and Path(stamp["base"]).exists():
+            return stamp["base"]
+        base = getattr(sys, "_base_executable", None)
+        if base and Path(base).exists() and Path(base).parent.parent != Path(sys.prefix):
+            return base
+        return os.path.realpath(sys.executable)
+    return sys.executable
+
+
+# ------------------------------------------------------------------ state
+def last_failure(root):
+    try:
+        data = json.loads((env_base(root) / FAILURE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _record_failure(root, key, reason):
+    base = env_base(root)
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        _write_atomic(base / FAILURE, json.dumps(
+            {"key": key, "time": time.time(), "reason": reason}) + "\n")
+    except OSError:
+        pass
+
+
+def _building(root):
+    lock = env_base(root) / LOCK
+    try:
+        age = time.time() - lock.stat().st_mtime
+    except OSError:
+        return False
+    return age < STALE_LOCK
+
+
+def status(root=None):
+    """{"state": ready | building | missing | failed, ...} for doctor and ping.
+
+    "missing" with no reason is the normal state of a git checkout, whose
+    dependencies are the developer's own environment's business.
+    """
+    root = Path(root or install_root())
+    key = key_for(root)
+    out = {"python": sys.executable}
+    if not key:
+        return {**out, "state": "missing",
+                "reason": "this copy has no absh/requirements.txt"}
+    env = ready_env(root, key)
+    if env:
+        return {**out, "state": "ready", "env": str(env), "active": running_in(env)}
+    if _building(root):
+        return {**out, "state": "building"}
+    fail = last_failure(root)
+    if fail and fail.get("key") == key:
+        return {**out, "state": "failed", "reason": fail.get("reason") or "unknown"}
+    return {**out, "state": "missing"}
+
+
+# ------------------------------------------------------------------ build
+def _write_atomic(path, text):
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def _take_lock(root):
+    base = env_base(root)
+    base.mkdir(parents=True, exist_ok=True)
+    lock = base / LOCK
+    for _ in range(2):
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            if _building(root):
+                return None
+            try:
+                lock.unlink()                   # stale: its builder died
+            except OSError:
+                return None
+            continue
+        os.write(fd, str(os.getpid()).encode("ascii"))
+        os.close(fd)
+        return lock
+    return None
+
+
+def _run(argv, log, timeout):
+    """Run one build step; its output goes to the log, its failure to an
+    EnvError naming the step and the last thing it said."""
+    log.write(f"$ {' '.join(str(a) for a in argv)}\n")
+    log.flush()
+    try:
+        p = subprocess.run([str(a) for a in argv], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise EnvError(f"{Path(str(argv[0])).name} {argv[1]} {argv[2]} took longer "
+                       f"than {timeout // 60} minutes")
+    except OSError as e:
+        raise EnvError(f"could not run {argv[0]}: {e}")
+    text = p.stdout.decode("utf-8", "replace")
+    log.write(text)
+    log.flush()
+    if p.returncode != 0:
+        last = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        raise EnvError(last[-1][:300] if last else f"exit status {p.returncode}")
+    return text
+
+
+def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
+    """Make the environment for `base` ready, and point the launcher at it.
+
+    Returns its path. Raises EnvError with the reason if it cannot, or if
+    another build is already running. Built in a folder of its own and
+    renamed into place only when complete, so a build that fails or is cut
+    off leaves nothing a launcher would pick up.
+    """
+    root = Path(root or install_root())
+    base = base or base_python()
+    try:
+        probe = subprocess.run(
+            [str(base), "-c", "import sys; print(sys.implementation.name, "
+                              "sys.version_info[0], sys.version_info[1])"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise EnvError(f"could not run {base}: {e}")
+    try:
+        impl, major, minor = probe.stdout.decode().split()
+        version = (int(major), int(minor))
+    except ValueError:
+        raise EnvError(f"{base} did not run")
+    key = key_for(root, version, impl)
+    if not key:
+        raise EnvError(f"{requirements(root)} is missing")
+    env = ready_env(root, key)
+    if env and not force:
+        _point(root, key)
+        return env
+
+    lock = _take_lock(root)
+    deadline = time.time() + timeout
+    while lock is None and time.time() < deadline:
+        # Another build - the helper's own, in the background - is running.
+        # Wait for it rather than fail; it may be building this very key.
+        time.sleep(2)
+        env = ready_env(root, key)
+        if env and not force:
+            _point(root, key)
+            return env
+        lock = _take_lock(root)
+    if lock is None:
+        raise EnvError("another build of the helper's Python environment is running")
+    work = env_base(root) / f".{key}.{os.getpid()}.tmp"
+    try:
+        with open(env_base(root) / LOG, "w", encoding="utf-8") as log:
+            shutil.rmtree(work, ignore_errors=True)
+            try:
+                _run([base, "-m", "venv", work], log, 300)
+            except EnvError as e:
+                raise EnvError(
+                    f"Python could not create a virtual environment ({e}). On "
+                    "Debian and Ubuntu, install the python3-venv package "
+                    "(sudo apt install python3-venv), then restart the browser")
+            py = env_python(work)
+            # Only binaries, only what the file lists, only with the hashes it
+            # names: nothing is compiled on this machine and nothing is
+            # resolved here that was not resolved and reviewed in the repo.
+            _run([py, "-m", "pip", "install", "--disable-pip-version-check",
+                  "--no-input", "--no-deps", "--require-hashes",
+                  "--only-binary=:all:", "-r", requirements(root)], log, timeout)
+            _run([py, "-c", "import nacl.signing, keyring"], log, 120)
+            _write_atomic(work / STAMP, json.dumps({
+                "key": key, "base": str(base), "python": f"{version[0]}.{version[1]}",
+                "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }, indent=2) + "\n")
+        try:
+            previous = (env_base(root) / POINTER).read_text(encoding="utf-8").strip()
+        except OSError:
+            previous = None
+        final = env_base(root) / key
+        if final.exists():
+            shutil.rmtree(final, ignore_errors=True)
+        try:
+            os.replace(work, final)
+        except OSError as e:
+            raise EnvError(f"could not move the new environment into place: {e}")
+        _point(root, key)
+        try:
+            (env_base(root) / FAILURE).unlink()
+        except OSError:
+            pass
+        # The one the launcher ran until now stays a generation: a command
+        # line or TUI started from it may still be importing from it.
+        _tidy(root, keep={key, previous})
+        return final
+    except EnvError as e:
+        _record_failure(root, key, str(e))
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
+def _point(root, key):
+    _write_atomic(env_base(root) / POINTER, key + "\n")
+
+
+def _tidy(root, keep):
+    """Remove environments nothing points at. One a running helper still
+    uses cannot be removed on Windows; it goes next time."""
+    for p in env_base(root).iterdir():
+        if p.is_dir() and not p.name.startswith(".") and p.name not in keep \
+                and not running_in(p):
+            shutil.rmtree(p, ignore_errors=True)
+
+
+# --------------------------------------------------------------- starting
+def build_in_background(root=None, base=None):
+    """Start a build that outlives this process, unless one is running or
+    one failed recently for the same requirements. Returns whether it
+    started. Its output goes to absh-venv/build.log, never to this
+    process's stdout, which is the browser's channel."""
+    root = Path(root or install_root())
+    if os.environ.get("ABSH_ENV_BUILD", "").lower() in ("off", "0", "no"):
+        return False                            # tests; or an environment kept by hand
+    key = key_for(root)
+    if not key or _building(root):
+        return False
+    fail = last_failure(root)
+    if fail and fail.get("key") == key and time.time() - float(fail.get("time") or 0) < RETRY_AFTER:
+        return False
+    try:
+        env_base(root).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
+    argv = [str(base or base_python()), "-I", str(Path(__file__).resolve()), "build", str(root)]
+    kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL, close_fds=True, cwd=str(root))
+    if os.name == "nt":
+        flags = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                 | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        # Out of the browser's job object where it allows that, so closing
+        # the browser does not cut the build off half way.
+        breakaway = 0x01000000                  # CREATE_BREAKAWAY_FROM_JOB
+        try:
+            subprocess.Popen(argv, creationflags=flags | breakaway, **kw)
+            return True
+        except OSError:
+            pass
+        try:
+            subprocess.Popen(argv, creationflags=flags, **kw)
+            return True
+        except OSError:
+            return False
+    try:
+        subprocess.Popen(argv, start_new_session=True, **kw)
+        return True
+    except OSError:
+        return False
+
+
+def activate(root=None, argv=None, auto_build=False):
+    """Run the rest of this program in the helper's environment.
+
+    Called first thing by absh_host.py and `python -m absh.cli`, before
+    anything that may need a dependency is imported. If this process is
+    already in the ready environment, nothing happens. If another Python
+    started it - an older launcher, or `python3 -m absh.cli` as the README
+    says - and the environment is ready, this re-executes in it with the
+    same arguments and standard streams. Otherwise the program carries on
+    where it is, without the dependencies, and with auto_build a build is
+    started in the background for next time.
+
+    `argv` is what to run after the interpreter: [script, *args] or
+    ["-m", "absh.cli", *args].
+    """
+    root = Path(root or install_root())
+    # Taken out as it is read, so what this process starts - the update's
+    # self-check - chooses its environment for itself.
+    if os.environ.pop(_REEXEC, None):
+        return
+    env = ready_env(root)
+    if env is None:
+        if auto_build and not (root / ".git").exists():
+            build_in_background(root)
+        return
+    if running_in(env):
+        return
+    argv = list(argv if argv is not None else sys.argv)
+    cmd = [str(env_python(env)), *argv]
+    child_env = dict(os.environ, **{_REEXEC: "1"})
+    # `-m absh.cli` has to find the package wherever it was run from.
+    child_env["PYTHONPATH"] = os.pathsep.join(
+        [str(root)] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []))
+    if os.name == "nt":
+        # Windows has no exec: os.execv starts a new process and ends this
+        # one, and a browser watching this process would see its helper
+        # exit. So wait for the child, which has this process's standard
+        # handles, and leave with its status.
+        try:
+            rc = subprocess.call(cmd, env=child_env)
+        except OSError:
+            return
+        sys.stdout.flush()
+        os._exit(rc)
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.execve(cmd[0], cmd, child_env)
+    except OSError:
+        return                                  # carry on where we are
+
+
+def main(argv=None):
+    """python3 absh/runtime.py build [ROOT] | status [ROOT]"""
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] not in ("build", "status"):
+        print(main.__doc__, file=sys.stderr)
+        return 2
+    root = Path(argv[1]) if len(argv) > 1 else install_root()
+    if argv[0] == "status":
+        print(json.dumps(status(root), indent=2))
+        return 0
+    try:
+        env = build(root, base=sys.executable)
+    except EnvError as e:
+        print(f"the helper's Python environment was not built: {e}", file=sys.stderr)
+        return 1
+    print(env)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

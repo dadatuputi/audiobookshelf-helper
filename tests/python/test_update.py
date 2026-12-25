@@ -36,7 +36,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from absh import ed25519, signing  # noqa: E402
+from absh import signing  # noqa: E402
 from absh import update as U  # noqa: E402
 
 # Throwaway keys. TRUSTED is what a test install pins by default; OTHER is
@@ -45,7 +45,7 @@ TRUSTED, OTHER, NEXT = os.urandom(32), os.urandom(32), os.urandom(32)
 
 
 def pin_line(*secrets):
-    return [signing.format_key(ed25519.public_key(s)) for s in secrets]
+    return [signing.format_key(signing.public_key(s)) for s in secrets]
 
 
 def build_native_zip(dest: Path, release: str, break_host=False, escape=False,
@@ -251,7 +251,7 @@ class Reads(UpdateCase):
     def test_trusted_keys_come_from_the_installation_on_disk(self):
         self.pin(self.root, TRUSTED, NEXT)
         self.assertEqual(U.trusted_keys(self.root),
-                         [ed25519.public_key(TRUSTED), ed25519.public_key(NEXT)])
+                         [signing.public_key(TRUSTED), signing.public_key(NEXT)])
 
 
 # Whether "this directory is read-only" is a thing that can be arranged here,
@@ -356,15 +356,15 @@ class RefusesWithoutProvenance(UpdateCase):
     def test_a_signature_by_a_key_this_copy_does_not_pin(self):
         self.publish("v1.0.0-alpha.2", self.sign(self.release(), OTHER))
         why = self.assertRefused("does not trust")
-        self.assertIn(signing.key_id(ed25519.public_key(OTHER)), why)
+        self.assertIn(signing.key_id(signing.public_key(OTHER)), why)
 
     def test_a_signature_that_borrows_a_pinned_keys_id(self):
         # The id on the line only says which key to try; claiming the trusted
         # key's id with another key's signature is still a forgery.
         assets = self.sign(self.release(), OTHER)
         assets[signing.SIGNATURE_NAME] = assets[signing.SIGNATURE_NAME].replace(
-            signing.key_id(ed25519.public_key(OTHER)).encode(),
-            signing.key_id(ed25519.public_key(TRUSTED)).encode())
+            signing.key_id(signing.public_key(OTHER)).encode(),
+            signing.key_id(signing.public_key(TRUSTED)).encode())
         self.publish("v1.0.0-alpha.2", assets)
         self.assertRefused("has been altered")
 
@@ -755,6 +755,71 @@ class RollsBackNewDirectories(UpdateCase):
         self.assertFalse(new_dir.exists())
         self.assertFalse((root / "absh" / "__pycache__").exists())
         self.assertTrue((root / "keep").is_dir())
+
+
+class Environment(UpdateCase):
+    """The helper's own Python environment (absh/runtime.py) and the update."""
+
+    def failing_runtime(self, pointer_to=None):
+        """This checkout's runtime.py, except that building fails as pip does
+        when it cannot install a pinned dependency - after moving `current`,
+        if asked, the way a build that got further would."""
+        src = (ROOT / "absh" / "runtime.py").read_text(encoding="utf-8")
+        tail = 'if __name__ == "__main__":\n    sys.exit(main())\n'
+        self.assertIn(tail, src)
+        move = (f"    (Path(sys.argv[2]) / ENV_DIR).mkdir(exist_ok=True)\n"
+                f"    (Path(sys.argv[2]) / ENV_DIR / POINTER).write_text({pointer_to!r})\n"
+                if pointer_to else "")
+        return src.replace(tail, 'if __name__ == "__main__":\n' + move +
+                           '    sys.exit("ERROR: no matching distribution for pynacl")\n')
+
+    def test_refuses_when_it_cannot_check_a_signature(self):
+        # No PyNaCl: nothing weaker is tried in its place.
+        with mock.patch.object(signing, "available", return_value=False):
+            why = U.refuse_reason(self.root)
+        self.assertIn("PyNaCl", why)
+        self.assertIn("will not install", why)
+
+    def test_puts_the_old_version_back_when_the_new_environment_cannot_be_built(self):
+        pointer = self.root / "absh-venv" / "current"
+        pointer.parent.mkdir()
+        pointer.write_text("0123456789abcdef\n")
+        self.serve("v1.0.0-alpha.2", drop="absh/runtime.py", extra={
+            "absh/runtime.py": self.failing_runtime(pointer_to="feedfacefeedface\n"),
+            "absh/requirements.txt": "pynacl==0 --hash=sha256:" + "0" * 64 + "\n"})
+        with self.assertRaises(U.UpdateError) as e:
+            U.apply(root=self.root)
+        self.assertIn("no matching distribution for pynacl", str(e.exception))
+        self.assertIn("put the previous version back", str(e.exception))
+        self.assertEqual(U.installed_release(self.root), "1.0.0-alpha.1")
+        self.assertFalse((self.root / "absh" / "requirements.txt").exists())
+        # The launcher is pointed back at the environment the old files use.
+        self.assertEqual(pointer.read_text(), "0123456789abcdef\n")
+        self.assertIsNone(U._self_check(self.root))
+
+    def test_a_release_without_requirements_builds_nothing(self):
+        self.serve("v1.0.0-alpha.2")
+        with mock.patch.object(U.subprocess, "run", wraps=U.subprocess.run) as run:
+            self.assertTrue(U.apply(root=self.root)["updated"])
+        self.assertFalse(any("runtime.py" in " ".join(map(str, c.args[0]))
+                             for c in run.call_args_list))
+
+    def test_going_back_before_the_keychain_puts_the_key_in_the_file(self):
+        # A release with no absh/runtime.py reads the key from the file only.
+        self.serve("v1.0.0-alpha.2", drop="absh/runtime.py")
+        from absh import config as config_mod
+        with mock.patch.object(config_mod, "export_key_to_file", return_value=True) as ex:
+            steps = []
+            self.assertTrue(U.apply(root=self.root, on_step=steps.append)["updated"])
+        ex.assert_called_once_with()
+        self.assertTrue(any("back to the config file" in m for m in steps), steps)
+
+    def test_a_release_with_the_keychain_leaves_the_key_where_it_is(self):
+        self.serve("v1.0.0-alpha.2")
+        from absh import config as config_mod
+        with mock.patch.object(config_mod, "export_key_to_file") as ex:
+            U.apply(root=self.root)
+        ex.assert_not_called()
 
 
 class ComparesBytes(unittest.TestCase):

@@ -104,9 +104,22 @@ class TestBatQuoting(unittest.TestCase):
         quoted = INSTALL.bat_quote(host)
         body = self.write(host)
         lines = [l for l in body.split("\r\n") if "absh_host.py" in l]
-        self.assertEqual(len(lines), 3)          # exists check, run, py -3 fallback
+        # exists check; run in the environment, with the recorded Python,
+        # with py -3
+        self.assertEqual(len(lines), 4)
         for line in lines:
             self.assertIn(quoted, line)
+
+    def test_the_helpers_environment_comes_first(self):
+        # The folder absh-venv\current names, with %V% left for cmd to
+        # expand and the percent in the path itself still doubled.
+        body = self.write("C:\\Users\\A 100%\\absh_host.py")
+        env_py = '"C:\\Users\\A 100%%\\absh-venv\\%V%\\Scripts\\python.exe"'
+        self.assertIn('set /p V=<"C:\\Users\\A 100%%\\absh-venv\\current"', body)
+        lines = body.split("\r\n")
+        run_env = lines.index(f'{env_py} "C:\\Users\\A 100%%\\absh_host.py" %*')
+        run_base = next(i for i, l in enumerate(lines) if l.startswith('"C:\\Python 3'))
+        self.assertLess(run_env, run_base)
 
     def test_spaces_dollars_and_backticks_pass_through(self):
         body = self.write("C:\\a b\\$x `y`\\absh_host.py")

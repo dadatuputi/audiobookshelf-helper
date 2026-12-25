@@ -42,6 +42,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install the helper's pinned dependencies (PyNaCl signs and verifies)
+        run: |
+          python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
+
       - name: Pin the public half of RELEASE_SIGNING_KEY
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}

@@ -36,7 +36,7 @@ RV = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(RV)
 
 sys.path.insert(0, str(ROOT))
-from absh import signing  # noqa: E402  (stdlib-only, like the rest of absh)
+from absh import signing  # noqa: E402  (manifests only: needs no PyNaCl)
 
 from absh import layout  # noqa: E402
 

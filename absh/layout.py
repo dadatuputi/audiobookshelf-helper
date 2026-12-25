@@ -17,6 +17,9 @@ RELEASE_FILES = {
     # it the archive cannot register the Chrome host.
     "identity.json": "extension/identity.json",
     "identity.py": "extension/identity.py",
+    # The helper's dependencies, pinned by hash, which absh/runtime.py
+    # installs into the helper's own Python environment.
+    "absh/requirements.txt": "absh/requirements.txt",
 }
 
 # The host is a thin shim over this package, so the package travels with it or

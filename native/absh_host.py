@@ -20,7 +20,15 @@ for candidate in (HERE.parent, HERE):        # checkout, then unpacked archive
 else:  # pragma: no cover - only reachable from a broken install
     sys.exit("cannot find the absh package next to " + str(HERE))
 
-from absh.host import main  # noqa: E402  (path resolved immediately above)
+# Into the helper's own Python environment before anything that needs it is
+# imported; started by a launcher an older release wrote, this is the system's
+# Python. If the environment is not ready, this carries on without it and
+# starts building it for next time. See absh/runtime.py.
+from absh import runtime  # noqa: E402  (path resolved immediately above)
+runtime.activate(candidate, argv=[str(Path(__file__).resolve()), *sys.argv[1:]],
+                 auto_build=True)
+
+from absh.host import main  # noqa: E402
 
 if __name__ == "__main__":
     main()

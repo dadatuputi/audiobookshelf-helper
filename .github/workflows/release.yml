@@ -53,6 +53,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Install the helper's pinned dependencies (PyNaCl signs and verifies)
+        run: |
+          python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
 
       # A dispatch builds the commit it was dispatched on (GITHUB_SHA), and a
       # tag that does not exist yet is created there when the release is

@@ -46,7 +46,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from absh import ed25519, signing  # noqa: E402
+from absh import signing  # noqa: E402
 from absh import update as update_mod  # noqa: E402
 
 
@@ -90,7 +90,7 @@ def keygen(out, label):
     if out.exists():
         raise SignError(f"{out} already exists; refusing to overwrite a key")
     secret = os.urandom(32)
-    public = ed25519.public_key(secret)
+    public = signing.public_key(secret)
     out.parent.mkdir(parents=True, exist_ok=True)
     # Created 0600 rather than chmodded afterwards, so it is never readable by
     # anyone else even briefly. Windows ignores all but the read-only bit;
@@ -117,7 +117,7 @@ def load_key(path):
     except signing.SignatureError:
         raise SignError(f"{path} is not a key written by `sign_release.py keygen`")
     if "public" in fields:
-        if signing.parse_key(fields["public"]) != ed25519.public_key(secret):
+        if signing.parse_key(fields["public"]) != signing.public_key(secret):
             raise SignError(f"{path}: the public line does not match the private key")
     return secret
 
@@ -275,7 +275,7 @@ def cmd_sign(a):
     source = GitRef(a.tag)
     manifest, sig = sign_release(a.tag, secrets, artefacts, source)
 
-    publics = [ed25519.public_key(s) for s in secrets]
+    publics = [signing.public_key(s) for s in secrets]
     pinned = signing.parse_pinned(source.read(KEYS_FILE).decode("utf-8"), f"{a.tag}:{KEYS_FILE}")
     for pub in publics:
         if pub not in pinned:
@@ -376,7 +376,7 @@ def pin(public, keys_file=None, label=CI_LABEL):
 def cmd_ci_sign(a):
     """Sign this build's manifest in CI, and prove the result verifies."""
     secret = ci_secret()
-    public = ed25519.public_key(secret)
+    public = signing.public_key(secret)
     keys_file = Path(a.keys_file or ROOT / KEYS_FILE)
     pinned = signing.read_pinned(keys_file)
     if public not in pinned:
@@ -399,7 +399,7 @@ def cmd_ci_sign(a):
 
 def cmd_pin(a):
     """Pin the CI-held key's public half, or with --check, say whether it is."""
-    public = ed25519.public_key(ci_secret())
+    public = signing.public_key(ci_secret())
     keys_file = Path(a.keys_file or ROOT / KEYS_FILE)
     if a.check:
         if public in signing.read_pinned(keys_file):
