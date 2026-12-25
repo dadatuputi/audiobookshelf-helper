@@ -81,6 +81,11 @@ jobs:
         shell: bash
         env:
           PYTHONS: ${{ matrix.python }}
+          # The tests stand in for the keychain and the helper's environment
+          # where they test them; nothing else may reach the runner's real
+          # keychain, or start a background build from PyPI.
+          ABSH_KEYRING: "off"
+          ABSH_ENV_BUILD: "off"
         run: |
           set -u
           many=$(( $(echo "$PYTHONS" | wc -w) > 1 ))
@@ -93,6 +98,9 @@ jobs:
             ok=1
             echo "::group::Python $v: build the extension bundles"
             "$py" extension/build.py || ok=0
+            echo "::endgroup::"
+            echo "::group::Python $v: the helper's pinned dependencies (absh/requirements.txt)"
+            "$py" -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt || ok=0
             echo "::endgroup::"
             echo "::group::Python $v: native host + build/install/packaging tests"
             "$py" -m unittest discover -s tests/python -p "test_*.py" -v || ok=0
@@ -109,6 +117,35 @@ jobs:
             fi
           done
           if [ -n "$failed" ]; then echo "Failed on Python:$failed"; exit 1; fi
+
+  # The update people will actually run: the newest published release's own
+  # updater installing a release built from this commit, then this commit's
+  # updater going one further (tests/python/test_update_from_release.py).
+  # Downloads that release from GitHub and the helper's dependencies from
+  # PyPI, so it has a job of its own rather than a place in the unit tests.
+  update-from-release:
+    name: update from the published release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
+      - name: Install the published release, update it to this commit, and again
+        env:
+          ABSH_UPGRADE_TEST: "1"
+          # Read-only, for the release listing's rate limit.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m unittest discover -s tests/python -p test_update_from_release.py -v
 
   extension-lint:
     name: extension lint + validate
@@ -207,6 +244,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # The helper the browser starts checks release signatures with PyNaCl.
+      - run: |
+          python -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -267,7 +307,7 @@ jobs:
   package:
     name: package artefacts
     runs-on: ubuntu-latest
-    needs: [native, extension-lint, extension-unit, e2e, real-server]
+    needs: [native, update-from-release, extension-lint, extension-unit, e2e, real-server]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
