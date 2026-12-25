@@ -750,8 +750,7 @@ class Watch(unittest.TestCase):
 class TestPushFolder(unittest.TestCase):
     """Upload goes into a folder of the library it is sent to. The saved
     folder belongs to the saved library, so on a page for another library it
-    would put the book in the wrong one. The same cases hold folder.js in
-    tests/js/folder.test.js."""
+    would put the book in the wrong one."""
 
     FOLDERS = {"A": [{"id": "fa1"}, {"id": "fa2"}], "B": [{"id": "fb1"}, {"id": "fb2"}],
                "E": [], "M": [{"id": ""}, {"id": "fm1"}], "N": [{"id": ""}, {"id": None}, {}]}

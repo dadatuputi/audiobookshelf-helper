@@ -1,94 +1,60 @@
-"""The fixtures that hold the Chromium folder backend to the helper's rules.
+"""What absh does with tests/python/absh_cases.py's cases.
 
-tests/fixtures/parity/*.json record what absh does - naming, the files a pull
-writes, scan and classification, the built-in tag readers. The JavaScript
-port in extension/src/folder.js is tested against the same files
-(tests/js/folder.test.js, and in a real browser by tests/e2e/folder.spec.js).
-
-This side regenerates them from the real code and compares. So changing a rule
-in absh/ fails here until `python3 tools/parity_vectors.py --write` is run, and
-that in turn fails the JavaScript tests until folder.js agrees. A change
-cannot reach one implementation and not the other.
+Every case is run through absh itself; these assert the outcomes that matter,
+and that a pull comes out the same whatever the disk folds. They were the
+parity vectors that held Chrome's folder mode to the helper, until that mode
+went: the checks that only held the two alike went with it.
 """
 import importlib.util
 import json
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("parity_vectors", ROOT / "tools" / "parity_vectors.py")
-PV = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(PV)
-
-FIX = ROOT / "tests" / "fixtures" / "parity"
-HINT = "absh and the parity fixtures disagree - run: python3 tools/parity_vectors.py --write"
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("absh_cases", HERE / "absh_cases.py")
+CASES = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(CASES)
 
 
-class TestParityVectors(unittest.TestCase):
+class TestAbshCases(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.fresh = PV.generate()
+        fresh = CASES.generate()
+        cls.fresh = {k: CASES.plain(v) for k, v in fresh.items()}
 
-    def committed(self, name):
-        return json.loads((FIX / name).read_text(encoding="utf-8"))
-
-    def compare(self, name, *sections):
-        want = self.committed(name)
-        got = json.loads(PV.dumps(self.fresh[name]))
-        for s in sections:
-            with self.subTest(section=s):
-                self.assertEqual(got[s], want[s], f"{name} [{s}]: {HINT}")
-        self.assertEqual(got, want, f"{name}: {HINT}")
-
-    def test_naming(self):
-        self.compare("naming.json", "clean", "targetName", "safeSubdir", "path", "outExt",
-                     "sourceExt", "normKey", "normalizeItem", "pull", "push", "remove")
+    def pulls_alike_on(self, blind):
+        """Each pull, run on a disk that folds names (tests/python/foldfs.py),
+        comes out as it does on this one. On Linux, which tells both apart,
+        that catches a lookup by name that only works on one kind of disk."""
+        for case in CASES.pull_cases():
+            want = CASES.plain(CASES.run_pull(case))
+            with self.subTest(case=case["name"]), blind():
+                self.assertEqual(CASES.plain(CASES.run_pull(case)), want)
 
     def test_pulls_come_out_the_same_where_a_name_opens_in_either_form(self):
-        """The fixtures are made on Linux, which tells "й" composed from
-        decomposed; APFS, and Chrome's folder access on a Mac, open either
-        by the other. A pull that looked a name up instead of reading the
-        listing came out differently on the macOS runner, so each pull is
-        run again here on a disk that folds them (tests/python/foldfs.py)."""
+        """APFS opens "й" composed by its decomposed name and back; a pull
+        that looked a name up instead of reading the listing once came out
+        differently on the macOS runner."""
         from foldfs import normalization_blind
-        for case in self.committed("naming.json")["pull"]:
-            with self.subTest(case=case["name"]), normalization_blind():
-                got = json.loads(PV.dumps(PV.run_pull(case)))
-                self.assertEqual(got, case["expect"])
+        self.pulls_alike_on(normalization_blind)
 
     def test_pulls_come_out_the_same_where_a_name_opens_in_any_case(self):
         """FAT and exFAT player cards, and a Mac's own disks, also open
-        "Old A" on a file listed "old a". Each pull is run again on a disk
-        that folds case as well (tests/python/foldfs.py), so a lookup by name
-        that only works there, or only here, shows."""
+        "Old A" on a file listed "old a"."""
         from foldfs import case_blind
-        for case in self.committed("naming.json")["pull"]:
-            with self.subTest(case=case["name"]), case_blind():
-                got = json.loads(PV.dumps(PV.run_pull(case)))
-                self.assertEqual(got, case["expect"])
-
-    def test_device_scan_and_classification(self):
-        self.compare("device.json", "server", "cases")
-
-    def test_builtin_tag_readers(self):
-        self.compare("tags.json", "files", "books")
-
-    def test_the_files_on_disk_are_exactly_what_the_generator_writes(self):
-        """Byte for byte, so a hand edit to a fixture is caught too."""
-        self.assertEqual(PV.main(["--check"]), 0, HINT)
+        self.pulls_alike_on(case_blind)
 
     def test_every_rule_has_cases(self):
-        """An empty section would pass in both languages and prove nothing."""
-        n = self.fresh["naming.json"]
+        """An empty section would pass and prove nothing."""
+        n = self.fresh["naming"]
         for k, v in n.items():
-            self.assertTrue(v, f"naming.json has no {k} cases")
-        self.assertGreaterEqual(len(self.fresh["device.json"]["cases"]), 5)
-        self.assertGreaterEqual(len(self.fresh["tags.json"]["files"]), 20)
+            self.assertTrue(v, f"naming has no {k} cases")
+        self.assertGreaterEqual(len(self.fresh["device"]["cases"]), 5)
+        self.assertGreaterEqual(len(self.fresh["tags"]["files"]), 20)
 
-    def test_the_cases_cover_what_a_port_gets_wrong(self):
-        """The rules a reimplementation is likeliest to miss, each pinned by
-        at least one vector rather than left to chance."""
-        n = self.fresh["naming.json"]
+    def test_the_rules_easiest_to_get_wrong(self):
+        """Each pinned by at least one case rather than left to chance."""
+        n = self.fresh["naming"]
         clean = {c["in"]: c["out"] for c in n["clean"]}
         self.assertEqual(clean["x\x7fy"], "x\x7fy")           # DEL is not reserved
         self.assertEqual(clean["///"], "Untitled")             # nothing survives
@@ -108,7 +74,7 @@ class TestParityVectors(unittest.TestCase):
         self.assertIsNone(keys[("", "")])
         self.assertNotEqual(keys[("Анна Каренина", "Лев Толстой")],
                             keys[("Война и мир", "Лев Толстой")])
-        two = next(c for c in self.fresh["device.json"]["cases"]
+        two = next(c for c in self.fresh["device"]["cases"]
                    if c["name"] == "two books by one author in another script")["expect"]
         self.assertEqual(two["both"], [{"itemId": "li_ak", "matchedBy": "tags", "name": "rip2.m4a"}])
         # Templates substitute in order, so a placeholder inside a value is
@@ -148,11 +114,11 @@ class TestParityVectors(unittest.TestCase):
         self.assertEqual({k: v["itemId"] for k, v in second.items()},
                          {"AUDIOBOOKS/Brian Jacques - Redwall.m4a": "bk_r",
                           "Kids/Brian Jacques - Redwall.m4a": "bk_r"})
-        removed = next(c for c in self.fresh["naming.json"]["remove"]
+        removed = next(c for c in self.fresh["naming"]["remove"]
                        if c["name"] == "another folder's record of the same name is kept")
         self.assertEqual(sorted(removed["expect"]["index"]),
                          ["Kids/A - One.m4a", "Old/A - One.m4a"])
-        cases = {c["name"]: c["expect"] for c in self.fresh["device.json"]["cases"]}
+        cases = {c["name"]: c["expect"] for c in self.fresh["device"]["cases"]}
         for folder, want in (("two books folders each keep their record of one name", "li_a"),
                              ("the second books folder looked at reads its own record", "li_b")):
             self.assertEqual([(e["name"], e["itemId"]) for e in cases[folder]["scan"]],
@@ -167,12 +133,12 @@ class TestParityVectors(unittest.TestCase):
         self.assertEqual(free[("日本語", '{"A - B": "1"}')], "A - B (日本語)")
         self.assertEqual(free[("Full Cast", '{"a - b": "1"}')], "A - B (Full Cast)")
         # Paths sort part by part, not as strings: "Disc 1/01" before "Disc 1.m4a".
-        mixed = self.fresh["device.json"]["cases"][0]["expect"]["scan"]
+        mixed = self.fresh["device"]["cases"][0]["expect"]["scan"]
         parts = next(e for e in mixed if e["name"] == "Hobbit parts")["paths"]
         self.assertLess(parts.index("AUDIOBOOKS/Hobbit parts/Disc 1/01.m4a"),
                         parts.index("AUDIOBOOKS/Hobbit parts/Disc 1.m4a"))
         # ID3 encoding 0 is Latin-1, not the windows-1252 a browser means by it.
-        files = {f["name"]: f["out"] for f in self.fresh["tags.json"]["files"]}
+        files = {f["name"]: f["out"] for f in self.fresh["tags"]["files"]}
         self.assertEqual(files["latin1.mp3"]["author"], "\x80\x93\x9f\xe9\xff")
         # str.strip() keeps a BOM and drops \x1c, unlike String.trim().
         self.assertEqual(files["whitespace.m4a"]["title"], "﻿Title")

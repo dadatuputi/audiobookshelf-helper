@@ -708,8 +708,7 @@ def _recorded_names(rec):
 def _fold(name):
     """A name as a case-blind filesystem sees it, near enough: FAT and exFAT
     on the player, and a Mac's own disks, take "Part 1" and "part 1" for one
-    file. NFC, then a plain lower(): folder.js does the same with
-    normalize("NFC").toLowerCase(), and casefold() has no match there."""
+    file. NFC, then a plain lower(), as index.py folds a books folder's name."""
     return unicodedata.normalize("NFC", name).lower()
 
 

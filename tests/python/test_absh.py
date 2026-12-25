@@ -436,7 +436,7 @@ class TestClient(unittest.TestCase):
     def test_an_id_is_one_path_segment_whatever_it_holds(self):
         """An id reaches the helper from a library page. With "/" left as it
         was, "../../me?x" climbed out of the request's path, carrying the
-        key; folder.js escapes it with encodeURIComponent, and so does this."""
+        key. Escaped as encodeURIComponent escapes, it cannot."""
         c = Client("http://abs.example", "k")
         paths = []
         bad = "../../me?x#y"
@@ -953,8 +953,7 @@ class TestPullAndMatch(DeviceBase):
 
     def test_no_books_folder_set_is_the_default_one(self):
         """With no books folder given, a copy goes to AUDIOBOOKS, so its
-        record says so, and a look judges only that folder's records, as
-        Chrome's folder mode does."""
+        record says so, and a look judges only that folder's records."""
         index_mod.record(str(self.dev), "A.m4a", {"id": "li_a"}, [], "file")
         self.assertEqual(index_mod.load(str(self.dev))["entries"]["AUDIOBOOKS/A.m4a"]["subdir"],
                          "AUDIOBOOKS")
@@ -1081,8 +1080,7 @@ class TestIndexWrites(DeviceBase):
 class TestLinksOnThePlayer(DeviceBase):
     """A link in the books folder is not a book. Followed, one to a file
     elsewhere - ~/.config/absh/config.json, say - was listed as a track,
-    read for tags and uploaded by push. Chrome's folder mode never sees a
-    link, so skipping them is also what it does."""
+    read for tags and uploaded by push."""
 
     def setUp(self):
         super().setUp()

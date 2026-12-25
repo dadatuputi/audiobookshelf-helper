@@ -1,8 +1,7 @@
 """A disk that opens a name in either Unicode form, for tests on Linux.
 
-APFS, and Chrome's folder access on a Mac, keep the form a name was written
-in but find it by either: asking for "й" composed (NFC) finds a file listed
-decomposed (NFD). Linux's filesystems tell the two apart. Code that asks
+APFS keeps the form a name was written in but finds it by either: asking
+for "й" composed (NFC) finds a file listed decomposed (NFD). Linux's filesystems tell the two apart. Code that asks
 whether a name exists, rather than reading the folder's listing, so gets
 different answers on the two, and the macOS CI runner once caught a pull that
 named a book by its record's form there and by the listed one here.
