@@ -404,41 +404,74 @@ jobs:
     runs-on: ubuntu-latest
     # Store credentials, like the signing key, can live in this environment.
     environment: release
+    # Reads the release artefact and the checkout; writes nothing to GitHub.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          python-version: "3.12"
+          node-version: "24"
+          package-manager-cache: false
+          # No npm cache here: a release builds from the lockfile alone, not
+          # from a cache any earlier run could have written.
+      # chrome-webstore-upload-cli is pinned in package.json, so the lockfile
+      # and Dependabot cover it. No install scripts: nothing this job runs
+      # needs one, and the job holds the store's credentials.
+      - run: npm ci --no-audit --no-fund --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-artifacts
           path: release
 
       - name: Upload and publish
+        # chrome-webstore-upload-cli reads CLIENT_ID, CLIENT_SECRET,
+        # REFRESH_TOKEN, PUBLISHER_ID and EXTENSION_ID from the environment
+        # (its --help); the repository's secrets keep their CWS_ names and
+        # are mapped onto those here.
         env:
-          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
-          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
-          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          EXTENSION_ID: ${{ secrets.CWS_ITEM_ID }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          ZIP=$(ls release/*-chrome-extension-*.zip)
-          DRY=""
-          # A dry run still signs in and reads the item, so the secrets can be
-          # proven before the first stable tag depends on them.
-          if [ "$DRY_RUN" = "true" ]; then DRY="--dry-run"; fi
-          set +e
-          python3 tools/publish_cws.py --zip "$ZIP" $DRY
-          code=$?
-          set -e
-          if [ $code -eq 2 ]; then
+          # None set means the store is not configured: say so and stop. Some
+          # but not all set is a mistake, and fails rather than half-trying.
+          MISSING=""
+          for NAME in CLIENT_ID CLIENT_SECRET REFRESH_TOKEN PUBLISHER_ID EXTENSION_ID; do
+            if [ -z "${!NAME}" ]; then MISSING="$MISSING $NAME"; fi
+          done
+          if [ "$MISSING" = " CLIENT_ID CLIENT_SECRET REFRESH_TOKEN PUBLISHER_ID EXTENSION_ID" ]; then
             echo "::notice title=Chrome Web Store::skipped - credentials not configured"
             exit 0
           fi
-          exit $code
+          if [ -n "$MISSING" ]; then
+            echo "::error title=Chrome Web Store::some store secrets are set and some are not; missing (as their CWS_ secrets):$MISSING"
+            exit 1
+          fi
+          ZIP=$(ls release/*-chrome-extension-*.zip)
+          if [ "$DRY_RUN" = "true" ]; then
+            # A dry run signs in and reads the item without uploading, so the
+            # secrets and ids are proven before a stable tag depends on them.
+            # The CLI has no such mode; its library's get() is that call.
+            node --input-type=module -e '
+              import getClient from "chrome-webstore-upload";
+              const { CLIENT_ID: clientId, CLIENT_SECRET: clientSecret,
+                      REFRESH_TOKEN: refreshToken, PUBLISHER_ID: publisherId,
+                      EXTENSION_ID: extensionId } = process.env;
+              const store = getClient({ clientId, clientSecret, refreshToken, publisherId, extensionId });
+              const item = await store.get();
+              console.log(`dry run: signed in; item ${item.itemId ?? extensionId} read, nothing uploaded`);
+            '
+            exit 0
+          fi
+          # Uploads, then publishes; exits nonzero on any refusal or a
+          # rejected publish. A version waiting for review is success here.
+          npx --no-install chrome-webstore-upload --source "$ZIP"
 
   verify-release:
     name: verify release

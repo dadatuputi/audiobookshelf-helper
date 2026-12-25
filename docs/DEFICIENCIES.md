@@ -711,7 +711,7 @@ re-cut tag now fails after the upload and validation, not in one request.
 `tests/python/test_release_amo.py` runs the step against the real web-ext and
 a stand-in AMO for the 409, and against a stub for the validation message.
 
-### K6. The Chrome Web Store client is custom and uses a standing refresh token — awaiting the owner's decision
+### K6. The Chrome Web Store client is custom — done; the refresh token stays
 **Component:** `tools/publish_cws.py`, with secrets `CWS_CLIENT_ID`,
 `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`, `CWS_PUBLISHER_ID`, `CWS_ITEM_ID`.
 **Principles:** C2, ZT4.
@@ -740,6 +740,18 @@ refresh token. Nothing can be proved until a stable tag publishes.
 (then the client becomes a token step plus `chrome-webstore-upload` or a
 short call, and `CWS_CLIENT_SECRET`/`CWS_REFRESH_TOKEN` are deleted), or to
 keep the refresh token and only swap the custom client for the CLI.
+**Done 2026-12-25 (C2):** `tools/publish_cws.py` and its tests are deleted.
+The release job runs `chrome-webstore-upload-cli` 4.0.2 (fregante), pinned in
+`package.json` with its library `chrome-webstore-upload` 6.0.1, so the
+lockfile and Dependabot cover both. The CLI reads `CLIENT_ID`,
+`CLIENT_SECRET`, `REFRESH_TOKEN`, `PUBLISHER_ID` and `EXTENSION_ID` from the
+environment (its `--help`); the job maps the existing `CWS_*` secrets onto
+those names, so no secret is renamed. A dispatched dry run still signs in and
+reads the item without uploading, through the library's documented `get()`.
+The job stays in the `release` environment with `contents: read` and installs
+with `--ignore-scripts`. `tests/python/test_release_cws.py` runs the step with
+the real CLI against a stand-in store. **Still open (ZT4):** the refresh
+token stays; the service account and federation above are not set up.
 
 ### K7. The API key is stored in plain text — docs done, storage awaiting the owner
 **Component:** `absh/config.py` (`~/.config/absh/config.json`, created 0600
@@ -807,8 +819,8 @@ ever been committed on any ref, and `.claude/` is ignored since `22711c5`.
 
 ## Still unverified
 
-- Chrome Web Store v2: the exact upload-state spellings and error shapes;
-  Google's reference pages were unreachable when this was written.
+- Chrome Web Store: the release job's upload and publish
+  (`chrome-webstore-upload-cli`) have run only against a stand-in store.
 - Whether AMO's first listed submission needs listing details (summary,
   categories, licence), and whether its refusal of a deleted version number
   says "already exists".

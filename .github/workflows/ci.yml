@@ -169,6 +169,12 @@ jobs:
           ABSH_REQUIRE_WEB_EXT: "1"
         run: python -m unittest tests/python/test_release_amo.py -v
 
+      # The same for the Chrome Web Store step and the CLI it runs.
+      - name: Chrome Web Store step against the real chrome-webstore-upload-cli
+        env:
+          ABSH_REQUIRE_CWS_CLI: "1"
+        run: python -m unittest tests/python/test_release_cws.py -v
+
   extension-unit:
     name: extension unit tests (node ${{ matrix.node }})
     runs-on: ubuntu-latest
