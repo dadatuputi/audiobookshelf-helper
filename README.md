@@ -135,9 +135,13 @@ requests carry, which is nothing of yours. On Debian and Ubuntu it needs the
 built, `install.py` says why and the helper still works, without the keychain
 and without updating itself; the helper tries again by itself (at most every
 six hours), and `python3 -m absh.cli doctor` in its folder says how it stands.
-The environment is rebuilt beside the old one whenever the requirements or
-your Python's version change, or the Python it was made from is uninstalled,
-and kept across a reinstall.
+The environment is made from your Python's versioned name (`python3.13`
+rather than the `python3` beside it), so when Homebrew or your distribution
+moves `python3` to a newer Python, the helper keeps using the one it was
+built with, and keeps updating itself, until that one is uninstalled. It is
+rebuilt beside the old one whenever the requirements change or the Python it
+was made from is uninstalled or changes version, and kept across a
+reinstall.
 
 Updating the helper by itself needs this environment, because it checks each
 release's signature with PyNaCl. Where it cannot be built, the helper keeps
