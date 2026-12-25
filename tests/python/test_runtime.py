@@ -44,7 +44,18 @@ class RuntimeCase(unittest.TestCase):
         else:
             py.write_bytes(b"")
         (env / runtime.STAMP).write_text(json.dumps({"key": key, "base": sys.executable}))
+        runtime.record_base(env, sys.executable)
         return env
+
+    def base_gone(self, env):
+        """As after its Python is uninstalled. On Windows the environment's
+        python.exe is a redirector to that Python and outlives it, so its
+        being there says nothing; what it was made from is recorded."""
+        gone = str(self.root / "uninstalled" / Path(sys.executable).name)
+        stamp = json.loads((env / runtime.STAMP).read_text())
+        (env / runtime.STAMP).write_text(json.dumps(dict(stamp, base=gone)))
+        runtime.record_base(env, gone)
+        return gone
 
 
 class Keys(RuntimeCase):
@@ -80,6 +91,46 @@ class Ready(RuntimeCase):
         self.assertEqual(runtime.status(self.root)["state"], "ready")
         runtime.env_python(env).unlink()          # the Python it came from went
         self.assertIsNone(runtime.ready_env(self.root))
+
+    def test_not_ready_once_the_python_it_came_from_is_gone(self):
+        env = self.fake_env()
+        self.base_gone(env)
+        self.assertTrue(runtime.env_python(env).exists())     # the redirector
+        self.assertIsNone(runtime.ready_env(self.root))
+        self.assertEqual(runtime.status(self.root)["state"], "missing")
+
+    def test_not_ready_once_its_pyvenv_home_is_gone(self):
+        env = self.fake_env()
+        (env / "pyvenv.cfg").write_text(
+            f"home = {self.root / 'uninstalled'}\ninclude-system-site-packages = false\n")
+        self.assertIsNone(runtime.ready_env(self.root))
+        (env / "pyvenv.cfg").write_text(f"home = {Path(sys.executable).parent}\n")
+        self.assertEqual(runtime.ready_env(self.root), env)
+
+    def test_not_ready_without_the_record_the_launcher_reads(self):
+        # The launcher takes the environment only with it; a helper that
+        # counted the environment as ready without it would never repair it.
+        env = self.fake_env()
+        (env / runtime.BASE).unlink()
+        self.assertIsNone(runtime.ready_env(self.root))
+
+    def test_a_build_replaces_an_environment_whose_python_is_gone(self):
+        env = self.fake_env(key=runtime.key_for(self.root, (3, 12), "cpython"))
+        self.base_gone(env)
+        ran = []
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            ran.append(argv)
+            if "venv" in argv:
+                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+            out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            self.assertEqual(runtime.build(self.root, base=sys.executable), env)
+        self.assertTrue([a for a in ran if "venv" in a])
+        self.assertEqual(runtime.recorded_base(env), sys.executable)
 
     def test_a_half_built_environment_is_not_ready(self):
         env = self.fake_env()
@@ -303,6 +354,15 @@ class Pointer(RuntimeCase):
         end = b"\r\n" if os.name == "nt" else b"\n"
         self.assertEqual(data, b"0123456789abcdef" + end)
 
+    def test_the_base_record_ends_in_the_platforms_line_ending(self):
+        # The .bat reads it with set /p, like `current`.
+        env = runtime.env_base(self.root) / "0123456789abcdef"
+        env.mkdir(parents=True)
+        runtime.record_base(env, "/base/py thon")
+        end = b"\r\n" if os.name == "nt" else b"\n"
+        self.assertEqual((env / runtime.BASE).read_bytes(), b"/base/py thon" + end)
+        self.assertEqual(runtime.recorded_base(env), "/base/py thon")
+
     def test_the_windows_line_ending_is_crlf(self):
         self.assertEqual(runtime.pointer_newline("nt"), "\r\n")
         self.assertEqual(runtime.pointer_newline("posix"), "\n")
@@ -374,6 +434,22 @@ class Activates(RuntimeCase):
         self.fake_env(python='#!/bin/sh\necho "in the environment: $*"\n')
         p = self.run_activate()
         self.assertEqual(p.stdout.strip(), "in the environment: host.py arg 1", p.stderr)
+
+    def test_carries_on_and_rebuilds_when_its_python_is_gone(self):
+        # The environment's python still runs here (a script), as a Windows
+        # redirector still exists; but what it redirects to is gone.
+        env = self.fake_env(python='#!/bin/sh\necho "in the environment"\n')
+        self.base_gone(env)
+        (self.root / "absh" / "requirements.txt").write_text("this is not a requirement!\n")
+        p = self.run_activate(auto_build=True)
+        self.assertEqual(p.stdout.strip(), "stayed", p.stderr)
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            st = runtime.status(self.root)
+            if st["state"] == "failed":
+                break
+            time.sleep(0.5)
+        self.assertEqual(st["state"], "failed", st)     # it was tried
 
     def test_carries_on_where_it_is_without_one(self):
         with mock.patch.dict(os.environ, {}):

@@ -395,6 +395,7 @@ class TestPlacedOnEveryOS(PackageBase):
         (env / "lib").mkdir(parents=True)
         (env / "lib" / "marker").write_text("built")
         (home / "absh-venv" / "current").write_text("0123456789abcdef\n")
+        (env / "absh-base").write_text(sys.executable + "\n")
         return env
 
     def test_a_reinstall_keeps_the_environment(self):

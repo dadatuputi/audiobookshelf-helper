@@ -48,6 +48,10 @@ from pathlib import Path
 ENV_DIR = "absh-venv"
 POINTER = "current"
 STAMP = "absh-ready.json"
+# The interpreter an environment was made from, one line, in each
+# environment's folder. The launchers read it (the .bat cannot read JSON),
+# and take the environment only while that interpreter is still there.
+BASE = "absh-base"
 FAILURE = "last-failure.json"
 LOG = "build.log"
 LOCK = "build.lock"
@@ -134,12 +138,45 @@ def _stamp(env):
     return data if isinstance(data, dict) else None
 
 
+def record_base(env, base):
+    """Write which interpreter `env` was made from, for the launchers, in
+    the line ending of `current` (pointer_newline)."""
+    _write_atomic(Path(env) / BASE, f"{base}\n", newline=pointer_newline())
+
+
+def recorded_base(env):
+    try:
+        text = (Path(env) / BASE).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    line = text.splitlines()[0].strip() if text.strip() else ""
+    return line or None
+
+
+def _venv_home(env):
+    """pyvenv.cfg's `home`: the folder of the Python the venv runs."""
+    try:
+        text = (Path(env) / "pyvenv.cfg").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    for line in text.splitlines():
+        name, sep, value = line.partition("=")
+        if sep and name.strip().lower() == "home":
+            return value.strip() or None
+    return None
+
+
 def ready_env(root, key=None):
     """The ready environment for this Python, or None.
 
     Ready means built to the end (the stamp is written last) for this key,
-    and its interpreter is still there - a venv's python is a link to the
-    one it was made from, and that one can be uninstalled under it.
+    and the Python it was made from is still there. Its own python being
+    there is not enough: on POSIX that is a link to the base Python, but on
+    Windows it is a redirector, which stays when the base Python is
+    uninstalled and then exits with "No Python at ...". So the base the
+    launchers check (BASE) must exist, and so must pyvenv.cfg's `home`, the
+    folder the redirector runs from. One that fails this is rebuilt with the
+    Python the helper is running on, as if it had never been built.
     """
     key = key or key_for(root)
     if not key:
@@ -149,6 +186,12 @@ def ready_env(root, key=None):
     if not stamp or stamp.get("key") != key:
         return None
     if not env_python(env).exists():
+        return None
+    base = recorded_base(env)
+    if not base or not Path(base).exists():
+        return None
+    home = _venv_home(env)
+    if home and not Path(home).is_dir():
         return None
     return env
 
@@ -484,8 +527,10 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
                   "--no-input", "--no-deps", "--require-hashes",
                   "--only-binary=:all:", "-r", requirements(root)], log, timeout, where)
             _run([py, "-I", "-c", "import nacl.signing, keyring"], log, 120, where)
+            base = str(base)
+            record_base(work, base)
             _write_atomic(work / STAMP, json.dumps({
-                "key": key, "base": str(base), "python": f"{version[0]}.{version[1]}",
+                "key": key, "base": base, "python": f"{version[0]}.{version[1]}",
                 "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }, indent=2) + "\n")
         try:

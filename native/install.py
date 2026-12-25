@@ -544,6 +544,14 @@ def write_windows_launcher(target: Path, host: Path = None, python: str = None,
     # %V% is expanded by cmd, so it goes in after quoting, which doubles
     # every % in the path itself. V is a hex name absh/runtime.py writes.
     venv_py = bat_quote(env)[:-1] + '\\%V%\\Scripts\\python.exe"'
+    # The Python the environment was made from (absh/runtime.py, BASE).
+    # Its python.exe is only a redirector to that one, and outlives it: once
+    # the base is uninstalled it exits 103, "No Python at ...". So the base
+    # is checked, and without it the Python below starts the helper, which
+    # rebuilds the environment. "%B%" is safe in quotes: cmd expands it once,
+    # before parsing, does not expand what it put in, and a Windows path
+    # cannot hold the quote that would end it.
+    base_rec = bat_quote(env)[:-1] + '\\%V%\\absh-base"'
     # Labels, not ( ) blocks: a ")" in a path - a user folder named
     # "Smith (Work)" - would close a block early.
     # Bytes, not text: written as text on Windows, every \r\n became \r\r\n.
@@ -560,6 +568,10 @@ def write_windows_launcher(target: Path, host: Path = None, python: str = None,
         'set "V="',
         f"if exist {pointer} set /p V=<{pointer}",
         "if not defined V goto base",
+        'set "B="',
+        f"if exist {base_rec} set /p B=<{base_rec}",
+        "if not defined B goto base",
+        'if not exist "%B%" goto base',
         f"if not exist {venv_py} goto base",
         f"{venv_py} {host} %*",
         "exit /b %errorlevel%",
@@ -594,7 +606,8 @@ def write_posix_launcher(target: Path, host: Path = None, python: str = None,
     Windows already worked this way because it has no shebangs. Now both do.
 
     The helper's own environment comes first: the folder its `current` file
-    names (absh/runtime.py), if that has a python. Without one - not built
+    names (absh/runtime.py), if that has a python and the Python it was
+    made from (its absh-base file) is still there. Without one - not built
     yet, or the Python it was made from removed - the Python below starts
     the helper, which builds the environment for next time.
 
@@ -617,7 +630,10 @@ def write_posix_launcher(target: Path, host: Path = None, python: str = None,
         'V=\n'
         '[ -r "$ENV/current" ] && read -r V < "$ENV/current"\n'
         # Only a name absh/runtime.py could have written: hex, nothing else.
-        'case "$V" in ""|*[!0-9a-f]*) ;; *) [ -x "$ENV/$V/bin/python" ] && PY="$ENV/$V/bin/python" ;; esac\n'
+        'case "$V" in ""|*[!0-9a-f]*) V= ;; esac\n'
+        'B=\n'
+        '[ -n "$V" ] && [ -r "$ENV/$V/absh-base" ] && read -r B < "$ENV/$V/absh-base"\n'
+        '[ -n "$V" ] && [ -x "$B" ] && [ -x "$ENV/$V/bin/python" ] && PY="$ENV/$V/bin/python"\n'
         f"HOST={shlex.quote(str(host))}\n"
         '[ -f "$HOST" ] || { echo "Audiobookshelf Helper: $HOST is gone;'
         ' download the helper app and run install.py again" >&2; exit 1; }\n'
