@@ -19,6 +19,8 @@
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "addons-linter": "^10.18.0",
+    "chrome-webstore-upload": "6.0.1",
+    "chrome-webstore-upload-cli": "4.0.2",
     "vitest": "^5.1.2",
     "web-ext": "^10.10.0"
   }

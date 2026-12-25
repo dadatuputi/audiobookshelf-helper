@@ -636,7 +636,7 @@ extension/
 native/
   absh_host.py    thin shim: finds the absh package and runs absh.host
   install.py      registers the helper (6 OS x browser combinations)
-tools/            package.py, sign_release.py, release_version.py, publish_cws.py,
+tools/            package.py, sign_release.py, release_version.py,
                   check_upstream.py
 store/            privacy policy and store listing copy
 tests/            python (engine, protocol, build, packaging) | js | e2e
@@ -695,7 +695,7 @@ any store account exists.
 | Secret | For |
 |---|---|
 | `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | Firefox signing and submission |
-| `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`, `CWS_ITEM_ID`, `CWS_PUBLISHER_ID` | Chrome Web Store (v2 API) |
+| `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`, `CWS_ITEM_ID`, `CWS_PUBLISHER_ID` | Chrome Web Store, through [`chrome-webstore-upload-cli`](https://github.com/fregante/chrome-webstore-upload-cli); its [key guide](https://github.com/fregante/chrome-webstore-upload-keys) covers the client and refresh token |
 | `RELEASE_SIGNING_KEY` | Signs every release, so `absh update` will install it |
 
 Versions are derived from the tag, because neither store accepts a semver

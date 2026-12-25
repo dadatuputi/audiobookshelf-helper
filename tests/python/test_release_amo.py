@@ -17,7 +17,12 @@ Two stand-ins for what the steps call:
          not signed until a human reviews it, so the step timed out after
          fifteen minutes instead of reporting the submission.
 
-What neither can show is AMO's own behaviour; see tools/amo_versions.py.
+What neither can show is AMO's own behaviour. A version number AMO already
+holds is refused, never signed twice: the API documents 409 Conflict, "version
+already exists" (https://mozilla.github.io/addons-server/topics/api/v4_frozen/signing.html),
+and a `version_exists` validation message
+(https://mozilla.github.io/addons-server/topics/api/addons.html). web-ext exits
+nonzero on either, and the sign step names the cause.
 """
 import json
 import os
@@ -38,10 +43,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "tools"))
 import workflow_steps as W  # noqa: E402
 import verify_release as V  # noqa: E402
-from test_amo_versions import Fake as FakeVersions, page  # noqa: E402
 
 JOB = "amo"
-PREFLIGHT = "Check AMO does not already have this version"
 SIGN = "Sign / submit"
 ATTACH = "Attach the signed XPI to the release"
 
@@ -70,6 +73,11 @@ case "$STUB_NPX" in
     # web-ext reports this on stderr; the step has to see it through tee.
     echo 'WebExtError: Submission failed (2): Conflict' >&2
     echo '{ "version": [ "Version 1.0.0.2 already exists." ] }' >&2
+    exit 1 ;;
+  validation-conflict)
+    # The same refusal caught at validation, before the version is created.
+    echo 'WebExtError: Validation failed:' >&2
+    echo '{ "messages": [ { "id": ["version_exists"], "type": "error" } ] }' >&2
     exit 1 ;;
   broken)
     echo 'WebExtError: Validation failed' >&2
@@ -184,6 +192,11 @@ class Stubbed(Job):
         self.assertEqual(s.outputs, {"attempted": "true", "channel": "unlisted"},
                          "verify-release needs to know signing was attempted")
 
+    def test_a_version_validation_refuses_is_named_as_such(self):
+        s = self.sign(ALPHA, CREDS, "validation-conflict")
+        self.assertEqual(s.code, 1, s.log)
+        self.assertIn("::error title=AMO::AMO already has this version", s.log)
+
     def test_an_ordinary_failure_keeps_its_exit_code_through_tee(self):
         s = self.sign(ALPHA, CREDS, "broken")
         self.assertEqual(s.code, 7, s.log)
@@ -191,7 +204,7 @@ class Stubbed(Job):
         self.assertIn("Validation failed", (self.work / "sign.log").read_text())
 
     def test_attach_after_signing_never_ran(self):
-        """An earlier step failed (say the pre-flight found a conflict), so the
+        """An earlier step failed (say the Firefox build), so the
         sign step was skipped and left no outputs. It used to say "no
         credentials", which sent people to check secrets that were fine."""
         a = self.attach(ALPHA, {})
@@ -210,41 +223,6 @@ class Stubbed(Job):
             self.assertEqual(got[0], need, (tag["TAG"], s.outputs))
             self.assertIsNone(got[3], f"verify-release calls {s.outputs} broken wiring")
             shutil.rmtree(self.work / "release-xpi", ignore_errors=True)
-
-
-@unittest.skipUnless(W.CAN_RUN, "runs the workflow's bash; not on Windows")
-class Preflight(Job):
-    """The pre-flight step, running the real tools/amo_versions.py."""
-
-    def setUp(self):
-        super().setUp()
-        self.amo = None
-
-    def tearDown(self):
-        if self.amo:
-            self.amo.close()
-            self.amo.httpd.server_close()
-        super().tearDown()
-
-    def preflight(self, creds, have):
-        self.amo = FakeVersions([page(have)])
-        return self.run_step(PREFLIGHT, {**creds, "FIREFOX_VERSION": "1.0.0.2",
-                                         "TAG": "v1.0.0-alpha.2"},
-                             AMO_API=self.amo.api + "/api/v5")
-
-    def test_a_version_amo_has(self):
-        r = self.preflight(CREDS, ["1.0.0.1", "1.0.0.2"])
-        self.assertEqual(r.code, 1, r.log)
-        self.assertIn("::error title=AMO::AMO already has version 1.0.0.2", r.log)
-        self.assertIn("bump the tag", r.log)
-
-    def test_a_version_amo_does_not_have(self):
-        self.assertEqual(self.preflight(CREDS, ["1.0.0.1"]).code, 0)
-
-    def test_no_credentials_lets_the_job_go_on(self):
-        r = self.preflight(NO_CREDS, ["1.0.0.2"])
-        self.assertEqual(r.code, 0, r.log)
-        self.assertEqual(self.amo.seen_auth, [], "asked AMO without credentials")
 
 
 class FakeAmo:

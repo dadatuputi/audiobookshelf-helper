@@ -673,7 +673,7 @@ browser by `install.py` and the README. No permission was held only for
 folder mode, so the manifests are unchanged. Any change to how absh reads
 tags (K3) no longer has a second copy to match.
 
-### K5. The AMO pre-flight signs its own JWT — awaiting the owner's decision
+### K5. The AMO pre-flight signs its own JWT — done
 **Component:** `tools/amo_versions.py` (`jwt()`), run by the "Check AMO does
 not already have this version" step in `release.yml`.
 **Principles:** C1, ZT8.
@@ -698,8 +698,20 @@ deleted-version gap noted in the file is unaffected either way.
 **Owner decides:** whether a faster failure on a re-cut tag is worth
 keeping a token signer. If yes, which of PyJWT or `jose`; if no, delete the
 script, its tests and the workflow step.
+**Done 2026-12-25 (C1, ZT8):** the pre-flight is gone: `tools/amo_versions.py`,
+its tests and the workflow step are deleted, and `web-ext sign`'s own
+authentication is the only token signer. A version AMO already holds still
+fails the job by name: AMO refuses it with 409 Conflict, "version already
+exists" (https://mozilla.github.io/addons-server/topics/api/v4_frozen/signing.html),
+or a `version_exists` validation message
+(https://mozilla.github.io/addons-server/topics/api/addons.html); web-ext
+10.10.0 (`lib/util/submit-addon.js`) exits nonzero on either, and the sign
+step matches both and prints the "bump the tag" error. The cost is time: a
+re-cut tag now fails after the upload and validation, not in one request.
+`tests/python/test_release_amo.py` runs the step against the real web-ext and
+a stand-in AMO for the 409, and against a stub for the validation message.
 
-### K6. The Chrome Web Store client is custom and uses a standing refresh token — awaiting the owner's decision
+### K6. The Chrome Web Store client is custom — done; the refresh token stays
 **Component:** `tools/publish_cws.py`, with secrets `CWS_CLIENT_ID`,
 `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN`, `CWS_PUBLISHER_ID`, `CWS_ITEM_ID`.
 **Principles:** C2, ZT4.
@@ -728,6 +740,18 @@ refresh token. Nothing can be proved until a stable tag publishes.
 (then the client becomes a token step plus `chrome-webstore-upload` or a
 short call, and `CWS_CLIENT_SECRET`/`CWS_REFRESH_TOKEN` are deleted), or to
 keep the refresh token and only swap the custom client for the CLI.
+**Done 2026-12-25 (C2):** `tools/publish_cws.py` and its tests are deleted.
+The release job runs `chrome-webstore-upload-cli` 4.0.2 (fregante), pinned in
+`package.json` with its library `chrome-webstore-upload` 6.0.1, so the
+lockfile and Dependabot cover both. The CLI reads `CLIENT_ID`,
+`CLIENT_SECRET`, `REFRESH_TOKEN`, `PUBLISHER_ID` and `EXTENSION_ID` from the
+environment (its `--help`); the job maps the existing `CWS_*` secrets onto
+those names, so no secret is renamed. A dispatched dry run still signs in and
+reads the item without uploading, through the library's documented `get()`.
+The job stays in the `release` environment with `contents: read` and installs
+with `--ignore-scripts`. `tests/python/test_release_cws.py` runs the step with
+the real CLI against a stand-in store. **Still open (ZT4):** the refresh
+token stays; the service account and federation above are not set up.
 
 ### K7. The API key is stored in plain text — docs done, storage awaiting the owner
 **Component:** `absh/config.py` (`~/.config/absh/config.json`, created 0600
@@ -795,8 +819,8 @@ ever been committed on any ref, and `.claude/` is ignored since `22711c5`.
 
 ## Still unverified
 
-- Chrome Web Store v2: the exact upload-state spellings and error shapes;
-  Google's reference pages were unreachable when this was written.
+- Chrome Web Store: the release job's upload and publish
+  (`chrome-webstore-upload-cli`) have run only against a stand-in store.
 - Whether AMO's first listed submission needs listing details (summary,
   categories, licence), and whether its refusal of a deleted version number
   says "already exists".
