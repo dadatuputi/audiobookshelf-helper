@@ -648,6 +648,14 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     work = env_base(root) / f".{key}.{os.getpid()}.tmp"
     heartbeat = _Heartbeat(lock).__enter__()
     try:
+        # Looked at again now that the lock is held: the build this one
+        # waited for may have made this very key and let go of the lock
+        # between the last look and the taking. Building it again would
+        # remove the environment its helpers have started running from.
+        env = ready_env(root, key)
+        if env and not force:
+            _point(root, key)
+            return env
         _remove_orphans(root)
         with open(env_base(root) / LOG, "w", encoding="utf-8") as log:
             shutil.rmtree(work, ignore_errors=True)

@@ -405,6 +405,58 @@ class Fails(RuntimeCase):
         self.assertIsNotNone(runtime._take_lock(self.root))
 
 
+class BuildRaces(RuntimeCase):
+    """What a build does when another finished first, and what it leaves
+    when it fails in a way nobody planned for."""
+
+    def run_mock(self, make_python=True):
+        ran = []
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            ran.append(argv)
+            if "venv" in argv:
+                py = runtime.env_python(Path(argv[-1]))
+                py.parent.mkdir(parents=True)
+                if make_python:
+                    py.write_bytes(b"")
+            out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+        return run, ran
+
+    def test_a_build_that_waited_for_the_lock_uses_what_the_other_built(self):
+        # A waits for B's lock. B finishes and lets go between A's last look
+        # at ready_env and A's taking the lock. A must not build the same
+        # key again: that would rmtree the environment B's helpers now run.
+        key = runtime.key_for(self.root, (3, 12), "cpython")
+        real_take = runtime._take_lock
+        other = {}
+
+        def take(root):
+            if not other:
+                other["env"] = self.fake_env(version=(3, 12))       # B, done
+                (other["env"] / "in-use").write_text("")
+            return real_take(root)
+
+        run, ran = self.run_mock()
+        with mock.patch.object(runtime, "_take_lock", side_effect=take), \
+                mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            self.assertEqual(runtime.build(self.root, base=sys.executable),
+                             runtime.env_base(self.root) / key)
+        self.assertFalse([a for a in ran if "venv" in a])
+        self.assertTrue((other["env"] / "in-use").exists())
+        self.assertFalse((runtime.env_base(self.root) / runtime.LOCK).exists())
+        self.assertEqual(runtime.pointed_key(self.root), key)
+
+    def test_force_still_builds_after_taking_the_lock(self):
+        self.fake_env(version=(3, 12))
+        run, ran = self.run_mock()
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            runtime.build(self.root, base=sys.executable, force=True)
+        self.assertTrue([a for a in ran if "venv" in a])
+
+
+
 def dead_pid():
     """The pid of a process that has exited (and been reaped)."""
     p = subprocess.Popen([sys.executable, "-c", "pass"])
