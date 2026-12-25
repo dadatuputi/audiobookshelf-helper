@@ -159,6 +159,49 @@ class Fails(RuntimeCase):
         self.assertIsNotNone(runtime._take_lock(self.root))
 
 
+class Isolated(RuntimeCase):
+    """Every step of a build runs isolated from where it was started and from
+    the user's settings: Python's -I (no current folder or script folder on
+    sys.path, no PYTHON* variables, no user site), pip's --isolated (no
+    PIP_* variables or pip.conf, which could name another index or add
+    options), and the environment's own folder as the working directory, so
+    a planted file in whatever folder the helper was started from cannot
+    run as part of the build."""
+
+    def test_each_step_is_isolated_and_runs_in_the_environment_folder(self):
+        calls = []
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            calls.append((argv, kw.get("cwd")))
+            if "venv" in argv:
+                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+            out = b"cpython 3 12\n" if "-c" in argv and "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            runtime.build(self.root, base="/base/python")
+        base = str(runtime.env_base(self.root))
+        steps = {}
+        for argv, cwd in calls:
+            self.assertEqual(argv[1], "-I", argv)
+            self.assertEqual(cwd, base, argv)
+            if argv[2] == "-m":
+                steps[argv[3]] = argv
+            else:
+                steps.setdefault("-c", []).append(argv)
+        self.assertEqual(sorted(steps), ["-c", "pip", "venv"])
+        self.assertEqual(steps["venv"][0], "/base/python")
+        pip = steps["pip"]
+        self.assertEqual(pip[4], "install")
+        self.assertIn("--isolated", pip)
+        for opt in ("--require-hashes", "--only-binary=:all:", "--no-deps"):
+            self.assertIn(opt, pip)
+        # The probe of the base Python and the import check in the new one.
+        self.assertEqual(len(steps["-c"]), 2)
+        self.assertIn("import nacl.signing, keyring", steps["-c"][1][-1])
+
+
 @unittest.skipIf(os.name == "nt", "a shell script stands in for the environment's python")
 class Activates(RuntimeCase):
     def run_activate(self, auto_build=False, extra_env=None):
@@ -189,11 +232,13 @@ class Activates(RuntimeCase):
         self.assertEqual(p.stdout.strip(), "stayed", p.stderr)
 
     def test_starts_a_build_for_next_time(self):
-        # The build itself fails at once here (the requirements are fake, and
-        # no index is reachable); what matters is that it was started, apart
-        # from this process, and that this process did not wait for it.
-        p = self.run_activate(auto_build=True,
-                              extra_env={"PIP_NO_INDEX": "1", "PIP_FIND_LINKS": str(self.root)})
+        # The build itself fails at once here: pip cannot parse the
+        # requirements, so it fails before it would look for an index (and
+        # PIP_* variables cannot stop it, as the build runs pip --isolated).
+        # What matters is that it was started, apart from this process, and
+        # that this process did not wait for it.
+        (self.root / "absh" / "requirements.txt").write_text("this is not a requirement!\n")
+        p = self.run_activate(auto_build=True)
         self.assertEqual(p.stdout.strip(), "stayed", p.stderr)
         deadline = time.time() + 120
         while time.time() < deadline:

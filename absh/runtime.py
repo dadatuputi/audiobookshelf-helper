@@ -242,17 +242,24 @@ def _take_lock(root):
     return None
 
 
-def _run(argv, log, timeout):
+def _run(argv, log, timeout, cwd):
     """Run one build step; its output goes to the log, its failure to an
-    EnvError naming the step and the last thing it said."""
+    EnvError naming the step and the last thing it said.
+
+    `argv` is [python, "-I", ...]: isolated mode keeps the folder the step
+    runs in, PYTHON* variables and the user's site-packages out of it. With
+    `cwd` the environment's own folder rather than wherever the helper was
+    started, there is nothing there for a step to pick up either.
+    """
     log.write(f"$ {' '.join(str(a) for a in argv)}\n")
     log.flush()
     try:
         p = subprocess.run([str(a) for a in argv], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           timeout=timeout)
+                           timeout=timeout, cwd=str(cwd))
     except subprocess.TimeoutExpired:
-        raise EnvError(f"{Path(str(argv[0])).name} {argv[1]} {argv[2]} took longer "
+        step = " ".join(str(a) for a in argv[2:4])
+        raise EnvError(f"{Path(str(argv[0])).name} {step} took longer "
                        f"than {timeout // 60} minutes")
     except OSError as e:
         raise EnvError(f"could not run {argv[0]}: {e}")
@@ -275,11 +282,17 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     """
     root = Path(root or install_root())
     base = base or base_python()
+    where = env_base(root)
+    try:
+        where.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise EnvError(f"cannot create {where}: {e}")
     try:
         probe = subprocess.run(
-            [str(base), "-c", "import sys; print(sys.implementation.name, "
-                              "sys.version_info[0], sys.version_info[1])"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+            [str(base), "-I", "-c", "import sys; print(sys.implementation.name, "
+                                    "sys.version_info[0], sys.version_info[1])"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60,
+            cwd=str(where))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise EnvError(f"could not run {base}: {e}")
     try:
@@ -313,7 +326,7 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         with open(env_base(root) / LOG, "w", encoding="utf-8") as log:
             shutil.rmtree(work, ignore_errors=True)
             try:
-                _run([base, "-m", "venv", work], log, 300)
+                _run([base, "-I", "-m", "venv", work], log, 300, where)
             except EnvError as e:
                 raise EnvError(
                     f"Python could not create a virtual environment ({e}). On "
@@ -323,10 +336,14 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
             # Only binaries, only what the file lists, only with the hashes it
             # names: nothing is compiled on this machine and nothing is
             # resolved here that was not resolved and reviewed in the repo.
-            _run([py, "-m", "pip", "install", "--disable-pip-version-check",
+            # --isolated: no PIP_* variable or pip.conf adds options, such as
+            # another index or a --pre, to what the file says. A proxy in
+            # HTTPS_PROXY still applies; that is not pip's setting.
+            _run([py, "-I", "-m", "pip", "install", "--isolated",
+                  "--disable-pip-version-check",
                   "--no-input", "--no-deps", "--require-hashes",
-                  "--only-binary=:all:", "-r", requirements(root)], log, timeout)
-            _run([py, "-c", "import nacl.signing, keyring"], log, 120)
+                  "--only-binary=:all:", "-r", requirements(root)], log, timeout, where)
+            _run([py, "-I", "-c", "import nacl.signing, keyring"], log, 120, where)
             _write_atomic(work / STAMP, json.dumps({
                 "key": key, "base": str(base), "python": f"{version[0]}.{version[1]}",
                 "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
