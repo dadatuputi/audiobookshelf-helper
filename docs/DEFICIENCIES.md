@@ -708,6 +708,14 @@ matching is core, and a helper whose environment is not built yet must still
 recognise the books on a player, so tag reading would need a fallback - the
 code it replaces. Not a clear win; revisit if the environment becomes a hard
 requirement.
+**The build lock (`absh/runtime.py`) is the OS's (2026-12-25, C1, C2):** an
+exclusive `fcntl.flock` on POSIX and `msvcrt.locking` on Windows on
+`absh-venv/build.flock`, which the OS releases when the builder exits or is
+killed. `filelock` is the library form of the same calls, but the lock is
+needed by the code that builds the environment, before it exists, so the
+standard library's calls are used directly. It replaced a PID file with
+heartbeats and a takeover protocol, which a recycled PID or a hung builder
+could fool.
 
 ### K4. Chrome's folder mode was a second copy of the helper — DONE (2026-12-25)
 **Component:** `extension/src/folder.js` (2,412 lines) and

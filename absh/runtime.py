@@ -55,21 +55,16 @@ STAMP = "absh-ready.json"
 BASE = "absh-base"
 FAILURE = "last-failure.json"
 LOG = "build.log"
-LOCK = "build.lock"
+# Held with an OS lock for as long as a build runs (_lock). Not
+# "build.lock", the name of the PID-file lock of releases before it: one of
+# those, left by a builder that was killed, would otherwise be mistaken for
+# a live build by a release that goes back to that scheme.
+LOCK = "build.flock"
 
 # A build that failed is not tried again by the helper on its own until this
 # has passed, so a machine with no network does not start pip on every
 # request. The installer and `absh update` always try.
 RETRY_AFTER = 6 * 3600
-# The lock names its builder's pid, and a lock whose builder has exited is
-# free at once. A live builder touches its lock every HEARTBEAT seconds for
-# as long as it runs, so a lock left untouched for STALE_LOCK is one whose
-# pid has since gone to another process, or whose builder has hung; it is
-# taken over too. A build that runs long - pip may take BUILD_TIMEOUT on its
-# own - keeps its lock, because the lock's age is time since the last
-# heartbeat, not since the build began.
-HEARTBEAT = 30
-STALE_LOCK = 10 * 60
 BUILD_TIMEOUT = 15 * 60
 
 # Set in the process this module re-executes into, so a mistake here can
@@ -349,95 +344,77 @@ def _record_failure(root, key, reason):
         pass
 
 
-def _alive(pid):
-    """Whether a process with this pid exists.
+def _lock(root):
+    """Take the build lock without waiting: an open file the OS holds the
+    lock on, for _unlock, or None while another process holds it.
 
-    Standard library only (this module runs before the environment that
-    could hold psutil exists). On Windows os.kill(pid, 0) would terminate
-    the process rather than ask about it, so the question goes to
-    OpenProcess and GetExitCodeProcess instead.
+    The standard library's file locks: flock on POSIX, msvcrt.locking on
+    Windows. The OS releases them when the process holding one exits or is
+    killed, so there is no stale lock to detect and nothing to take over.
+    (filelock is the library form of the same calls, but this has to work
+    before the environment that could hold it exists.) The file itself is
+    never removed: between another process opening it and locking it, a
+    removal would let a third create and lock a new file of the same name,
+    and two builds would each hold a lock.
     """
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        query = 0x1000                          # PROCESS_QUERY_LIMITED_INFORMATION
-        handle = kernel32.OpenProcess(query, False, pid)
-        if not handle:
-            # ERROR_ACCESS_DENIED: there is a process, of another user.
-            # Anything else (ERROR_INVALID_PARAMETER): there is none.
-            return ctypes.get_last_error() == 5
-        try:
-            code = wintypes.DWORD()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return True
-            return code.value == 259            # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
+    base = env_base(root)
+    base.mkdir(parents=True, exist_ok=True)
+    fh = open(base / LOCK, "a+b")
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True                             # another user's process
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        return False
-    return True
-
-
-def _lock_pid(lock):
-    try:
-        return int(Path(lock).read_text(encoding="ascii").strip())
-    except (OSError, ValueError):
+        fh.close()
         return None
+    return fh
 
 
-def _lock_seen(lock):
-    """(identity, held) of the lock file as it is now, or None if there is
-    none. The identity tells this lock file from one made after it: a
-    takeover checks it after moving the lock aside (_take_lock)."""
+def _unlock(fh):
     try:
-        st = Path(lock).stat()
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
     except OSError:
-        return None
-    pid = _lock_pid(lock)
-    ident = (st.st_ino, st.st_mtime_ns, pid)
-    if time.time() - st.st_mtime >= STALE_LOCK:
-        return ident, False
-    # A lock with no pid yet is one being written this instant; one from
-    # a build that predates pids has only its age to go on.
-    return ident, pid is None or _alive(pid)
+        pass                                    # closing it lets go as well
+    fh.close()
 
 
 def _building(root):
-    """Whether a live build holds the lock."""
-    seen = _lock_seen(env_base(root) / LOCK)
-    return bool(seen and seen[1])
+    """Whether another process holds the build lock."""
+    try:
+        if not (env_base(root) / LOCK).exists():
+            return False
+        fh = _lock(root)
+    except OSError:
+        return False
+    if fh is None:
+        return True
+    _unlock(fh)
+    return False
 
 
 def _remove_orphans(root):
     """Remove the .<name>.<pid>.tmp folders and files that builds and
-    atomic writes leave when their process is killed. Only those whose pid
-    is no longer alive: a running build's work folder is not touched."""
+    atomic writes leave when their process is killed. Called with the build
+    lock held, so no other build is running: every one of them but this
+    process's own is left from one that ended."""
     try:
         entries = list(env_base(root).iterdir())
     except OSError:
         return
+    mine = str(os.getpid())
     for p in entries:
         parts = p.name.split(".")
-        if len(parts) < 4 or parts[0] != "" or parts[-1] != "tmp":
-            continue
-        try:
-            pid = int(parts[-2])
-        except ValueError:
-            continue
-        if pid == os.getpid() or _alive(pid):
+        if len(parts) < 4 or parts[0] != "" or parts[-1] != "tmp" or parts[-2] == mine:
             continue
         if p.is_dir() and not p.is_symlink():
             shutil.rmtree(p, ignore_errors=True)
@@ -446,32 +423,6 @@ def _remove_orphans(root):
                 p.unlink()
             except OSError:
                 pass
-
-
-class _Heartbeat:
-    """Touches the lock every HEARTBEAT seconds while a build runs, so a
-    long build is never mistaken for a dead one."""
-
-    def __init__(self, lock):
-        import threading
-        self._lock = lock
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._beat, daemon=True)
-
-    def _beat(self):
-        while not self._stop.wait(HEARTBEAT):
-            try:
-                os.utime(self._lock, None)
-            except OSError:
-                pass
-
-    def __enter__(self):
-        self._thread.start()
-        return self
-
-    def __exit__(self, *exc):
-        self._stop.set()
-        self._thread.join()
 
 
 def status(root=None):
@@ -506,78 +457,6 @@ def _write_atomic(path, text, newline="\n"):
         fh.flush()
         os.fsync(fh.fileno())
     os.replace(tmp, path)
-
-
-def _take_lock(root):
-    base = env_base(root)
-    base.mkdir(parents=True, exist_ok=True)
-    lock = base / LOCK
-    for _ in range(2):
-        try:
-            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            if not _take_over(lock):
-                return None
-            continue
-        os.write(fd, str(os.getpid()).encode("ascii"))
-        os.close(fd)
-        return lock
-    return None
-
-
-def _take_over(lock):
-    """Remove a stale lock, and only that one. Whether it is free for the
-    O_EXCL create that follows.
-
-    Unlinking the lock after finding it stale is not safe: between the two,
-    another process may take it over and make a fresh lock of its own, and
-    that is the one the unlink would remove. So the lock is first renamed
-    to a name only this process uses - of two renames, only one gets the
-    file - and what was renamed is checked to be the very file found stale.
-    If it is not, it is someone's fresh lock, and it is put back unless
-    another lock has been made meanwhile.
-    """
-    seen = _lock_seen(lock)
-    if seen is None:
-        return True                             # gone already: try again
-    ident, held = seen
-    if held:
-        return False
-    aside = lock.with_name(f".{lock.name}.{os.getpid()}.tmp")
-    try:
-        os.replace(lock, aside)
-    except FileNotFoundError:
-        return True                             # another process took it first
-    except OSError:
-        return False
-    moved = _lock_seen(aside)
-    if moved is not None and moved[0] == ident:
-        try:
-            aside.unlink()
-        except OSError:
-            pass
-        return True
-    # A live lock: put it back, but only where no lock is. Another process
-    # may have made one while this one held it aside, and os.replace would
-    # overwrite that, leaving its builder sure of a lock nobody else can
-    # see. So the same pid goes into a lock created with O_EXCL, as any
-    # lock is; if one is there already, the one held aside is dropped: of
-    # the two, the one on disk is the one every other process can see.
-    if moved is not None:
-        try:
-            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except OSError:
-            pass
-        else:
-            try:
-                os.write(fd, str(moved[0][2] or "").encode("ascii"))
-            finally:
-                os.close(fd)
-    try:
-        aside.unlink()
-    except OSError:
-        pass
-    return False
 
 
 def _run(argv, log, timeout, cwd):
@@ -645,26 +524,27 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     if not pip_requirements(root).is_file():
         raise EnvError(f"{pip_requirements(root)} is missing; this copy of the "
                        "helper is incomplete - install it again")
+    lock = _lock(root)
     env = ready_env(root, key)
     if env and not force:
-        _point(root, key)
+        # Pointed at only under the lock, as a build does: a build that
+        # holds it is the one that moves `current`.
+        if lock is not None:
+            try:
+                _point(root, key)
+            finally:
+                _unlock(lock)
         return env
 
-    lock = _take_lock(root)
     deadline = time.time() + timeout
     while lock is None and time.time() < deadline:
         # Another build - the helper's own, in the background - is running.
         # Wait for it rather than fail; it may be building this very key.
         time.sleep(2)
-        env = ready_env(root, key)
-        if env and not force:
-            _point(root, key)
-            return env
-        lock = _take_lock(root)
+        lock = _lock(root)
     if lock is None:
         raise EnvError("another build of the helper's Python environment is running")
     work = env_base(root) / f".{key}.{os.getpid()}.tmp"
-    heartbeat = _Heartbeat(lock).__enter__()
     try:
         # Looked at again now that the lock is held: the build this one
         # waited for may have made this very key and let go of the lock
@@ -748,12 +628,8 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         _record_failure(root, key, reason)
         raise EnvError(reason) from e
     finally:
-        heartbeat.__exit__()
         shutil.rmtree(work, ignore_errors=True)
-        try:
-            lock.unlink()
-        except OSError:
-            pass
+        _unlock(lock)
 
 
 def pointer_newline(os_name=None):
