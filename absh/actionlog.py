@@ -1,6 +1,7 @@
 """A record of what the helper changed: books removed from the player,
-books uploaded to the server, folders marked as the player, and updates of
-the helper itself.
+books uploaded to the server, folders marked as the player, updates of the
+helper itself, and builds of its Python environment (absh/runtime.py, which
+records through this when it runs as the build command).
 
 The engine writes to the "absh.actions" logger and never configures it, so
 a library call or a test writes nothing; the command line and the native

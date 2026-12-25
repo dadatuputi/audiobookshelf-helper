@@ -44,6 +44,7 @@ Standard library only, and no imports from the rest of the package:
 absh_host.py and install.py load this before the environment exists, and run
 it as a script to build one.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -62,6 +63,8 @@ STAMP = "absh-ready.json"
 BASE = "absh-base"
 FAILURE = "last-failure.json"
 LOG = "build.log"
+# Earlier builds' logs kept beside it, as build.log.1 (the last) and on.
+LOGS_KEPT = 3
 # Held with an OS lock for as long as a build runs (_lock). Not
 # "build.lock", the name of the PID-file lock of releases before it: one of
 # those, left by a builder that was killed, would otherwise be mistaken for
@@ -514,6 +517,39 @@ def _write_atomic(path, text, newline="\n"):
     os.replace(tmp, path)
 
 
+def _keep_logs(root):
+    """Move the last build's log to build.log.1, and so on, so the next
+    build does not overwrite it."""
+    log = env_base(root) / LOG
+    try:
+        for i in range(LOGS_KEPT - 1, 0, -1):
+            older = log.with_name(f"{LOG}.{i}")
+            if older.exists():
+                os.replace(older, log.with_name(f"{LOG}.{i + 1}"))
+        if log.exists():
+            os.replace(log, log.with_name(f"{LOG}.1"))
+    except OSError:
+        pass                                    # the next build overwrites it
+
+
+def _why_word(reason):
+    """A word for why a build failed, for absh.log, which holds names and
+    short reasons but never paths or a tool's full output."""
+    text = str(reason).lower()
+    if "no matching distribution" in text or "could not find a version" in text:
+        return "no wheel"
+    if "do not match the hashes" in text or "hashes are required" in text:
+        return "hash"
+    if any(w in text for w in ("connection", "max retries", "temporary failure in name",
+                               "network", "ssl", "timed out", "proxy")):
+        return "network"
+    if "took longer" in text:
+        return "timeout"
+    if "virtual environment" in text:
+        return "venv"
+    return "error"
+
+
 def _run(argv, log, timeout, cwd):
     """Run one build step; its output goes to the log, its failure to an
     EnvError naming the step and the last thing it said.
@@ -544,12 +580,14 @@ def _run(argv, log, timeout, cwd):
     return text
 
 
-def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
+def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False, record=None):
     """Make the environment for `base` ready, and point the launcher at it.
 
     Returns its path. Raises EnvError with the reason if it cannot, or if
     another build is already running; any failure once the lock is held is
-    recorded (last_failure). Built in a folder of its own and
+    recorded (last_failure). `record`, if given, is absh/actionlog.py's
+    record(), told when a build starts installing and how it ended; one
+    that finds the environment ready installs nothing and tells it nothing. Built in a folder of its own and
     renamed into place only when complete, so a build that fails or is cut
     off leaves nothing a launcher would pick up.
     """
@@ -601,6 +639,11 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     if lock is None:
         raise EnvError("another build of the helper's Python environment is running")
     work = env_base(root) / f".{key}.{os.getpid()}.tmp"
+
+    def note(action, **details):
+        if record:
+            record(action, key=key, python=f"{version[0]}.{version[1]}", **details)
+
     try:
         # Looked at again now that the lock is held: the build this one
         # waited for may have made this very key and let go of the lock
@@ -611,6 +654,8 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
             _point(root, key)
             return env
         _remove_orphans(root)
+        _keep_logs(root)
+        note("environment build started")
         with open(env_base(root) / LOG, "w", encoding="utf-8") as log:
             shutil.rmtree(work, ignore_errors=True)
             try:
@@ -672,9 +717,11 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         # The one the launcher ran until now stays a generation: a command
         # line or TUI started from it may still be importing from it.
         _tidy(root, keep={key, previous})
+        note("environment built")
         return final
     except EnvError as e:
         _record_failure(root, key, str(e))
+        note("environment build failed", why=_why_word(e))
         raise
     except Exception as e:
         # Recorded as well, whatever it was: without a record the helper
@@ -682,6 +729,7 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         # RETRY_AFTER.
         reason = f"{type(e).__name__}: {e}"
         _record_failure(root, key, reason)
+        note("environment build failed", why=_why_word(reason))
         raise EnvError(reason) from e
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -841,13 +889,34 @@ def main(argv=None):
     if argv[0] == "status":
         print(json.dumps(status(root), indent=2))
         return 0
-    try:
-        env = build(root, base=sys.executable)
-    except EnvError as e:
-        print(f"the helper's Python environment was not built: {e}", file=sys.stderr)
-        return 1
+    with contextlib.ExitStack() as stack:
+        try:
+            env = build(root, base=sys.executable, record=_action_log(root, stack))
+        except EnvError as e:
+            print(f"the helper's Python environment was not built: {e}", file=sys.stderr)
+            return 1
     print(env)
     return 0
+
+
+def _action_log(root, stack):
+    """absh/actionlog.py's record(), writing to absh.log for as long as
+    `stack` lasts, or None. This runs as a script, which the helper starts
+    in the background and `absh update` runs, so what it installs from the
+    network is in the same record as what the helper changed. Imported here
+    only: the rest of this module must load before the package can."""
+    added = str(root) not in sys.path
+    if added:
+        sys.path.insert(0, str(root))
+    try:
+        from absh import actionlog
+        stack.enter_context(actionlog.to())
+        return actionlog.record
+    except Exception:
+        return None
+    finally:
+        if added:
+            sys.path.remove(str(root))
 
 
 if __name__ == "__main__":

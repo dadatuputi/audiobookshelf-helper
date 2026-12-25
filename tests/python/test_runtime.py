@@ -784,6 +784,92 @@ class Lock(RuntimeCase):
         self.assertFalse(work.exists())
 
 
+class Records(RuntimeCase):
+    """A build that installs something says so in absh.log, the helper's
+    record of what it changed: when it started, and that it ended built or
+    failed and in a word why. The last few builds' pip output is kept."""
+
+    def run_mock(self, fail=None):
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            if "venv" in argv:
+                made_venv(argv[-1])
+            if fail and "pip" in argv and "requirements.txt" in argv[-1]:
+                return subprocess.CompletedProcess(argv, 1, stdout=fail.encode())
+            out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b"pip said\n"
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+        return run
+
+    def test_a_build_records_its_start_and_end(self):
+        seen = []
+        with mock.patch.object(runtime.subprocess, "run", side_effect=self.run_mock()):
+            env = runtime.build(self.root, base=sys.executable,
+                                record=lambda a, **d: seen.append((a, d)))
+        self.assertEqual([a for a, _ in seen],
+                         ["environment build started", "environment built"])
+        for _, d in seen:
+            self.assertEqual(d["key"], env.name)
+            self.assertEqual(d["python"], "3.12")
+            # Names, never paths (absh/actionlog.py).
+            self.assertFalse(any(os.sep in str(v) for v in d.values()), d)
+
+    def test_a_failure_is_recorded_with_a_word_for_why(self):
+        seen = []
+        why = "ERROR: No matching distribution found for cffi==2.1.1\n"
+        with mock.patch.object(runtime.subprocess, "run", side_effect=self.run_mock(fail=why)):
+            with self.assertRaises(runtime.EnvError):
+                runtime.build(self.root, base=sys.executable,
+                              record=lambda a, **d: seen.append((a, d)))
+        self.assertEqual([a for a, _ in seen],
+                         ["environment build started", "environment build failed"])
+        self.assertEqual(seen[-1][1]["why"], "no wheel")
+
+    def test_a_ready_environment_records_nothing(self):
+        self.fake_env(version=(3, 12))
+        seen = []
+        with mock.patch.object(runtime.subprocess, "run", side_effect=self.run_mock()):
+            runtime.build(self.root, base=sys.executable,
+                          record=lambda a, **d: seen.append((a, d)))
+        self.assertEqual(seen, [])
+
+    def test_reason_words(self):
+        for text, word in [
+                ("ERROR: Could not find a version that satisfies the requirement x", "no wheel"),
+                ("ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE.", "hash"),
+                ("WARNING: Retrying ... NewConnectionError ... Max retries exceeded", "network"),
+                ("python -m pip took longer than 15 minutes", "timeout"),
+                ("Python could not create a virtual environment (x)", "venv"),
+                ("OSError: [Errno 28] No space left on device", "error")]:
+            self.assertEqual(runtime._why_word(text), word, text)
+
+    def test_the_last_few_build_logs_are_kept(self):
+        base = runtime.env_base(self.root)
+        with mock.patch.object(runtime.subprocess, "run", side_effect=self.run_mock()):
+            for _ in range(runtime.LOGS_KEPT + 2):
+                runtime.build(self.root, base=sys.executable, force=True)
+        logs = sorted(p.name for p in base.iterdir() if p.name.startswith(runtime.LOG))
+        self.assertEqual(logs, [runtime.LOG] + [f"{runtime.LOG}.{i}"
+                                                for i in range(1, runtime.LOGS_KEPT + 1)])
+        self.assertIn("pip said", (base / runtime.LOG).read_text())
+
+    def test_the_command_writes_to_absh_log(self):
+        # The detached build the helper starts runs this; it writes to the
+        # absh.log beside the config, as the helper does.
+        (self.root / "absh" / "__init__.py").write_text("")
+        for name in ("actionlog.py", "config.py", "atomic.py"):
+            shutil.copy2(ROOT / "absh" / name, self.root / "absh" / name)
+        conf = self.root / "conf" / "config.json"
+        with mock.patch.dict(os.environ, {"ABSH_CONFIG": str(conf)}), \
+                mock.patch.object(runtime.subprocess, "run",
+                                  side_effect=self.run_mock(fail="Max retries exceeded\n")):
+            self.assertEqual(runtime.main(["build", str(self.root)]), 1)
+        text = (conf.parent / "absh.log").read_text(encoding="utf-8")
+        self.assertIn("environment build started", text)
+        self.assertIn('environment build failed', text)
+        self.assertIn('why="network"', text)
+        self.assertNotIn(str(self.root), text)
+
+
 class Pointer(RuntimeCase):
     """`current` is read by the launcher: `read -r` in sh, `set /p` in the
     .bat. cmd's line is CR LF, so on Windows the file ends in one."""

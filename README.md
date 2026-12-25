@@ -325,7 +325,10 @@ stored against the chosen `userId`.
 
 The helper keeps a record of what it changes: each book removed from the
 player (or refused), each book uploaded to the server, each folder marked as
-the player, and each update of the helper itself. It is `absh.log` beside the
+the player, each update of the helper itself, and each build of its Python
+environment (when it started, and whether it was built or why it failed;
+pip's own output for the last few builds is in `absh-venv/build.log` and
+`build.log.1` to `.3` in the helper's folder). It is `absh.log` beside the
 config file, so `~/.config/absh/absh.log` (or beside `$ABSH_CONFIG` or
 `--config`), kept to 1 MB with three older files (`absh.log.1` to `.3`). Both
 the extension's helper and `absh` on the command line write to it.
