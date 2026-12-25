@@ -407,13 +407,14 @@ const EXTENSION_RELEASE = (globalThis.ABSH_CONFIG || {}).release
 
 async function askReleaseFeed(previous, installed) {
   let check;
+  // What a failed check keeps of the answer before it (see lib.js).
+  const kept = ABSH.keptCheck(previous, installed);
   try {
     const r = await native({ cmd: "update-check" });
     check = r.checkError
-      // Keep what was known before: a failed check is no evidence that an
-      // update found yesterday has gone away.
-      ? { ...(previous || {}), error: r.checkError }
+      ? { ...kept, versioned: r.versioned, error: r.checkError }
       : { latest: r.latest || "", prerelease: !!r.prerelease,
+          newer: !!r.newer, ahead: !!r.ahead, versioned: r.versioned,
           releaseRefused: r.releaseRefused || "", error: "" };
   } catch (e) {
     const msg = String((e && e.message) || e);
@@ -421,7 +422,7 @@ async function askReleaseFeed(previous, installed) {
     // That is not a failed check, and retrying it hourly would not help.
     check = /unknown cmd/.test(msg)
       ? { unsupported: true, error: "" }
-      : { ...(previous || {}), error: msg };
+      : { ...kept, error: msg };
   }
   check.installed = installed;
   check.extension = EXTENSION_RELEASE;

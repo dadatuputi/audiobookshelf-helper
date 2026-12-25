@@ -503,17 +503,24 @@ def cmd_update_check(msg, emit):
     from . import update as update_mod
 
     installed = update_mod.installed_release()
+    # The ordering is answered here, in full, so the extension has no second
+    # copy of semver to keep in step with this one: newer (an update is
+    # waiting), ahead (this copy is past the latest release) and versioned
+    # (whether this copy has a release version at all - "dev" and "unknown"
+    # are neither behind nor current).
     out = {"ok": True, "installed": installed,
+           "versioned": releases_mod.parse(installed) is not None,
            "refused": _update_refused(),
-           "latest": None, "prerelease": None, "newer": False,
+           "latest": None, "prerelease": None, "newer": False, "ahead": False,
            "releaseRefused": None, "checkError": None}
     try:
         rel = releases_mod.latest(installed)
     except update_mod.UpdateError as e:
         out["checkError"] = str(e)
         return out
+    order = releases_mod.compare(rel["tag"], installed)
     out.update(latest=rel["tag"], prerelease=rel["prerelease"],
-               newer=releases_mod.newer(rel["tag"], installed))
+               newer=order == 1, ahead=order == -1)
     if out["newer"] and not out["refused"]:
         # Whether this copy would accept that release: its signature, by a
         # key this copy pins. A few hundred bytes, and the difference between
