@@ -278,7 +278,10 @@ always takes. A file named with `--config` or `$ABSH_CONFIG` keeps its own key.
 `ABSH_KEYRING=off` keeps the key in the file. `absh config` and `absh doctor`
 say where the key is. Going back to v1.0.0-beta.8 or earlier with `absh update
 --tag` moves the key back into the file first, since those read it only
-there; `--uninstall` leaves the key where it is, as it leaves the config file.
+there. `install.py --uninstall` removes the key from the store (and the
+config file's `apiKeyStore` line; the rest of the file stays); if the store
+does not answer within its time limit it says so, and the entry named
+`audiobookshelf-helper` can be removed by hand.
 
 The extension keeps its own copy in its storage, as plain text. Anything
 running as you can read one or the other, so give the key as little as it

@@ -17,7 +17,7 @@ six combinations.
     python3 install.py --uninstall
     python3 install.py --dry-run
 """
-import argparse, json, os, platform, shlex, shutil, sys
+import argparse, json, os, platform, shlex, shutil, subprocess, sys
 from pathlib import Path, PureWindowsPath
 
 HERE = Path(__file__).resolve().parent
@@ -96,6 +96,59 @@ def build_env(host: Path, dry: bool) -> bool:
         return False
     print(f"  environment ready: {env}")
     return True
+
+
+# Run by the copy's own Python environment, which has keyring; the Python
+# running install.py usually does not. A path, not an import of install.py's
+# neighbours, so it is the installed copy's config.py that answers.
+FORGET_KEY = ("import sys; sys.path.insert(0, sys.argv[1]); "
+              "from absh import config; why = config.forget_keychain_key(); "
+              "print(why or ''); sys.exit(1 if why else 0)")
+# The keychain's own time limit is ten seconds a call (absh/config.py), and
+# removing the key takes two calls; this is only for a Python that hangs.
+FORGET_TIMEOUT = 45
+
+
+def forget_key(root: Path, dry: bool):
+    """Remove the helper's API key from the system keychain, best effort.
+
+    Asked of the environment `current` names in the copy at `root`, or of
+    this Python if it has none. A store that is locked, absent or does not
+    answer in time is reported with what to remove by hand; it never stops
+    the uninstall."""
+    if dry:
+        print("  would remove the API key from the system keychain")
+        return
+    py = None
+    try:
+        name = (root / ENV_DIR / "current").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        name = ""
+    if name and all(c in "0123456789abcdef" for c in name):
+        env = root / ENV_DIR / name
+        cand = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if cand.exists():
+            py = cand
+    if not (root / "absh" / "config.py").is_file():
+        return
+    by_hand = ("  Remove the \"audiobookshelf-helper\" entry from the system "
+               "keychain by hand if you no longer want it kept.")
+    try:
+        p = subprocess.run([str(py or sys.executable), "-I", "-c", FORGET_KEY, str(root)],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=FORGET_TIMEOUT, cwd=str(root))
+    except subprocess.TimeoutExpired:
+        print("  the system keychain did not answer; the API key may still be in it.\n"
+              + by_hand)
+        return
+    except OSError as e:
+        print(f"  could not ask the system keychain ({e}).\n" + by_hand)
+        return
+    if p.returncode == 0:
+        print("  removed the API key from the system keychain")
+        return
+    why = (p.stdout.strip().splitlines() or p.stderr.strip().splitlines() or ["unknown"])[-1]
+    print(f"  did not remove the API key from the system keychain: {why}.\n" + by_hand)
 
 
 def app_home(system: str = None) -> Path:
@@ -667,6 +720,10 @@ def main():
         install(b, ids, a.dry_run, a.uninstall, host=host)
     if a.uninstall:
         if a.browser == "all" and not is_checkout():
+            # Before the copy goes: its environment is what can reach the
+            # keychain. A checkout is a developer's, and so is its key.
+            home = app_home()
+            forget_key(home if (home / "absh").is_dir() else HERE, a.dry_run)
             unplace(a.dry_run)
     else:
         print()

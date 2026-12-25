@@ -169,7 +169,10 @@ class TestReleaseInstallsItself(PackageBase):
         self.home.mkdir()
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith("XDG_")} | {"HOME": str(self.home),
-                                                    "ABSH_ENV_BUILD": "off"}
+                                                    "ABSH_ENV_BUILD": "off",
+                                                    # Uninstall would reach the
+                                                    # real keychain otherwise.
+                                                    "ABSH_KEYRING": "off"}
 
     def unzip(self):
         dl = self.tmp / "Downloads" / "app"
@@ -222,10 +225,46 @@ class TestReleaseInstallsItself(PackageBase):
         self.run_installer(self.unzip())
         home = next(self.home.rglob("absh_host.py")).parent
         import subprocess
-        subprocess.run([sys.executable, str(home / "install.py"), "--uninstall"],
-                       env=self.env, capture_output=True, timeout=60, check=True)
+        p = subprocess.run([sys.executable, str(home / "install.py"), "--uninstall"],
+                           env=self.env, capture_output=True, timeout=60, check=True,
+                           text=True)
         self.assertFalse(home.exists())
+        # The keychain was asked, and (turned off here) said why it could not.
+        self.assertIn("keychain", p.stdout)
+        self.assertIn("ABSH_KEYRING", p.stdout)
         self.assertEqual(list(self.home.rglob("io.github.abshelper.json")), [])
+
+    def test_uninstall_asks_the_environments_python_with_a_time_limit(self):
+        import subprocess
+        sys.path.insert(0, str(ROOT / "native"))
+        self.addCleanup(sys.path.remove, str(ROOT / "native"))
+        spec = importlib.util.spec_from_file_location("absh_inst_forget", ROOT / "native" / "install.py")
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        root = self.tmp / "copy"
+        env = root / "absh-venv" / "0123456789abcdef"
+        py = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        py.parent.mkdir(parents=True)
+        py.write_bytes(b"")
+        (root / "absh-venv" / "current").write_text("0123456789abcdef\n")
+        (root / "absh").mkdir()
+        (root / "absh" / "config.py").write_text("")
+        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(inst.subprocess, "run", return_value=done) as run, \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            inst.forget_key(root, dry=False)
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[:2], [str(py), "-I"])
+        self.assertEqual(argv[-1], str(root))
+        self.assertTrue(run.call_args.kwargs["timeout"])
+        self.assertIn("removed the API key from the system keychain", out.getvalue())
+        # One that hangs is left behind, with what to do by hand.
+        late = subprocess.TimeoutExpired(argv, 30)
+        with mock.patch.object(inst.subprocess, "run", side_effect=late), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            inst.forget_key(root, dry=False)
+        self.assertIn("did not answer", out.getvalue())
+        self.assertIn("audiobookshelf-helper", out.getvalue())
 
     def test_a_gone_helper_says_so_where_firefox_shows_it(self):
         self.run_installer(self.unzip())

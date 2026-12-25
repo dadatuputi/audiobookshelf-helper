@@ -236,5 +236,38 @@ class Writes(KeychainCase):
             config.export_key_to_file()
         self.assertIn("holds no", str(e.exception))
 
+
+class Forgets(KeychainCase):
+    """Uninstall takes the key out of the keychain (native/install.py)."""
+
+    def test_removes_the_entry_and_the_files_mention_of_it(self):
+        config.update({"apiKey": KEY, "absUrl": "http://abs"})
+        self.assertIsNone(config.forget_keychain_key())
+        self.assertIsNone(self.stored)
+        self.assertNotIn(config.STORE_FIELD, self.file())
+        self.assertEqual(self.file()["absUrl"], "http://abs")
+
+    def test_nothing_there_is_not_a_failure(self):
+        self.assertIsNone(config.forget_keychain_key())
+        self.assertFalse(self.path.exists())     # no file made for it
+
+    def test_a_store_that_does_not_answer_says_so_and_changes_nothing(self):
+        config.update({"apiKey": KEY, "absUrl": "http://abs"})
+        self.use(None)
+        why = config.forget_keychain_key()
+        self.assertTrue(why)
+        self.assertEqual(self.stored, KEY)
+        self.assertEqual(self.file()[config.STORE_FIELD], "keychain")
+
+    def test_a_store_that_hangs_is_given_up_on(self):
+        import threading
+        config.update({"apiKey": KEY})
+        self.backend.hang = threading.Event()
+        self.addCleanup(self.backend.hang.set)
+        self.backend.delete_password = lambda s, u: self.backend.hang.wait(5)
+        with mock.patch.object(config, "KEYRING_TIMEOUT", 0.2):
+            self.use(self.backend)
+            self.assertIn("did not answer", config.forget_keychain_key())
+
 if __name__ == "__main__":
     unittest.main()

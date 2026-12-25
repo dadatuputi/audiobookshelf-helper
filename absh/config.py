@@ -158,13 +158,25 @@ class _Keychain:
         return True
 
     def delete(self):
+        """Remove the entry. True if the store answered - whether or not
+        there was one to remove - and False, with `problem` set, if not."""
         kr = self.backend()
         if kr is None:
-            return
+            return False
         try:
             self._call(kr.delete_password, KEYRING_SERVICE, KEYRING_USER)
-        except Exception:
-            pass                                # nothing there, or no store
+        except TimeoutError:
+            return False
+        except Exception as e:
+            try:
+                from keyring.errors import PasswordDeleteError
+            except ImportError:
+                PasswordDeleteError = ()
+            if PasswordDeleteError and isinstance(e, PasswordDeleteError):
+                return True                     # nothing there to remove
+            self.problem = f"the system keychain could not remove the key: {e}"
+            return False
+        return True
 
 
 keychain = _Keychain()
@@ -332,6 +344,24 @@ def export_key_to_file(path=None):
     data.pop(STORE_FIELD, None)
     _write(data, p)
     return True
+
+
+def forget_keychain_key():
+    """Remove the helper's API key from the system keychain, for uninstall,
+    and stop the config file saying it is there. None when done (or there
+    was nothing to remove); otherwise why not, and nothing is changed.
+
+    The rest of the config file stays, as uninstall leaves it. Only the
+    per-user file's key is ever in the keychain (_uses_keychain).
+    """
+    if not keychain.delete():
+        return keychain.problem or "the system keychain did not answer"
+    p = config_path()
+    data = _read(p)
+    if data.get(STORE_FIELD) == KEYCHAIN:
+        data.pop(STORE_FIELD)
+        _write(data, p)
+    return None
 
 
 def update(changes, path=None):
