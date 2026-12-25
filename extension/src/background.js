@@ -1009,9 +1009,16 @@ async function forgetFolderMode() {
   if (Object.keys(set).length) await store.set(set);
 }
 
-const MIGRATED = forgetFolderMode().catch(() => {});
+const FORGOTTEN = forgetFolderMode().catch(() => {});
 
-const RESTORED = MIGRATED.then(() => browser.storage.local.get({ jobsSaved: null }))
+/* Every request waits for the cleanup (see route), so it is given a few
+ * seconds and no more: a hung indexedDB.databases() or storage call must not
+ * leave the popup and the page waiting on it. The saved queue is still read
+ * only after the cleanup has finished, however long it takes, so a copy only
+ * the folder could take is never started on the helper's player. */
+const MIGRATED = ABSH.within(FORGOTTEN, 3000);
+
+const RESTORED = FORGOTTEN.then(() => browser.storage.local.get({ jobsSaved: null }))
   .then(({ jobsSaved: s }) => {
     if (!s || !Array.isArray(s.queue) || !s.queue.length) return;
     JOBS.queue = [...s.queue, ...JOBS.queue];

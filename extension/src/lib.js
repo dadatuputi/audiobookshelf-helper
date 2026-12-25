@@ -351,6 +351,15 @@
     return { used, jobsSaved };
   }
 
+  /** `p`'s answer, or `fallback` once `ms` have passed or if it fails:
+   *  for work that must not hold everything else up when it hangs. */
+  function within(p, ms, fallback) {
+    let timer;
+    const late = new Promise((res) => { timer = setTimeout(() => res(fallback), ms); });
+    return Promise.race([Promise.resolve(p).catch(() => fallback), late])
+      .finally(() => clearTimeout(timer));
+  }
+
   /** Whether the helper started but stopped answering (see background.js). */
   function helperStuck(error) {
     return /didn't answer within/.test(error || "");
@@ -441,7 +450,7 @@
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, parseVersion, compareVersions, updateCheckDue,
-                updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers };
+                updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers, within };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);

@@ -12,7 +12,7 @@ beforeAll(() => {
   const code = readFileSync(resolve(here, "../../extension/src/lib.js"), "utf8");
   // A bare vm context has the JS builtins but no web APIs; originPattern
   // parses with URL, so hand it in.
-  const sandbox = { module: { exports: {} }, globalThis: {}, URL, Intl };
+  const sandbox = { module: { exports: {} }, globalThis: {}, URL, Intl, setTimeout, clearTimeout };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox);
@@ -574,3 +574,19 @@ describe("folderLeftovers", () => {
   });
 });
 
+describe("within", () => {
+  it("gives the answer when it comes in time", async () => {
+    await expect(ABSH.within(Promise.resolve(7), 1000)).resolves.toBe(7);
+  });
+
+  it("stops waiting for one that never settles", async () => {
+    // A hung indexedDB.databases() must not hold back every request.
+    const t0 = Date.now();
+    await expect(ABSH.within(new Promise(() => {}), 50, "late")).resolves.toBe("late");
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+
+  it("gives the fallback for one that fails", async () => {
+    await expect(ABSH.within(Promise.reject(new Error("x")), 1000, "no")).resolves.toBe("no");
+  });
+});
