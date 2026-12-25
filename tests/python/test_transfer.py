@@ -910,6 +910,15 @@ class TestReadingBackAnEmbed(unittest.TestCase):
                                          (b"\xa9wrt", "Old Narrator")]))
         self.assertEqual(embed.unwritten(bare, [p]), [])
 
+    def test_tags_as_the_server_reports_them_are_compared_the_same_way(self):
+        """embed.missing: the same check on what ffprobe on the server says a
+        file holds - one string a key - rather than on a copy."""
+        got = dict(self.want, artist="Brian O'Brien, Zoë Ångström")
+        self.assertEqual(embed.missing(self.full, got), [])
+        self.assertEqual(embed.missing(self.full, dict(got, composer="Someone Else")), ["composer"])
+        self.assertEqual(sorted(embed.missing(self.full, {"title": "Chapter 1"})),
+                         sorted(k for k in embed.CHECKED if k in self.want))
+
     def test_what_cannot_be_read_is_not_called_unwritten(self):
         files = [
             self.file("f.flac", b"fLaC" + bytes(100)),               # tagged another way
@@ -1021,6 +1030,128 @@ class TestPullReadsTheTagsBack(unittest.TestCase):
         self.assertEqual(rep["notes"], [])
 
 
+class TestPullAsksTheServerWhatWasWritten(unittest.TestCase):
+    """The task list cannot tell a failed embed from a finished one, but the
+    server can still be asked what its files hold: it runs ffprobe on each
+    one the embed wrote (GET /api/items/:id/ffprobe/:ino). A book whose files
+    do not hold what was asked for is not copied, and the report says why."""
+
+    class Probed(TestPullReadsTheTagsBack.Tagging):
+        """Answers the probe from the tags in its files, as ffprobe would:
+        one value a key. `unreadable` inodes answer as a probe that failed,
+        `stale` ones as an inode it no longer lists (404)."""
+        unreadable = ()
+        stale = ()
+
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self.probed = []
+
+        def file_tags(self, item_id, ino):
+            self.probed.append(ino)
+            if ino in self.stale:
+                raise AbsError("Audiobookshelf /api/items/... responded 404", status=404)
+            if ino in self.unreadable:
+                return None
+            fd, path = tempfile.mkstemp(suffix=".m4b")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(self.files[ino])
+                got = embed.tags_mod.embedded(path) or {}
+            finally:
+                os.unlink(path)
+            return {k: v[0] for k, v in got.items()}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dev = self.tmp / "dev"
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        self.opts = {"devicePath": str(self.dev), "subdir": "AUDIOBOOKS", "renameM4b": False,
+                     "folderTemplate": "{author} - {title}", "writeTags": True}
+        patcher = mock.patch.object(sync.time, "sleep")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def on_player(self):
+        return sorted(p.name for p in (self.dev / "AUDIOBOOKS").rglob("*") if p.is_file())
+
+    def test_a_good_embed_is_checked_on_the_server_and_copied(self):
+        s = self.Probed({"1": mp4_file([]), "2": mp4_file([])})
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual((rep["errors"], rep["notes"]), ([], []))
+        self.assertEqual(sorted(s.probed), ["1", "2"])
+        self.assertEqual(rep["copied"], 2)
+
+    def test_a_failed_embed_stops_the_copy_with_the_reason(self):
+        s = self.Probed({"1": mp4_file([]), "2": mp4_file([])})
+        s.fails = True
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual(rep["copied"], 0)
+        self.assertEqual(s.fetched, [], "downloaded a book whose embed failed")
+        self.assertEqual(self.on_player(), [])
+        self.assertEqual(len(rep["errors"]), 1, rep["errors"])
+        why = rep["failed"]["li_1"]
+        self.assertIn("Audiobookshelf could not write the tags", why)
+        self.assertIn("not copied", why)
+        self.assertIn("write access to the book's folder", why)
+        self.assertEqual(rep["notes"], [])
+        # Fixed on the server: the next copy asks again, and goes ahead.
+        s.fails = False
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual((rep["errors"], rep["copied"]), ([], 2))
+        self.assertEqual(s.embeds, ["li_1", "li_1"])
+
+    def test_one_file_left_untagged_stops_the_copy_and_says_how_many(self):
+        s = self.Probed({"1": mp4_file([]), "2": mp4_file([])})
+        real = s.embed_metadata
+
+        def half(item_id):
+            real(item_id)
+            s.files["2"] = mp4_file([])
+        s.embed_metadata = half
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual(self.on_player(), [])
+        self.assertIn("1 of 2 files", rep["failed"]["li_1"])
+
+    def test_details_edited_while_the_embed_ran_are_not_a_failure(self):
+        s = self.Probed({"1": mp4_file([]), "2": mp4_file([])})
+        real = s.embed_metadata
+
+        def edited_first(item_id):
+            s.meta = dict(s.meta, title="Mossflower (Revised)")
+            real(item_id)
+        s.embed_metadata = edited_first
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual((rep["errors"], rep["notes"], rep["copied"]), ([], [], 2))
+
+    def test_a_file_the_server_cannot_probe_is_left_to_the_read_back(self):
+        """No answer is not a wrong one: a probe that fails, or an inode the
+        server no longer lists, says nothing, and the copy is read back as
+        before - noted, not stopped."""
+        for attr in ("unreadable", "stale"):
+            with self.subTest(attr):
+                shutil.rmtree(self.dev)
+                (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+                s = self.Probed({"1": mp4_file([]), "2": mp4_file([])})
+                setattr(s, attr, ("1", "2"))
+                s.fails = True
+                rep = sync.pull(s, [ITEM], self.opts)
+                self.assertEqual(rep["errors"], [])
+                self.assertEqual(rep["copied"], 2)
+                self.assertIn("copied without tags", rep["notes"][0])
+
+    def test_one_file_known_bad_is_enough_though_another_cannot_be_probed(self):
+        s = self.Probed({"1": mp4_file([]), "2": mp4_file([])})
+        s.unreadable = ("2",)
+        s.fails = True
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual(self.on_player(), [])
+        self.assertIn("1 of 2 files", rep["failed"]["li_1"])
+
+
 class TestEmbedApi(unittest.TestCase):
     """The two calls, asked the way Audiobookshelf answers them."""
 
@@ -1051,6 +1182,19 @@ class TestEmbedApi(unittest.TestCase):
         self.assertTrue(c.embedding("li_1"))
         self.assertFalse(c.embedding("li_1"))
         self.assertEqual(seen[0], ("GET", "http://abs/api/tasks?include=queue"))
+
+    def test_file_tags_asks_the_server_to_probe_the_file(self):
+        """Keys as ffprobe gives them - upper case from some containers - are
+        lower-cased; a probe that failed comes back without a format."""
+        c, seen = self.client([
+            {"format": {"tags": {"TITLE": "Holes", "artist": "Louis Sachar"}}},
+            {"format": {}},
+            {"error": {}},
+        ])
+        self.assertEqual(c.file_tags("li 1", "7/8"), {"title": "Holes", "artist": "Louis Sachar"})
+        self.assertEqual(seen, [("GET", "http://abs/api/items/li%201/ffprobe/7%2F8")])
+        self.assertEqual(c.file_tags("li_1", "7"), {})
+        self.assertIsNone(c.file_tags("li_1", "7"))
 
 
 class TestAskingAboutTags(unittest.TestCase):

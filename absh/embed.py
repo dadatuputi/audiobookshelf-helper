@@ -88,13 +88,20 @@ def _parts(s, sep):
     return sorted(p for p in (_norm(x) for x in str(s).split(sep)) if p)
 
 
+def _differ(full, got):
+    """The checked keys of what Embed Metadata writes for `full` that `got`,
+    {key: [values]}, does not hold."""
+    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED}
+    return [k for k, v in want.items()
+            if not any(_parts(g, CHECKED[k]) == _parts(v, CHECKED[k]) for g in got.get(k, []))]
+
+
 def unwritten(full, paths):
     """The files among `paths` (copies of the book's audio) whose tags are not
     what Embed Metadata writes for `full`, each with the keys that differ:
     [(path, [key, ...])]. A file this cannot read - another format, which
     Audiobookshelf tags in ways not checked here, or a tag stored in a form
     the reader does not decode - is left out: no answer is not a wrong one."""
-    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED}
     out = []
     for path in paths:
         if Path(path).suffix.lower() not in TAGGED_EXT:
@@ -105,10 +112,30 @@ def unwritten(full, paths):
             got = None
         if got is None:
             continue
-        bad = [k for k, v in want.items()
-               if not any(_parts(g, CHECKED[k]) == _parts(v, CHECKED[k]) for g in got.get(k, []))]
+        bad = _differ(full, got)
         if bad:
             out.append((path, bad))
+    return out
+
+
+def missing(full, tags):
+    """The keys of what Embed Metadata writes for `full` that a file on the
+    server does not hold, by `tags` as ffprobe reports them there: one
+    string a key, the keys lower-cased."""
+    return _differ(full, {k: [v] for k, v in tags.items()})
+
+
+def embedded_files(full):
+    """The audio files an embed of `full` writes into, as (ino, filename):
+    each audio entry the book includes, by its own inode - the one
+    Audiobookshelf finds the file to embed by, and to probe by - and only
+    those of a format whose tags are checked."""
+    out = []
+    for af in (full.get("media") or {}).get("audioFiles") or []:
+        name = (af.get("metadata") or {}).get("filename") or ""
+        if af.get("exclude") or af.get("ino") is None or Path(name).suffix.lower() not in TAGGED_EXT:
+            continue
+        out.append((str(af["ino"]), name))
     return out
 
 

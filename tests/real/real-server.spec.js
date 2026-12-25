@@ -463,6 +463,69 @@ test.describe("against a real Audiobookshelf", () => {
     rmSync(dst, { recursive: true, force: true });
   });
 
+  test("an embed that fails on the server stops that book's copy, and says why", async () => {
+    // Audiobookshelf takes a failed embed off its task list in the same
+    // moment it marks it failed, so the helper sees it go just as it sees a
+    // finished one go. Here it really fails: its own check finds the book's
+    // file is not writable. Driven through the engine the native host runs,
+    // onto a player of its own, so the device the other tests use is left
+    // alone.
+    const H = { Authorization: `Bearer ${state.token}`, "Content-Type": "application/json" };
+    const api = async (path, opts = {}) => {
+      const r = await fetch(`${state.absUrl}${path}`, { headers: H, ...opts });
+      expect(r.ok, `${path}: HTTP ${r.status}`).toBe(true);
+      const text = await r.text();
+      return text ? JSON.parse(text) : {};
+    };
+    const list = (await api(`/api/libraries/${state.libraryId}/items?limit=0&minified=1`)).results;
+    const book = list.find((i) => i.media?.metadata?.title === "Redwall");
+    const full = await api(`/api/items/${book.id}?expanded=1`);
+    const file = full.media.audioFiles[0].metadata.path;
+    const genres = full.media.metadata.genres || [];
+    // A genre the file cannot already hold, so the embed has something to write.
+    const patch = (g) => api(`/api/items/${book.id}/media`, {
+      method: "PATCH", body: JSON.stringify({ metadata: { genres: g } }) });
+    await patch([`Embed check ${Date.now()}`]);
+    // Not writable to the server. It runs as this user; to root a file's mode
+    // is no bar, so there it is made immutable instead.
+    const root = process.getuid && process.getuid() === 0;
+    const lock = (on) => root ? execFileSync("chattr", [on ? "+i" : "-i", file])
+                              : execFileSync("chmod", [on ? "a-w" : "u+w", file]);
+    const player = mkdtempSync(join(tmpdir(), "absh-embed-fail-"));
+    const pull = () => JSON.parse(execFileSync("python3", ["-c", [
+      "import json, sys",
+      `sys.path.insert(0, ${JSON.stringify(resolve(here, "../.."))})`,
+      "from absh.abs_api import Client",
+      "from absh import sync",
+      "a = json.load(sys.stdin)",
+      "c = Client(a['url'], a['key'])",
+      "items = [i for i in c.items(a['lib']) if i['id'] == a['id']]",
+      "print(json.dumps(sync.pull(c, items, {'devicePath': a['dev'], 'subdir': 'AUDIOBOOKS',",
+      "    'renameM4b': True, 'folderTemplate': '{author} - {title}', 'writeTags': True})))",
+    ].join("\n")], { input: JSON.stringify({ url: state.absUrl, key: state.token, lib: state.libraryId,
+                                              id: book.id, dev: player }) }).toString());
+    try {
+      lock(true);
+      let rep;
+      try {
+        rep = pull();
+      } finally {
+        lock(false);
+      }
+      expect(rep.copied).toBe(0);
+      expect(rep.failed[book.id]).toContain("Audiobookshelf could not write the tags");
+      expect(rep.failed[book.id]).toContain("not copied");
+      expect(deviceFiles(player), "a book whose embed failed reached the player").toEqual([]);
+      // Writable again: the next copy embeds, and goes ahead.
+      rep = pull();
+      expect(rep.errors).toEqual([]);
+      expect(rep.copied).toBe(1);
+    } finally {
+      await patch(genres);
+      rmSync(player, { recursive: true, force: true });
+    }
+  });
+
   /* Pictures of the page UI on a real server, for review. Off unless
    * ABSH_SHOTS names a folder; leaves the device as it found it. */
   test("screenshots of the page UI", async () => {

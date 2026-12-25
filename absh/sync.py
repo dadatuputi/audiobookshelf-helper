@@ -669,6 +669,51 @@ def _embed_on_server(client, item_id, step):
         time.sleep(EMBED_POLL)
 
 
+class EmbedFailed(Exception):
+    """Audiobookshelf ran the embed, and its files do not hold the tags. The
+    book is not copied: the copy was asked for with tags, and this one would
+    go to the player without them."""
+
+
+def _check_embedded(client, item, asked):
+    """Ask the server what the book's files hold now, and raise EmbedFailed
+    when any of them does not hold what the embed was to write.
+
+    Audiobookshelf (2.26 through 3.0.1) takes a failed embed off its task
+    list in the same moment it marks it failed, so the poll above sees it
+    go just as it sees a finished one go. The files tell them apart, and
+    the server can say what they hold without a download: it runs ffprobe
+    on each one the embed wrote. A file it cannot answer for - the probe
+    failed, or it no longer lists the inode - says nothing either way, and
+    is left to the read-back after the copy. A book edited in
+    Audiobookshelf after it was fetched but before the task ran holds the
+    newer details, so a file is taken as tagged if it carries either."""
+    probe = getattr(client, "file_tags", None)
+    if probe is None:
+        return
+    files = embed.embedded_files(asked)
+    bad = []
+    for ino, _name in files:
+        try:
+            got = probe(item["id"], ino)
+        except AbsError:
+            got = None
+        if got is not None and embed.missing(asked, got):
+            bad.append((ino, got))
+    if bad:
+        now = _full_item(client, item)
+        if now is not None:
+            bad = [b for b in bad if embed.missing(now, b[1])]
+    if not bad:
+        return
+    why = ("Audiobookshelf could not write the tags into {}, so the book was not copied; "
+           "it needs write access to the book's folder on the server - check that, then "
+           "its logs, or copy without embedding tags")
+    n = len(bad)
+    raise EmbedFailed(why.format(f"{n} of {len(files)} files" if n < len(files)
+                                 else "its files" if n > 1 else "its file"))
+
+
 def _layout(entry_name, files, root, rename, kind, have_names=None):
     """Where each server file goes on the player.
 
@@ -891,6 +936,10 @@ def _pull_files(client, item, full, opts, report, step, root, name, rename):
         try:
             asked = full
             _embed_on_server(client, item["id"], step)
+            _check_embedded(client, item, asked)
+        except EmbedFailed as e:
+            report.fail(title, str(e))
+            return None
         except (EmbedRefused, AbsError) as e:
             report.note(title, f"copied without tags - {e}")
             digest = None
