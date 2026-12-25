@@ -336,6 +336,26 @@ describe("updateState", () => {
     expect(s.kind).toBe("unversioned");
   });
 
+  it("a checkout running a helper from before 'versioned' is still a checkout", () => {
+    // That helper sends no `versioned`, and its `newer` for "dev" is false,
+    // which on its own would read as "Up to date."
+    const why = "this copy reports itself as \"dev\", so there is no version to update from";
+    const s = ABSH.updateState(helper({ release: "dev", updateRefused: why }),
+                               check({ installed: "dev", newer: false, versioned: undefined }));
+    expect(s.kind).toBe("unversioned");
+    expect(ABSH.updateState(helper({ release: "unknown", updateRefused: why }),
+                            { checkedAt: 1, installed: "unknown", error: "offline" }).kind)
+      .toBe("unversioned");
+  });
+
+  it("a release from before 'versioned' that cannot update itself is still current", () => {
+    // Refused for another reason - a folder it cannot write - but it has a
+    // version, so the helper's `newer` means what it says.
+    const s = ABSH.updateState(helper({ updateRefused: "/opt/absh is not writable by you" }),
+                               check({ newer: false, versioned: undefined }));
+    expect(s.kind).toBe("current");
+  });
+
   it("a failed check keeps whatever it knew before", () => {
     expect(ABSH.updateState(helper(), check({ error: "offline" })).kind).toBe("available");
     expect(ABSH.updateState(helper(), check({ latest: "", error: "offline" })).kind)

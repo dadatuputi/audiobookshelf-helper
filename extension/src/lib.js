@@ -268,7 +268,14 @@
     };
     if (check.unsupported) return { ...s, kind: "unsupported" };
     const aboutThisCopy = check.installed === helper.release;
-    if (aboutThisCopy && check.versioned === false) return { ...s, kind: "unversioned" };
+    // A helper from before `versioned` does not say. Its own refusal does:
+    // a copy that reports "dev" or "unknown" refuses to update because it
+    // has no version (absh/update.py refuse_reason), and those two names are
+    // the helper's markers for that, not versions to order. A copy refused
+    // for another reason - a folder it cannot write - still has a version.
+    const versioned = typeof check.versioned === "boolean" ? check.versioned
+      : !(s.refused && (helper.release === "dev" || helper.release === "unknown"));
+    if (aboutThisCopy && !versioned) return { ...s, kind: "unversioned" };
     // An answer cached by the previous extension has `latest` but no
     // `newer`: that version worked the ordering out itself. Read as "not
     // newer" it would say "Up to date." with an update waiting, so it counts
