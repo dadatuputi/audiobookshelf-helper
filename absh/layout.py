@@ -20,6 +20,9 @@ RELEASE_FILES = {
     # The helper's dependencies, pinned by hash, which absh/runtime.py
     # installs into the helper's own Python environment.
     "absh/requirements.txt": "absh/requirements.txt",
+    # And the pinned pip that installs them, which a new environment's own
+    # pip may be too old to do (absh/requirements-pip.in).
+    "absh/requirements-pip.txt": "absh/requirements-pip.txt",
 }
 
 # The host is a thin shim over this package, so the package travels with it or

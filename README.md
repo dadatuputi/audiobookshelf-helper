@@ -122,7 +122,11 @@ stderr (Firefox's Browser Console) if the helper's files are missing.
 in the helper's folder (`absh-venv/`, from the Python you run it with) and
 installs `absh/requirements.txt` into it with `pip install --require-hashes
 --only-binary=:all:`: only the versions and files the repository pinned, no
-compiling. That needs the network once, and on Debian and Ubuntu the
+compiling. It first installs the pip pinned in `absh/requirements-pip.txt`,
+the same way, since the pip a new environment starts with can be too old for
+the pinned wheels. Each step runs isolated (`python -I`, `pip --isolated`), so
+neither the folder it runs from nor `PIP_*` settings or `pip.conf` change what
+is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network once, and on Debian and Ubuntu the
 `python3-venv` package (`sudo apt install python3-venv`). If it cannot be
 built, `install.py` says why and the helper still works, without the keychain
 and without updating itself; the helper tries again by itself (at most every
@@ -689,6 +693,7 @@ absh/             THE ENGINE - standard library, plus requirements.txt where not
   signing.py      the signed-release format; Ed25519 by PyNaCl (libsodium)
   runtime.py      the helper's own Python environment: build, find, move into
   requirements.txt  PyNaCl and keyring, every file pinned by sha256
+  requirements-pip.txt  the pip that installs them, pinned the same way
   release_keys.py the signing keys an installed copy trusts
 extension/
   identity.json   the add-on id, host name and Chrome key - one source of truth

@@ -85,6 +85,12 @@ def requirements(root):
     return Path(root) / "absh" / "requirements.txt"
 
 
+def pip_requirements(root):
+    """The pinned pip that installs requirements(root); see
+    absh/requirements-pip.in for why a build does not use the one it finds."""
+    return Path(root) / "absh" / "requirements-pip.txt"
+
+
 def env_base(root):
     return Path(root) / ENV_DIR
 
@@ -97,6 +103,10 @@ def key_for(root, version=None, implementation=None):
         data = requirements(root).read_bytes()
     except OSError:
         return None
+    try:
+        pip = pip_requirements(root).read_bytes()
+    except OSError:
+        pip = b""                               # build() refuses; the key only names it
     version = version or sys.version_info[:2]
     implementation = implementation or sys.implementation.name
     h = hashlib.sha256()
@@ -104,6 +114,8 @@ def key_for(root, version=None, implementation=None):
     # Line endings normalised, so a checkout on Windows with autocrlf names
     # the same environment as the release archive.
     h.update(data.replace(b"\r\n", b"\n"))
+    if pip:
+        h.update(b"\0" + pip.replace(b"\r\n", b"\n"))
     return h.hexdigest()[:16]
 
 
@@ -419,6 +431,9 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     key = key_for(root, version, impl)
     if not key:
         raise EnvError(f"{requirements(root)} is missing")
+    if not pip_requirements(root).is_file():
+        raise EnvError(f"{pip_requirements(root)} is missing; this copy of the "
+                       "helper is incomplete - install it again")
     env = ready_env(root, key)
     if env and not force:
         _point(root, key)
@@ -451,6 +466,13 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
                     "Debian and Ubuntu, install the python3-venv package "
                     "(sudo apt install python3-venv), then restart the browser")
             py = env_python(work)
+            # The pinned pip first: the one the venv came with may be too old
+            # for the wheels' tags (absh/requirements-pip.in). The same
+            # options as below, so it is as pinned and as checked.
+            _run([py, "-I", "-m", "pip", "install", "--isolated",
+                  "--disable-pip-version-check",
+                  "--no-input", "--no-deps", "--require-hashes",
+                  "--only-binary=:all:", "-r", pip_requirements(root)], log, timeout, where)
             # Only binaries, only what the file lists, only with the hashes it
             # names: nothing is compiled on this machine and nothing is
             # resolved here that was not resolved and reviewed in the repo.

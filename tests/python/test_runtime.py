@@ -30,6 +30,7 @@ class RuntimeCase(unittest.TestCase):
         (self.root / "absh").mkdir()
         shutil.copy2(ROOT / "absh" / "runtime.py", self.root / "absh" / "runtime.py")
         (self.root / "absh" / "requirements.txt").write_bytes(b"pynacl==1 \\\n  --hash=sha256:00\n")
+        (self.root / "absh" / "requirements-pip.txt").write_bytes(b"pip==1 \\\n  --hash=sha256:00\n")
 
     def fake_env(self, key=None, python=None):
         """A built environment as far as anything but running it can tell."""
@@ -59,6 +60,11 @@ class Keys(RuntimeCase):
         req = self.root / "absh" / "requirements.txt"
         req.write_bytes(req.read_bytes().replace(b"\n", b"\r\n"))
         self.assertEqual(runtime.key_for(self.root), lf)
+
+    def test_a_new_pip_pin_makes_another_environment(self):
+        a = runtime.key_for(self.root, (3, 12), "cpython")
+        (self.root / "absh" / "requirements-pip.txt").write_bytes(b"pip==2\n")
+        self.assertNotEqual(a, runtime.key_for(self.root, (3, 12), "cpython"))
 
     def test_no_requirements_no_environment(self):
         (self.root / "absh" / "requirements.txt").unlink()
@@ -164,6 +170,33 @@ def dead_pid():
     p = subprocess.Popen([sys.executable, "-c", "pass"])
     p.wait()
     return p.pid
+
+
+class OldPip(RuntimeCase):
+    """A Python whose own pip is too old for the pinned wheels' tags gets the
+    pinned pip first; a copy without that pin is refused, not built with
+    whatever pip there is."""
+
+    def test_without_the_pip_pin_nothing_is_built(self):
+        (self.root / "absh" / "requirements-pip.txt").unlink()
+        ran = []
+        with mock.patch.object(runtime.subprocess, "run",
+                               side_effect=lambda argv, **kw: ran.append(argv) or
+                               subprocess.CompletedProcess(argv, 0, stdout=b"cpython 3 12\n")):
+            with self.assertRaises(runtime.EnvError) as e:
+                runtime.build(self.root, base="/base/python")
+        self.assertIn("requirements-pip.txt", str(e.exception))
+        self.assertFalse([a for a in ran if "venv" in map(str, a)])
+
+    def test_the_shipped_pin_is_hashed_and_covers_every_supported_python(self):
+        text = (ROOT / "absh" / "requirements-pip.txt").read_text()
+        pins = [ln for ln in text.splitlines() if ln.startswith("pip==")]
+        self.assertTrue(pins)
+        self.assertIn("--hash=sha256:", text)
+        # uv's --universal output: one pin for 3.9, one for later, or one for all.
+        markers = sorted(ln.partition(";")[2].strip(" \\") for ln in pins)
+        self.assertIn(markers, ([""], ["python_full_version < '3.10'",
+                                       "python_full_version >= '3.10'"]))
 
 
 class Lock(RuntimeCase):
@@ -308,11 +341,16 @@ class Isolated(RuntimeCase):
                 steps.setdefault("-c", []).append(argv)
         self.assertEqual(sorted(steps), ["-c", "pip", "venv"])
         self.assertEqual(steps["venv"][0], "/base/python")
-        pip = steps["pip"]
-        self.assertEqual(pip[4], "install")
-        self.assertIn("--isolated", pip)
-        for opt in ("--require-hashes", "--only-binary=:all:", "--no-deps"):
-            self.assertIn(opt, pip)
+        pips = [argv for argv, _ in calls if argv[2:4] == ["-m", "pip"]]
+        # First the pinned pip itself, then the requirements with it.
+        self.assertEqual([a[-1] for a in pips],
+                         [str(self.root / "absh" / "requirements-pip.txt"),
+                          str(self.root / "absh" / "requirements.txt")])
+        for pip in pips:
+            self.assertEqual(pip[4], "install")
+            self.assertIn("--isolated", pip)
+            for opt in ("--require-hashes", "--only-binary=:all:", "--no-deps"):
+                self.assertIn(opt, pip)
         # The probe of the base Python and the import check in the new one.
         self.assertEqual(len(steps["-c"]), 2)
         self.assertIn("import nacl.signing, keyring", steps["-c"][1][-1])

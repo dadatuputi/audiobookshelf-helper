@@ -459,7 +459,8 @@ class TestManifest(PackageBase):
         # Without these an installed copy cannot check the update after it.
         with zipfile.ZipFile(self.find("native")) as z:
             names = set(z.namelist())
-        for f in ("absh/signing.py", "absh/requirements.txt", "absh/release_keys.py"):
+        for f in ("absh/signing.py", "absh/requirements.txt", "absh/requirements-pip.txt",
+                  "absh/release_keys.py"):
             self.assertIn(f, names)
 
 

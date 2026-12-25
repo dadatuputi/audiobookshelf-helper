@@ -1,0 +1,14 @@
+# The pip that installs the helper's dependencies (absh/runtime.py). A new
+# environment starts with whatever pip its Python provides, which can be old:
+# Python 3.9.0 bundled pip 20.2.3, and Debian-family venvs take the
+# distribution's own pip wheel. pip before 20.3 does not know every wheel tag
+# the pins in requirements.txt rely on - PyNaCl's macOS wheels are tagged
+# universal2 only, and newer manylinux wheels use PEP 600's manylinux_x_y -
+# so it would find no wheel and the build would fail with "no matching
+# distribution". The build installs this pinned, hashed pip first, so every
+# environment is installed by the same pip. Regenerate it after editing
+# this, as for requirements.txt:
+#
+#   uv pip compile --universal --python-version 3.9 --generate-hashes \
+#       absh/requirements-pip.in -o absh/requirements-pip.txt
+pip

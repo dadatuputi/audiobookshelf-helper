@@ -3,7 +3,8 @@
 # tag in a comment; Dependabot updates both. npm covers the dev and test
 # tooling in package.json; pip covers the hash-pinned tools CI installs
 # (.github/ci-tools) and the helper's own dependencies (absh/requirements.txt,
-# installed into its environment by absh/runtime.py).
+# installed into its environment by absh/runtime.py, with the pip pinned in
+# absh/requirements-pip.txt).
 version: 2
 updates:
   - package-ecosystem: github-actions
