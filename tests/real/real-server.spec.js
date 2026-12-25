@@ -481,7 +481,18 @@ test.describe("against a real Audiobookshelf", () => {
     const book = list.find((i) => i.media?.metadata?.title === "Redwall");
     const full = await api(`/api/items/${book.id}?expanded=1`);
     const file = full.media.audioFiles[0].metadata.path;
+    const ino = full.media.audioFiles[0].ino;
     const genres = full.media.metadata.genres || [];
+    // The embeds below write into Redwall's file on the server, and resetting
+    // the genres in the database does not take them out again: an embed
+    // keeps whatever a file holds that it is not given, so even embedding
+    // the old details would leave the test's genre in a file that had none.
+    // Left there, the next scan - the one each server start runs - reads it
+    // into the book for good: a scan keeps a tag it once read even after the
+    // file loses it (AudioMetaTags.isEqual compares only the keys the new
+    // read has). So the file is put back as it was, byte for byte, before
+    // anything scans it.
+    const before = readFileSync(file);
     // A genre the file cannot already hold, so the embed has something to write.
     const patch = (g) => api(`/api/items/${book.id}/media`, {
       method: "PATCH", body: JSON.stringify({ metadata: { genres: g } }) });
@@ -521,9 +532,21 @@ test.describe("against a real Audiobookshelf", () => {
       expect(rep.errors).toEqual([]);
       expect(rep.copied).toBe(1);
     } finally {
+      writeFileSync(file, before);
       await patch(genres);
+      // Rescanned, so the server's record of the file - its size and time,
+      // and the tags it read from it - is the file's again.
+      await api(`/api/items/${book.id}/scan`, { method: "POST" });
       rmSync(player, { recursive: true, force: true });
     }
+    // What later tests, and the next run, find: the file as it was, and the
+    // server saying so.
+    const after = await api(`/api/items/${book.id}?expanded=1`);
+    expect(after.media.metadata.genres || []).toEqual(genres);
+    const af = after.media.audioFiles.find((a) => a.ino === ino);
+    expect(af.metadata.size).toBe(before.length);
+    const probed = (await api(`/api/items/${book.id}/ffprobe/${ino}`)).format?.tags || {};
+    expect(JSON.stringify(probed)).not.toContain("Embed check");
   });
 
   /* Pictures of the page UI on a real server, for review. Off unless
