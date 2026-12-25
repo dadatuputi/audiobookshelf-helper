@@ -269,11 +269,29 @@
     if (check.unsupported) return { ...s, kind: "unsupported" };
     const aboutThisCopy = check.installed === helper.release;
     if (aboutThisCopy && check.versioned === false) return { ...s, kind: "unversioned" };
-    if (!aboutThisCopy || !s.latest) return { ...s, kind: s.error ? "failed" : "unchecked" };
+    // An answer cached by the previous extension has `latest` but no
+    // `newer`: that version worked the ordering out itself. Read as "not
+    // newer" it would say "Up to date." with an update waiting, so it counts
+    // as no answer until the helper is asked again.
+    if (!aboutThisCopy || !s.latest || typeof check.newer !== "boolean") {
+      return { ...s, kind: s.error ? "failed" : "unchecked" };
+    }
     if (check.newer) {
       return { ...s, kind: "available", canUpdate: !s.refused && !s.releaseRefused };
     }
     return { ...s, kind: "current", ahead: !!check.ahead };
+  }
+
+  /** What a failed update check keeps of the answer before it. A failed
+   *  check is no evidence that an update found yesterday has gone away, so
+   *  the last answer stays - but only one about the same copy, since the
+   *  helper's `newer` was about the copy it was asked from, and only one
+   *  that has a `newer` at all: an answer cached by the previous extension
+   *  has none, and carried forward it would read as "Up to date." */
+  function keptCheck(previous, installed) {
+    if (!previous || previous.installed !== installed) return {};
+    if (typeof previous.newer !== "boolean") return {};
+    return previous;
   }
 
   /** Whether a native-messaging error means the helper was never installed,
@@ -373,7 +391,7 @@
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, serverTooOld, updateCheckDue,
-                updateState, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
+                updateState, keptCheck, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);

@@ -342,6 +342,16 @@ describe("updateState", () => {
       .toBe("failed");
   });
 
+  it("an answer cached by the previous extension says nothing about an update", () => {
+    // The previous version worked the ordering out itself and cached only
+    // latest, so its answer has no `newer`. Read as "not newer" it would say
+    // "Up to date." while an update was waiting.
+    const old = { checkedAt: 1, installed: "1.0.0-alpha.1",
+                  latest: "v1.0.0-alpha.2", prerelease: true, error: "" };
+    expect(ABSH.updateState(helper(), old).kind).toBe("unchecked");
+    expect(ABSH.updateState(helper(), { ...old, error: "offline" }).kind).toBe("failed");
+  });
+
   it("a helper older than in-browser updates says so", () => {
     expect(ABSH.updateState(helper(), { unsupported: true }).kind).toBe("unsupported");
   });
@@ -349,6 +359,30 @@ describe("updateState", () => {
   it("an unreachable helper is its own state", () => {
     expect(ABSH.updateState({ ok: false, error: "not found" }, null))
       .toEqual({ kind: "unreachable", error: "not found" });
+  });
+});
+
+describe("keptCheck", () => {
+  const answer = (over = {}) => ({ checkedAt: 1, installed: "1.0.0-alpha.1",
+                                   latest: "v1.0.0-alpha.2", newer: true,
+                                   ahead: false, versioned: true, ...over });
+
+  it("keeps the last answer about the same copy", () => {
+    expect(ABSH.keptCheck(answer(), "1.0.0-alpha.1")).toEqual(answer());
+  });
+
+  it("drops an answer about another copy", () => {
+    expect(ABSH.keptCheck(answer(), "1.0.0-alpha.2")).toEqual({});
+  });
+
+  it("drops an answer cached by the previous extension, which has no 'newer'", () => {
+    const old = answer();
+    delete old.newer;
+    expect(ABSH.keptCheck(old, "1.0.0-alpha.1")).toEqual({});
+  });
+
+  it("copes with nothing cached", () => {
+    expect(ABSH.keptCheck(null, "1.0.0-alpha.1")).toEqual({});
   });
 });
 

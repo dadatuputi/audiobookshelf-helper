@@ -407,10 +407,8 @@ const EXTENSION_RELEASE = (globalThis.ABSH_CONFIG || {}).release
 
 async function askReleaseFeed(previous, installed) {
   let check;
-  // Keep what was known before: a failed check is no evidence that an update
-  // found yesterday has gone away. But only about the same copy - the
-  // helper's "newer" was about the one it was asked from.
-  const kept = previous && previous.installed === installed ? previous : {};
+  // What a failed check keeps of the answer before it (see lib.js).
+  const kept = ABSH.keptCheck(previous, installed);
   try {
     const r = await native({ cmd: "update-check" });
     check = r.checkError
