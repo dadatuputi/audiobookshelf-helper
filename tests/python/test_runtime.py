@@ -320,6 +320,15 @@ class BaseUpgradedForReal(RuntimeCase):
             "implementation": impl}))
         runtime._point(self.root, key)
         self.assertEqual(runtime.ready_env(self.root, key), env)
+        # A framework Python (python.org on macOS) makes the venv link to its
+        # own binary, not through the link it was started by, so moving the
+        # link changes nothing there and there is nothing to test.
+        chain, at = [], runtime.env_python(env)
+        while at.is_symlink() and len(chain) < 10:
+            at = at.parent / os.readlink(at)
+            chain.append(str(at))
+        if str(link) not in chain:
+            self.skipTest("this Python's venv does not run through the link")
 
         link.unlink()
         link.symlink_to(new)                    # brew upgrade
