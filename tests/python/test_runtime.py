@@ -144,7 +144,7 @@ class Fails(RuntimeCase):
 
     def test_a_running_build_is_not_started_twice(self):
         runtime.env_base(self.root).mkdir()
-        (runtime.env_base(self.root) / runtime.LOCK).write_text("1")
+        (runtime.env_base(self.root) / runtime.LOCK).write_text(str(os.getpid()))
         self.assertEqual(runtime.status(self.root)["state"], "building")
         with mock.patch.object(runtime.subprocess, "Popen") as popen:
             self.assertFalse(runtime.build_in_background(self.root))
@@ -157,6 +157,106 @@ class Fails(RuntimeCase):
         old = time.time() - runtime.STALE_LOCK - 1
         os.utime(lock, (old, old))
         self.assertIsNotNone(runtime._take_lock(self.root))
+
+
+def dead_pid():
+    """The pid of a process that has exited (and been reaped)."""
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    return p.pid
+
+
+class Lock(RuntimeCase):
+    """A build holds absh-venv/build.lock, which names its pid. A lock whose
+    builder has died is free at once, whatever its age; a live builder keeps
+    its lock fresh for as long as it runs, however long that is."""
+
+    def lock(self, pid, age=0):
+        runtime.env_base(self.root).mkdir(exist_ok=True)
+        lock = runtime.env_base(self.root) / runtime.LOCK
+        lock.write_text(str(pid))
+        if age:
+            t = time.time() - age
+            os.utime(lock, (t, t))
+        return lock
+
+    def test_this_process_is_alive_and_an_exited_one_is_not(self):
+        self.assertTrue(runtime._alive(os.getpid()))
+        self.assertFalse(runtime._alive(dead_pid()))
+        self.assertFalse(runtime._alive(0))
+        self.assertFalse(runtime._alive(-1))
+
+    def test_a_killed_builders_fresh_lock_is_free(self):
+        self.lock(dead_pid())
+        self.assertFalse(runtime._building(self.root))
+        self.assertNotEqual(runtime.status(self.root)["state"], "building")
+        self.assertIsNotNone(runtime._take_lock(self.root))
+
+    def test_a_live_builders_lock_is_held(self):
+        self.lock(os.getpid())
+        self.assertTrue(runtime._building(self.root))
+        self.assertIsNone(runtime._take_lock(self.root))
+
+    def test_the_lock_names_its_builder(self):
+        lock = runtime._take_lock(self.root)
+        self.assertEqual(int(lock.read_text()), os.getpid())
+
+    def test_a_slow_build_keeps_its_lock(self):
+        # pip taking longer than STALE_LOCK: the lock it started with would
+        # have aged out, but the build refreshes it while it runs.
+        seen = {}
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            if "venv" in argv:
+                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+            if "pip" in argv:
+                lock = runtime.env_base(self.root) / runtime.LOCK
+                t = time.time() - runtime.STALE_LOCK - 60
+                os.utime(lock, (t, t))          # as if it had run that long
+                time.sleep(0.6)
+                seen["age"] = time.time() - lock.stat().st_mtime
+                seen["taken"] = runtime._take_lock(self.root)
+            out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+
+        with mock.patch.object(runtime, "HEARTBEAT", 0.1), \
+                mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            runtime.build(self.root, base="/base/python")
+        self.assertLess(seen["age"], runtime.STALE_LOCK)
+        self.assertIsNone(seen["taken"])
+        self.assertFalse((runtime.env_base(self.root) / runtime.LOCK).exists())
+
+    def test_a_dead_builders_leftovers_are_removed(self):
+        base = runtime.env_base(self.root)
+        base.mkdir()
+        dead, live = dead_pid(), os.getpid()
+        (base / f".abc.{dead}.tmp" / "lib").mkdir(parents=True)
+        (base / f".current.{dead}.tmp").write_text("x")
+        (base / f".abc.{live}.tmp").mkdir()
+        (base / ".notours").mkdir()
+        runtime._remove_orphans(self.root)
+        left = sorted(p.name for p in base.iterdir())
+        self.assertEqual(left, sorted([f".abc.{live}.tmp", ".notours"]))
+
+    def test_a_build_clears_a_dead_builds_leftovers(self):
+        base = runtime.env_base(self.root)
+        base.mkdir()
+        dead = dead_pid()
+        (base / f".abc.{dead}.tmp").mkdir()
+        self.lock(dead)
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            if "venv" in argv:
+                runtime.env_python(Path(argv[-1])).parent.mkdir(parents=True)
+            out = b"cpython 3 12\n" if "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            # A short wait: before the fix, this waited out the lock.
+            runtime.build(self.root, base="/base/python", timeout=5)
+        self.assertFalse((base / f".abc.{dead}.tmp").exists())
 
 
 class Isolated(RuntimeCase):

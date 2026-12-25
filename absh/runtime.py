@@ -56,8 +56,15 @@ LOCK = "build.lock"
 # has passed, so a machine with no network does not start pip on every
 # request. The installer and `absh update` always try.
 RETRY_AFTER = 6 * 3600
-# A lock older than this belongs to a build that died.
-STALE_LOCK = 20 * 60
+# The lock names its builder's pid, and a lock whose builder has exited is
+# free at once. A live builder touches its lock every HEARTBEAT seconds for
+# as long as it runs, so a lock left untouched for STALE_LOCK is one whose
+# pid has since gone to another process, or whose builder has hung; it is
+# taken over too. A build that runs long - pip may take BUILD_TIMEOUT on its
+# own - keeps its lock, because the lock's age is time since the last
+# heartbeat, not since the build began.
+HEARTBEAT = 30
+STALE_LOCK = 10 * 60
 BUILD_TIMEOUT = 15 * 60
 
 # Set in the process this module re-executes into, so a mistake here can
@@ -179,13 +186,121 @@ def _record_failure(root, key, reason):
         pass
 
 
+def _alive(pid):
+    """Whether a process with this pid exists.
+
+    Standard library only (this module runs before the environment that
+    could hold psutil exists). On Windows os.kill(pid, 0) would terminate
+    the process rather than ask about it, so the question goes to
+    OpenProcess and GetExitCodeProcess instead.
+    """
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        query = 0x1000                          # PROCESS_QUERY_LIMITED_INFORMATION
+        handle = kernel32.OpenProcess(query, False, pid)
+        if not handle:
+            # ERROR_ACCESS_DENIED: there is a process, of another user.
+            # Anything else (ERROR_INVALID_PARAMETER): there is none.
+            return ctypes.get_last_error() == 5
+        try:
+            code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return True
+            return code.value == 259            # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True                             # another user's process
+    except OSError:
+        return False
+    return True
+
+
+def _lock_pid(lock):
+    try:
+        return int(Path(lock).read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+
+
 def _building(root):
+    """Whether a live build holds the lock."""
     lock = env_base(root) / LOCK
     try:
         age = time.time() - lock.stat().st_mtime
     except OSError:
         return False
-    return age < STALE_LOCK
+    if age >= STALE_LOCK:
+        return False
+    pid = _lock_pid(lock)
+    # A lock with no pid yet is one being written this instant; one from
+    # a build that predates pids has only its age to go on.
+    return pid is None or _alive(pid)
+
+
+def _remove_orphans(root):
+    """Remove the .<name>.<pid>.tmp folders and files that builds and
+    atomic writes leave when their process is killed. Only those whose pid
+    is no longer alive: a running build's work folder is not touched."""
+    try:
+        entries = list(env_base(root).iterdir())
+    except OSError:
+        return
+    for p in entries:
+        parts = p.name.split(".")
+        if len(parts) < 4 or parts[0] != "" or parts[-1] != "tmp":
+            continue
+        try:
+            pid = int(parts[-2])
+        except ValueError:
+            continue
+        if pid == os.getpid() or _alive(pid):
+            continue
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+class _Heartbeat:
+    """Touches the lock every HEARTBEAT seconds while a build runs, so a
+    long build is never mistaken for a dead one."""
+
+    def __init__(self, lock):
+        import threading
+        self._lock = lock
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._beat, daemon=True)
+
+    def _beat(self):
+        while not self._stop.wait(HEARTBEAT):
+            try:
+                os.utime(self._lock, None)
+            except OSError:
+                pass
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop.set()
+        self._thread.join()
 
 
 def status(root=None):
@@ -322,7 +437,9 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
     if lock is None:
         raise EnvError("another build of the helper's Python environment is running")
     work = env_base(root) / f".{key}.{os.getpid()}.tmp"
+    heartbeat = _Heartbeat(lock).__enter__()
     try:
+        _remove_orphans(root)
         with open(env_base(root) / LOG, "w", encoding="utf-8") as log:
             shutil.rmtree(work, ignore_errors=True)
             try:
@@ -372,6 +489,7 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         _record_failure(root, key, str(e))
         raise
     finally:
+        heartbeat.__exit__()
         shutil.rmtree(work, ignore_errors=True)
         try:
             lock.unlink()
