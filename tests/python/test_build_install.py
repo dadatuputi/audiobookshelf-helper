@@ -378,6 +378,23 @@ class TestSandboxedBrowsers(unittest.TestCase):
             self.assertIn("Chrome from Google", text)
             self.assertNotIn("folder mode", text)
 
+    def test_sandboxed_chromium_is_not_sent_to_another_snap(self):
+        """On Ubuntu, apt's chromium-browser is the Snap itself, so "Chromium
+        from your distribution" leads straight back to it. Google's .deb or
+        .rpm is the way out; Firefox's Snap only where the portal is."""
+        for kind in ("snap", "flatpak"):
+            text = INSTALL.sandbox_advice([("chrome", kind)], portal=True)
+            self.assertNotIn("Chromium from your distribution", text)
+            self.assertIn(".deb", text)
+            self.assertIn(".rpm", text)
+            self.assertIn("chromium-browser", text)
+            self.assertIn("Ubuntu 22.04", text)
+            self.assertIn("desktop portal", text)
+            # With no portal here, a Firefox Snap could not start it either.
+            text = INSTALL.sandbox_advice([("chrome", kind)], portal=False)
+            self.assertNotIn("Firefox", text)
+            self.assertIn(".deb", text)
+
     def test_the_portal_check(self):
         Ok = type("R", (), {})
         def ran(code, out):

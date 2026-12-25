@@ -279,11 +279,18 @@ def sandbox_advice(found, portal=None) -> str:
                        "instead - or see \"Sandboxed browsers on Linux\" in the README, "
                        "which explains a workaround and what it costs.")
         elif browser == "chrome":
+            # Not "Chromium from your distribution": on Ubuntu, apt's
+            # chromium-browser installs the Snap, the very thing to get away
+            # from. Google's own packages are no sandbox.
             name = "a Snap" if kind == "snap" else "a Flatpak"
-            out.append(f"Chromium or Chrome here is {name}, which cannot start the "
-                       "helper, and the extension needs it. Use Chrome from Google, or "
-                       "Chromium from your distribution, instead - or Firefox, which "
-                       "works as a Snap.")
+            text = (f"Chromium or Chrome here is {name}, which cannot start the "
+                    "helper, and the extension needs it. Install Chrome from Google "
+                    "instead, from its .deb or .rpm at https://www.google.com/chrome/ "
+                    "(on Ubuntu, apt's chromium-browser is itself the Snap).")
+            if portal is not False:
+                text += (" Or use Firefox: its Snap can start the helper through the "
+                         "desktop portal on Ubuntu 22.04 or later.")
+            out.append(text)
     return "\n\n".join(out)
 
 

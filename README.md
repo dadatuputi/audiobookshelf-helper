@@ -137,8 +137,11 @@ finds.
   which is the protection a Flatpak exists to give. This project does not set
   it up for you.
 - **Chromium or Chrome as a Snap or Flatpak** cannot start the helper, and
-  the extension needs it. Use Chrome from Google, Chromium from your
-  distribution, or Firefox, which works as a Snap.
+  the extension needs it. Install Google Chrome from its `.deb` or `.rpm`
+  (<https://www.google.com/chrome/>) instead. On Ubuntu, `apt install
+  chromium-browser` installs the Snap, so Ubuntu's own Chromium is no way
+  out. Firefox's Snap works too, through the desktop portal on Ubuntu 22.04
+  or later (see above).
 
 ### Chrome used to work without the helper
 
