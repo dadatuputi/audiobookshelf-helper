@@ -25,7 +25,8 @@ The browser extension is a front-end for exactly that engine — the same code,
 not a second implementation. It puts badges on the book cards in Audiobookshelf
 itself and adds buttons to copy, upload or delete without leaving the page.
 
-Firefox and Chrome. The Python side runs on macOS, Linux and Windows.
+Firefox and Chrome, both through the helper app (below). The Python side runs
+on macOS, Linux and Windows.
 Audiobookshelf **v2.26.0 or newer** — the release that added API keys, which is
 how this connects. Settings says so if your server is older. See
 [Which Audiobookshelf](#which-audiobookshelf).
@@ -69,10 +70,11 @@ ship curses there. Every other command works without it.
 ### Plus the extension
 
 From the [latest release](https://github.com/dadatuputi/audiobookshelf-helper/releases)
-you need two files:
+you need two files. Both browsers need both: the extension cannot write to a
+player by itself (see [Why there is a native helper](#design-notes)).
 
 - `audiobookshelf-helper-app-<version>.zip` — **the helper app, for your
-  computer**. Unzip it, run `python3 install.py` in that folder, restart the
+  computer**, required in Firefox and in Chrome. Unzip it, run `python3 install.py` in that folder, restart the
   browser. It copies itself to a folder of its own — `~/Library/Application
   Support/Audiobookshelf Helper` on a Mac, `~/.local/share/audiobookshelf-helper`
   on Linux, `%LOCALAPPDATA%\Audiobookshelf Helper` on Windows — so the
@@ -134,37 +136,20 @@ finds.
   wrapper — but that lets anything in Firefox run anything on your computer,
   which is the protection a Flatpak exists to give. This project does not set
   it up for you.
-- **Chromium or Chrome as a Snap or Flatpak** cannot start the helper. Use
-  [Chrome without the helper](#chrome-without-the-helper): it writes to the
-  player's folder itself.
+- **Chromium or Chrome as a Snap or Flatpak** cannot start the helper, and
+  the extension needs it. Use Chrome from Google, Chromium from your
+  distribution, or Firefox, which works as a Snap.
 
-### Chrome, without the helper
+### Chrome used to work without the helper
 
-If you can't install the helper, or would rather not, Chrome can write to the
-player itself: Settings → **Folder** (under *Optional*) → **Choose the
-player's folder…**, and pick the player's top folder (the one `AUDIOBOOKS` is
-in). Grant access to your server too, because Chrome then makes the requests to
-it itself. Pull, upload, delete and the three-way status all work, with the
-same folder names, file names and matching as the helper - the two are held to
-one set of test vectors (see [Tests](#tests)).
-
-What you give up:
-
-- **Finding the player.** You pick its folder in a dialog; nothing lists what is
-  plugged in. If it mounts somewhere else next time, pick it again.
-- **Plug and unplug events.** Chrome isn't told. The library page checks again
-  when you come back to it, and the popup each time it opens.
-- **Lasting access.** Chrome keeps the extension's access only while one of its
-  tabs is open (the options page counts; the toolbar popup does not), and asks
-  again after it restarts. The popup and the library page say so and send you
-  to Options, where one click restores it. If Chrome offers *Allow on every
-  visit* when you do, choosing it makes access last.
-- **Free space**, which Chrome doesn't report for a folder.
-- **The command line and the TUI**, which are the helper.
-
-The helper always wins when it is installed and answering, unless you tick
-*Use this folder even when the helper is installed*. Firefox has no folder
-picker and Mozilla does not plan one, so there the helper is the only way.
+Earlier versions could copy in Chrome without the helper, to a folder chosen
+in Settings. That mode is gone: it was a second copy of the helper in
+JavaScript, and it could only ever do less. Chrome now needs the helper, as
+Firefox always has. If you used it, the popup and Settings say so and show how
+to install the helper; the extension clears what that mode stored (its
+settings, the chosen folder, and any copy still queued for that folder) the
+first time the new version starts. Books already on the player stay as they
+are, and the helper recognises them.
 
 ### Updating the helper
 
@@ -350,8 +335,6 @@ Know what that means before you say yes:
   rewritten them. Only the sectors that differ are written to the player, but
   the download is the whole book. A book is embedded again only when its
   details change.
-- **Chrome's folder mode** copies the files as they are; embedding needs the
-  helper.
 
 `pull` asks the first time (`[y]es, [n]o, [a]lways, ne[v]er`; always and never
 are saved). `--tags` and `--no-tags` answer for one run, and `absh config
@@ -408,7 +391,7 @@ Audiobookshelf file by file and only the 4 KB pieces that differ are written,
 so a copy that is already right costs a download and no writes. When it is done
 the popup says what it found, such as "35 checked, 2 changed, 1.2 MB written". With tags on,
 a book whose details were never embedded, or have changed, is embedded first.
-In Chrome's folder mode a file that differs is written whole. A book keeps its
+A book keeps its
 place and its file names on the player, even ones you have renamed there. From
 the command line it is `absh pull --all --force`.
 
@@ -559,19 +542,11 @@ the extension never talks to Audiobookshelf directly — it asks the helper,
 which uses the same client the command line does, so the two can never disagree
 about what is on your device.
 
-Chrome does have the picker, so the Chrome build carries a second backend,
-`extension/src/folder.js`, for people who won't install the helper. It is a
-port of naming, matching, tag reading and sync, not a new design, and it cannot
-quietly drift: `tools/parity_vectors.py` records what the Python does with a few
-hundred inputs, the Python tests fail if the recording goes stale, and the
-JavaScript tests - in node and in a real Chromium filesystem - fail if the port
-disagrees with it. Where it runs was measured, not assumed (Chromium 141): the
-service worker can read and write through a handle the options page stored in
-IndexedDB but cannot show a picker or ask for permission; Chrome withdraws an
-extension's folder grant within a second or two of its last tab closing (the
-popup and an offscreen document do not count), and after a restart, unless the
-user chose *Allow on every visit*. So the folder is chosen and re-allowed on the
-options page, and the worker does the copying.
+Chrome does have the picker, but it keeps an extension's grant only while one
+of the extension's own tabs is open, and asks again after a restart. Chrome
+once carried a second backend on it, a JavaScript port of the helper for
+people who would not install one; it was removed so that there is one
+implementation, and both browsers use the helper.
 </details>
 
 <details>
@@ -657,14 +632,12 @@ extension/
   identity.json   the add-on id, host name and Chrome key - one source of truth
   icons/          make_icons.py generates the PNG set with no dependencies
   src/            manifest.base.json, background, page-hook, content, popup, options
-                  folder.js, folder-options.js: Chrome only - the player as a chosen
-                  folder, without the helper
   build.py        emits dist/firefox and dist/chrome
 native/
   absh_host.py    thin shim: finds the absh package and runs absh.host
   install.py      registers the helper (6 OS x browser combinations)
 tools/            package.py, sign_release.py, release_version.py, publish_cws.py,
-                  check_upstream.py, parity_vectors.py
+                  check_upstream.py
 store/            privacy policy and store listing copy
 tests/            python (engine, protocol, build, packaging) | js | e2e
 docs/             the diagrams above, and DEFICIENCIES.md
@@ -686,17 +659,10 @@ pulls a book to a temp "device", sees it move between tabs, side-loads a tagged
 file the server has never heard of, uploads it, and deletes — all asserted
 against files on disk and the bytes the server received.
 
-`tests/e2e/folder.spec.js` does the same for Chrome without the helper. A
-headless browser cannot answer the folder picker, so the tests hand the
-extension a folder of the browser's own private filesystem - a real
-`FileSystemDirectoryHandle` - through the same call the picker's answer goes
-through, and drop a real directory onto the options page to get a folder Chrome
-has paused access to. The same books then go through the real helper into a real
-directory, and the two results are compared file for file.
-
-If you change a naming, matching or tag rule in `absh/`, run
-`python3 tools/parity_vectors.py --write`, then make `extension/src/folder.js`
-agree until `npx vitest run` passes again.
+`tests/python/absh_cases.py` runs a few hundred naming, pull, push, remove,
+scan and tag-reading cases through absh itself; `test_absh_cases.py` pins the
+outcomes that matter, and runs every pull again on a disk that folds Unicode
+forms and one that folds case, as macOS and FAT player cards do.
 
 Headless Chromium draws no permission bubble, so `permissions.request()` never
 resolves there. The granted state is seeded into the test profile instead, and
