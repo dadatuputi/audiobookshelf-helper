@@ -28,6 +28,13 @@ Who builds it:
     with goes away or becomes another version under the same path, or when
     an install could not build one.
 
+An environment is made from the interpreter's versioned name, python3.13
+rather than the python3 link beside it (_versioned), so a package manager
+moving python3 to the next minor version leaves it working - the updater,
+which needs it to check a release's signature, included - for as long as
+that version stays installed. Only once it is removed is the environment
+rebuilt for the new one.
+
 Until one is ready the helper runs on the Python it was started with, and
 does without: the API key stays in the config file (absh/config.py), and
 `absh update` refuses with the reason (absh/signing.py), because a release
@@ -185,7 +192,9 @@ def _runs(env):
     now, or None where that cannot be told without running it.
 
     Not what it was built with: on POSIX its python is a link to the path
-    it was made from, an unversioned /usr/bin/python3 or
+    it was made from. Builds use the versioned name now (_versioned), but
+    one made before that, or from a Python with no versioned name beside
+    it, links to an unversioned /usr/bin/python3 or
     /opt/homebrew/bin/python3, and `brew upgrade` or a distribution upgrade
     moves that path from 3.12 to 3.13. The environment then runs 3.13, with
     its packages in lib/python3.12, which 3.13 does not read. So: the
@@ -306,18 +315,64 @@ def running_in(env):
         return False
 
 
+def _versioned(path, version):
+    """`path` by its versioned name: python3.13 beside a python3 that is
+    the same file, if there is one, else `path` as it is.
+
+    An environment is made from, and its python links to, the path it is
+    built with. python3 - /usr/bin/python3, /opt/homebrew/bin/python3 - is
+    a link the package manager moves to the next minor version, and then
+    the environment's packages, built for the old one, no longer load in
+    the Python it runs, and the pinned wheels may not exist for the new one
+    (cffi's are per minor version). python3.13 stays 3.13 for as long as it
+    is installed; Homebrew and the distributions keep it beside the new
+    one. Windows installs each version in a folder of its own already.
+    """
+    if os.name == "nt" or not path:
+        return path
+    path = str(path)
+    name = f"python{version[0]}.{version[1]}"
+    if Path(path).name == name:
+        return path
+    sibling = Path(path).with_name(name)
+    try:
+        if os.path.samefile(path, sibling):
+            return str(sibling)
+    except OSError:
+        pass
+    return path
+
+
+def _stamp_base(stamp):
+    """The interpreter to rebuild an environment from, by its stamp: the
+    one it was made from, or None if that is gone. One made before builds
+    used the versioned name (_versioned) recorded python3; if that has
+    moved to another version, python3.X beside it is still the version
+    this copy's pins were built and checked for."""
+    base = stamp.get("base")
+    if not base:
+        return None
+    version = _version(stamp.get("python"))
+    if version and os.name != "nt":
+        sibling = Path(base).with_name(f"python{version[0]}.{version[1]}")
+        if os.access(sibling, os.X_OK):
+            return str(sibling)
+    return base if Path(base).exists() else None
+
+
 def base_python():
     """The interpreter to build an environment from.
 
     Not an environment's own python: on POSIX that is a link to the real
     one, and an environment made from it would break when its parent is
     removed. Inside an environment this module built, the stamp says which
-    interpreter it came from; elsewhere it is the one running.
+    interpreter it came from (_stamp_base); elsewhere it is the one running.
     """
     if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
         stamp = _stamp(sys.prefix)
-        if stamp and stamp.get("base") and Path(stamp["base"]).exists():
-            return stamp["base"]
+        base = _stamp_base(stamp) if stamp else None
+        if base:
+            return base
         base = getattr(sys, "_base_executable", None)
         if base and Path(base).exists() and Path(base).parent.parent != Path(sys.prefix):
             return base
@@ -518,6 +573,7 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False):
         version = (int(major), int(minor))
     except ValueError:
         raise EnvError(f"{base} did not run")
+    base = _versioned(base, version)
     key = key_for(root, version, impl)
     if not key:
         raise EnvError(f"{requirements(root)} is missing")

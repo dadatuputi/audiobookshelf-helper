@@ -282,6 +282,95 @@ class BaseUpgraded(RuntimeCase):
         self.assertFalse(self.activate_in(env, reexec=True))
 
 
+@unittest.skipIf(os.name == "nt", "Windows Pythons live in folders named by version")
+class VersionedBase(RuntimeCase):
+    """An environment is made from the interpreter's versioned name
+    (python3.13), not the python3 link a package manager moves to the next
+    minor version: the environment then stays usable for as long as that
+    Python stays installed, and its pinned wheels keep fitting it."""
+
+    def links(self, sibling_is_same=True):
+        real = os.path.realpath(sys.executable)
+        bin_ = self.root / "bin"
+        bin_.mkdir()
+        (bin_ / "python3").symlink_to(real)
+        versioned = bin_ / f"python{sys.version_info[0]}.{sys.version_info[1]}"
+        if sibling_is_same:
+            versioned.symlink_to(real)
+        else:
+            versioned.write_text("#!/bin/sh\n")
+            versioned.chmod(0o755)
+        return bin_ / "python3", versioned
+
+    def build(self, base):
+        ran = []
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            ran.append(argv)
+            if "venv" in argv:
+                made_venv(argv[-1])
+            out = (f"{sys.implementation.name} {sys.version_info[0]} "
+                   f"{sys.version_info[1]}\n").encode() \
+                if "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            env = runtime.build(self.root, base=str(base))
+        return env, ran
+
+    def test_a_build_records_the_versioned_name_of_the_python_it_is_given(self):
+        link, versioned = self.links()
+        env, ran = self.build(link)
+        self.assertEqual(runtime.recorded_base(env), str(versioned))
+        self.assertEqual(json.loads((env / runtime.STAMP).read_text())["base"], str(versioned))
+        venv = [a for a in ran if "venv" in a]
+        self.assertEqual(venv[0][0], str(versioned))
+
+    def test_a_versioned_name_that_is_another_python_is_not_taken(self):
+        link, _ = self.links(sibling_is_same=False)
+        env, _ = self.build(link)
+        self.assertEqual(runtime.recorded_base(env), str(link))
+
+    def test_a_versioned_base_is_kept(self):
+        _, versioned = self.links()
+        env, _ = self.build(versioned)
+        self.assertEqual(runtime.recorded_base(env), str(versioned))
+
+    def test_an_older_environment_is_rebuilt_from_the_version_it_was_built_for(self):
+        # One built before this, from python3, which has since moved to the
+        # next minor version: its rebuild uses python3.X beside it, the
+        # version whose wheels this copy pins, while that is installed.
+        link, versioned = self.links()
+        stamp = {"base": str(link), "python": f"{sys.version_info[0]}.{sys.version_info[1]}"}
+        self.assertEqual(runtime._stamp_base(stamp), str(versioned))
+        versioned.unlink()
+        self.assertEqual(runtime._stamp_base(stamp), str(link))
+        self.assertIsNone(runtime._stamp_base({"base": str(self.root / "gone")}))
+
+    def test_a_failed_build_for_a_new_python_leaves_the_working_one(self):
+        # python3 moved to a version the pins have no wheels for. Building
+        # for it fails; the environment the launcher runs stays as it was.
+        env = self.fake_env()
+        runtime._point(self.root, env.name)
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            if "venv" in argv:
+                made_venv(argv[-1])
+            if "pip" in argv and "requirements.txt" in argv[-1]:
+                return subprocess.CompletedProcess(
+                    argv, 1, stdout=b"ERROR: No matching distribution found for cffi==2.1.1\n")
+            out = b"cpython 3 99\n" if "sys.implementation" in argv[-1] else b""
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run):
+            with self.assertRaises(runtime.EnvError) as e:
+                runtime.build(self.root, base=sys.executable)
+        self.assertIn("No matching distribution", str(e.exception))
+        self.assertEqual(runtime.pointed_key(self.root), env.name)
+        self.assertEqual(runtime.ready_env(self.root, env.name), env)
+        self.assertEqual(runtime.current_env(self.root), (env, None))
+
+
 def _two_pythons():
     """Two CPython interpreters of different minor versions on this machine,
     or None."""
@@ -348,6 +437,44 @@ class BaseUpgradedForReal(RuntimeCase):
                                capture_output=True, text=True, timeout=60,
                                env=dict(env_vars, **extra))
             self.assertEqual(p.stdout.split(), ["build", "started", "stayed"], p.stderr)
+
+
+@unittest.skipIf(os.name == "nt", "the environment's python is a link on POSIX only")
+@unittest.skipUnless(_two_pythons(), "needs two Python versions")
+class VersionedBaseForReal(RuntimeCase):
+    """The same move of python3, with an environment made as a build now
+    makes it: from python3.X, the versioned name beside the link."""
+
+    def test_the_environment_outlives_the_link_moving(self):
+        old, new = _two_pythons()
+        bin_ = self.root / "bin"
+        bin_.mkdir()
+        link = bin_ / "python3"
+        link.symlink_to(old)
+        probe = "import sys; print(sys.implementation.name, *sys.version_info[:2])"
+        impl, major, minor = subprocess.run(
+            [str(link), "-c", probe], capture_output=True, text=True,
+            check=True).stdout.split()
+        (bin_ / f"python{major}.{minor}").symlink_to(old)
+        base = runtime._versioned(str(link), (int(major), int(minor)))
+        self.assertEqual(base, str(bin_ / f"python{major}.{minor}"))
+        key = runtime.key_for(self.root, (int(major), int(minor)), impl)
+        env = runtime.env_base(self.root) / key
+        subprocess.run([base, "-m", "venv", "--without-pip", str(env)], check=True)
+        runtime.record_base(env, base)
+        (env / runtime.STAMP).write_text(json.dumps({
+            "key": key, "base": base, "python": f"{major}.{minor}",
+            "implementation": impl}))
+        runtime._point(self.root, key)
+        self.assertEqual(runtime.ready_env(self.root, key), env)
+
+        link.unlink()
+        link.symlink_to(new)                    # brew upgrade
+        self.assertEqual(runtime.ready_env(self.root, key), env)
+        self.assertEqual(runtime.current_env(self.root), (env, None))
+        out = subprocess.run([str(runtime.env_python(env)), "-c", probe],
+                             capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out[1:], [major, minor])
 
 
 class Fails(RuntimeCase):

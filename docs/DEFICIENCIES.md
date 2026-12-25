@@ -657,6 +657,12 @@ old signer made, and `tests/python/test_update_from_release.py` has the
 published release's updater accept one. A standard signature format
 (minisign, SSHSIG, Sigstore) could only be added beside this one, as an
 extra asset that new helpers check; not done.
+Considered 2026-12-25 for a helper whose environment cannot be rebuilt
+after a Python upgrade: an SSHSIG signature beside `SHA256SUMS.sig`, checked
+with the system's `ssh-keygen -Y verify`, would need no Python package;
+not taken, because installed helpers must keep verifying the current format,
+and building the environment from the versioned interpreter (`python3.13`,
+not `python3`) keeps PyNaCl available across a Python upgrade instead.
 **Without PyNaCl** (the environment not built yet) nothing verifies, and
 `absh update` refuses with the reason. No fallback verifier is kept: the
 only stdlib one was the code this replaces.
