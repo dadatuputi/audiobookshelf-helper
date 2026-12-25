@@ -9,8 +9,10 @@ import argparse
 import errno
 import json
 import os
+import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -172,6 +174,8 @@ class Server:
     """Answers like Audiobookshelf, counts downloads and embeds, and embeds
     the way it does: in place, as a task that takes a moment."""
 
+    ext = ".m4b"
+
     def __init__(self, files, meta=None, admin=True):
         self.files = dict(files)            # ino -> bytes
         self.mtimes = {ino: 1000 for ino in files}
@@ -184,7 +188,7 @@ class Server:
 
     def item(self, item_id):
         afs = [{"index": n, "ino": ino, "metadata": {
-                   "filename": f"part {n}.m4b", "relPath": f"part {n}.m4b",
+                   "filename": f"part {n}{self.ext}", "relPath": f"part {n}{self.ext}",
                    "size": self.sizes[ino], "mtimeMs": self.mtimes[ino]}}
                for n, ino in enumerate(sorted(self.files), 1)]
         return {"id": item_id, "media": {"metadata": self.meta, "audioFiles": afs}}
@@ -914,10 +918,54 @@ class TestReadingBackAnEmbed(unittest.TestCase):
         """embed.missing: the same check on what ffprobe on the server says a
         file holds - one string a key - rather than on a copy."""
         got = dict(self.want, artist="Brian O'Brien, Zoë Ångström")
-        self.assertEqual(embed.missing(self.full, got), [])
-        self.assertEqual(embed.missing(self.full, dict(got, composer="Someone Else")), ["composer"])
-        self.assertEqual(sorted(embed.missing(self.full, {"title": "Chapter 1"})),
+        self.assertEqual(embed.missing(self.full, got, "a.m4b"), [])
+        self.assertEqual(embed.missing(self.full, dict(got, composer="Someone Else"), "a.m4b"),
+                         ["composer"])
+        self.assertEqual(sorted(embed.missing(self.full, {"title": "Chapter 1"}, "a.m4b")),
                          sorted(k for k in embed.CHECKED if k in self.want))
+
+    def test_an_mp3_genre_ffprobe_reads_as_an_id3v1_name_is_not_compared(self):
+        """ffprobe reports an ID3 genre that starts with a number from 0 to
+        191 as the old ID3v1 genre of that number: "3 Minute Reads" as
+        "Dance", "20th Century" as "Alternative". The server's answer for an
+        .mp3 says nothing about its genre; the read-back after the copy,
+        which reads TCON as written, still checks it."""
+        self.full["media"]["metadata"]["genres"] = ["3 Minute Reads", "Fiction"]
+        want = embed.ffmetadata(self.full)
+        probed = dict(want, genre="Dance")
+        for name in ("part 1.mp3", "PART 1.MP3"):
+            self.assertEqual(embed.missing(self.full, probed, name), [], name)
+            self.assertEqual(embed.missing(self.full, dict(probed, title="Chapter 1"), name), ["title"])
+        # Not in an MP4, whose ffprobe reports the genre as it is.
+        self.assertEqual(embed.missing(self.full, probed, "part 1.m4b"), ["genre"])
+        good = self.file("k.mp3", mp3_file(mp3_tags(want)))
+        stale = self.file("l.mp3", mp3_file(mp3_tags(dict(want, genre="Dance"))))
+        self.assertEqual(embed.unwritten(self.full, [good, stale]), [(stale, ["genre"])])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
+    def test_what_real_ffprobe_says_of_a_real_embed_is_not_called_missing(self):
+        """The same, through ffmpeg itself: written as Audiobookshelf writes it
+        (ID3v2.3 for .mp3), probed as it probes it."""
+        self.full["media"]["metadata"]["genres"] = ["20th Century", "Fiction"]
+        want = embed.ffmetadata(self.full)
+        for ext, args in ((".mp3", ["-c:a", "libmp3lame", "-id3v2_version", "3"]),
+                          (".m4b", ["-c:a", "aac", "-f", "mp4"])):
+            with self.subTest(ext):
+                out = self.tmp / f"real{ext}"
+                meta = [a for k, v in want.items() for a in ("-metadata", f"{k}={v}")]
+                made = subprocess.run(
+                    ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi",
+                     "-i", "sine=d=1", *args, *meta, "-metadata", "track=1", str(out)],
+                    capture_output=True)
+                if made.returncode:
+                    self.skipTest(f"this ffmpeg cannot write {ext}: {made.stderr[-200:]!r}")
+                probe = subprocess.run(
+                    ["ffprobe", "-hide_banner", "-loglevel", "fatal", "-show_format",
+                     "-print_format", "json", str(out)], capture_output=True, check=True)
+                tags = json.loads(probe.stdout)["format"].get("tags", {})
+                got = {str(k).lower(): str(v) for k, v in tags.items()}
+                self.assertEqual(embed.missing(self.full, got, out.name), [], got)
+                self.assertEqual(embed.unwritten(self.full, [out]), [])
 
     def test_what_cannot_be_read_is_not_called_unwritten(self):
         files = [
@@ -1126,6 +1174,56 @@ class TestPullAsksTheServerWhatWasWritten(unittest.TestCase):
         s.embed_metadata = edited_first
         rep = sync.pull(s, [ITEM], self.opts)
         self.assertEqual((rep["errors"], rep["notes"], rep["copied"]), ([], [], 2))
+
+    def test_an_mp3_genre_ffprobe_misreads_is_left_to_the_read_back(self):
+        """ffprobe reports an ID3 genre that starts with a number from 0 to
+        191 as an old ID3v1 genre name, so the server's answer for an .mp3
+        cannot say whether its genre was written: the copy goes ahead, and
+        the read-back checks the genre as written."""
+        id3v1 = {3: "Dance", 20: "Alternative"}
+
+        class Mp3(self.Probed):
+            ext = ".mp3"
+            genre_kept = False
+
+            def embed_metadata(self, item_id):
+                self.embeds.append(item_id)
+                self.busy = 2
+                want = embed.ffmetadata(self.item(item_id))
+                if self.genre_kept:
+                    want = dict(want, genre="Old Genre")
+                for ino in self.files:
+                    self.files[ino] = mp3_file(mp3_tags(want))
+
+            def file_tags(self, item_id, ino):
+                self.probed.append(ino)
+                got = self._read(ino)
+                n = re.match(r"\(?(\d+)", got.get("genre", ""))
+                if n and int(n.group(1)) in id3v1:
+                    got["genre"] = id3v1[int(n.group(1))]
+                return got
+
+            def _read(self, ino):
+                fd, path = tempfile.mkstemp(suffix=".mp3")
+                try:
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(self.files[ino])
+                    return {k: v[0] for k, v in (embed.tags_mod.embedded(path) or {}).items()}
+                finally:
+                    os.unlink(path)
+
+        s = Mp3({"1": mp3_file([]), "2": mp3_file([])}, meta={"genres": ["3 Minute Reads"]})
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual((rep["errors"], rep["notes"], rep["copied"]), ([], [], 2))
+        self.assertEqual(sorted(s.probed), ["1", "2"])
+        # A genre the embed did not write is still caught, after the copy.
+        shutil.rmtree(self.dev)
+        (self.dev / "AUDIOBOOKS").mkdir(parents=True)
+        s = Mp3({"1": mp3_file([]), "2": mp3_file([])}, meta={"genres": ["3 Minute Reads"]})
+        s.genre_kept = True
+        rep = sync.pull(s, [ITEM], self.opts)
+        self.assertEqual((rep["errors"], rep["copied"]), ([], 2))
+        self.assertIn("copied without tags", rep["notes"][0])
 
     def test_a_file_the_server_cannot_probe_is_left_to_the_read_back(self):
         """No answer is not a wrong one: a probe that fails, or an inode the

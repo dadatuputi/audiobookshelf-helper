@@ -88,10 +88,25 @@ def _parts(s, sep):
     return sorted(p for p in (_norm(x) for x in str(s).split(sep)) if p)
 
 
-def _differ(full, got):
+# What ffprobe reports of an ID3v2 tag (.mp3) is not always what is in it.
+# Its reader, read_ttag in ffmpeg's libavformat/id3v2.c (6.1 through 8.0),
+# takes a genre (TCON) that starts with a number from 0 to 191 - "20th
+# Century", "3 Minute Reads", "(9) Metal" - for an old ID3v1 genre code and
+# reports the name for that code instead: "Alternative", "Dance", "Metal".
+# So a genre Audiobookshelf wrote correctly can come back different from
+# the server, and the probe would take a good embed for a failed one. The
+# probe leaves the genre of an .mp3 out; the read-back after the copy reads
+# TCON as it is written and still checks it. No other checked key is
+# changed that way: read_ttag rewrites only TCON (and splits TXXX into its
+# name and value), and the frames it merges - the date from TYER, TDAT and
+# TIME - and the track and disc numbers are not checked here.
+NOT_PROBED = {".mp3": {"genre"}}
+
+
+def _differ(full, got, skip=()):
     """The checked keys of what Embed Metadata writes for `full` that `got`,
-    {key: [values]}, does not hold."""
-    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED}
+    {key: [values]}, does not hold, but for those in `skip`."""
+    want = {k: v for k, v in ffmetadata(full).items() if k in CHECKED and k not in skip}
     return [k for k, v in want.items()
             if not any(_parts(g, CHECKED[k]) == _parts(v, CHECKED[k]) for g in got.get(k, []))]
 
@@ -118,11 +133,13 @@ def unwritten(full, paths):
     return out
 
 
-def missing(full, tags):
-    """The keys of what Embed Metadata writes for `full` that a file on the
-    server does not hold, by `tags` as ffprobe reports them there: one
-    string a key, the keys lower-cased."""
-    return _differ(full, {k: [v] for k, v in tags.items()})
+def missing(full, tags, name):
+    """The keys of what Embed Metadata writes for `full` that the file `name`
+    on the server does not hold, by `tags` as ffprobe reports them there:
+    one string a key, the keys lower-cased. The keys ffprobe does not report
+    as written for a file of that format (NOT_PROBED) are not compared."""
+    skip = NOT_PROBED.get(Path(name).suffix.lower(), ())
+    return _differ(full, {k: [v] for k, v in tags.items()}, skip)
 
 
 def embedded_files(full):

@@ -693,17 +693,17 @@ def _check_embedded(client, item, asked):
         return
     files = embed.embedded_files(asked)
     bad = []
-    for ino, _name in files:
+    for ino, name in files:
         try:
             got = probe(item["id"], ino)
         except AbsError:
             got = None
-        if got is not None and embed.missing(asked, got):
-            bad.append((ino, got))
+        if got is not None and embed.missing(asked, got, name):
+            bad.append((ino, name, got))
     if bad:
         now = _full_item(client, item)
         if now is not None:
-            bad = [b for b in bad if embed.missing(now, b[1])]
+            bad = [b for b in bad if embed.missing(now, b[2], b[1])]
     if not bad:
         return
     why = ("Audiobookshelf could not write the tags into {}, so the book was not copied; "
