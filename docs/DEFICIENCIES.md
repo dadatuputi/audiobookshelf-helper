@@ -622,7 +622,7 @@ Places where this project uses its own code or format where an off-the-shelf
 tool or standard exists. Each is here so the choice is visible and can be
 reversed; none is settled. Principle IDs refer to the owner's charter.
 
-### K1. Ed25519 and the signature format are custom — awaiting the owner's decision
+### K1. Ed25519 and the signature format are custom — Ed25519 DONE (2026-12-25); the format stays
 **Component:** `absh/ed25519.py` (verify and sign), `absh/signing.py`
 (`SHA256SUMS` / `SHA256SUMS.sig` format), `tools/sign_release.py`.
 **Principles:** C2, ZT8.
@@ -638,8 +638,30 @@ signatures. **Checked (2026-12-24):**
 Hardened 2026-12-24: small-order and mixed-order keys and small-order R are
 refused (a pinned identity key had verified a fixed signature for every
 message); OpenSSL-made signatures are cross-checked in the tests.
+**Done 2026-12-25 (C2, with K3 lifted by the owner):** `absh/ed25519.py` is
+deleted. Signing (CI's `tools/sign_release.py`) and verifying (the helper)
+use PyNaCl 1.6 (libsodium), from the helper's pinned environment (K3).
+PyNaCl rather than `cryptography`: OpenSSL's Ed25519, which `cryptography`
+wraps, accepts the identity point as a public key with one fixed signature
+for every message (checked against `cryptography` 50); libsodium refuses
+small-order keys and R, and its `crypto_core_ed25519_is_valid_point` is the
+prime-order check `release_keys.py` entries go through, so the 2026-12-24
+hardening is kept with no curve arithmetic of our own. The tests keep RFC
+8032's vectors and the small-order, mixed-order and small-order-R cases (the
+last two as fixed vectors the old code built).
+**The format stays (ZT8):** `SHA256SUMS`, `SHA256SUMS.sig` and the
+`ed25519:<base64>` key lines are unchanged, because every helper already
+installed checks the next release with its own code. Ed25519 is
+deterministic, so PyNaCl's signature over a manifest is the same bytes the
+old signer made, and `tests/python/test_update_from_release.py` has the
+published release's updater accept one. A standard signature format
+(minisign, SSHSIG, Sigstore) could only be added beside this one, as an
+extra asset that new helpers check; not done.
+**Without PyNaCl** (the environment not built yet) nothing verifies, and
+`absh update` refuses with the reason. No fallback verifier is kept: the
+only stdlib one was the code this replaces.
 
-### K2. The self-updater is custom — awaiting the owner's decision
+### K2. The self-updater is custom — ACCEPTED departure (owner's decision 2026-12-25)
 **Component:** `absh/update.py` (`absh update`), with the options page's
 Update button.
 **Principles:** C2, ZT8.
@@ -651,8 +673,11 @@ package install instead of unzipping and running `native/install.py`), and
 the native-messaging manifest, which would have to point at a stable launcher
 that survives the package manager replacing the files. That changes how
 people install and update, so it is not done here.
+**Owner's decision (2026-12-25):** keep the custom updater for now, as an
+accepted departure from C2 and ZT8. It now also sets up the new version's
+Python environment (K3) before its self-check, and rolls back if it cannot.
 
-### K3. The stdlib-only constraint — open question for the owner
+### K3. The stdlib-only constraint — LIFTED (owner's decision 2026-12-25)
 **Component:** the whole helper (`absh/`, `native/`).
 **Principles:** C2.
 **Why:** the browser must always be able to launch the helper, with no
@@ -662,6 +687,27 @@ so the launcher could point at a pinned virtualenv with vetted dependencies
 (for example a maintained Ed25519 library) without changing how the browser
 starts it. Whether to lift the constraint is the owner's call; nothing here
 assumes either answer.
+**Done 2026-12-25 (C1, C2):** the helper has its own virtual environment,
+`absh-venv/<key>/` in its folder, built by `absh/runtime.py` from
+`absh/requirements.txt`: PyNaCl (K1) and keyring (K7) and their
+dependencies, each pinned by version and sha256 for every OS (`uv pip
+compile --universal --generate-hashes`), installed with `--require-hashes
+--no-deps --only-binary=:all:`. Dependabot's pip ecosystem watches `/absh`.
+One environment per requirements file and Python version, named by a hash
+of both, with `absh-venv/current` naming the one the launchers run, so an
+update that changes the requirements builds the next one beside the running
+one (Windows will not replace a loaded `.pyd`). It is built by `install.py`;
+by `absh update`, before its self-check; and by the helper itself, in a
+detached process, when it starts without a ready one - which is how a copy
+updated by v1.0.0-beta.8's updater, which knows nothing of this, gets one.
+A helper started on another Python (an older launcher, `python3 -m
+absh.cli`) re-executes itself in the ready environment. Without one it runs
+as before, minus the keychain, and `absh update` refuses.
+**Tags (`absh/tags.py`) stay hand-written:** `mutagen` would read them, but
+matching is core, and a helper whose environment is not built yet must still
+recognise the books on a player, so tag reading would need a fallback - the
+code it replaces. Not a clear win; revisit if the environment becomes a hard
+requirement.
 
 ### K4. Chrome's folder mode was a second copy of the helper — DONE (2026-12-25)
 **Component:** `extension/src/folder.js` (2,412 lines) and
@@ -777,7 +823,7 @@ with `--ignore-scripts`. `tests/python/test_release_cws.py` runs the step with
 the real CLI against a stand-in store. **Still open (ZT4):** the refresh
 token stays; the service account and federation above are not set up.
 
-### K7. The API key is stored in plain text — docs done, storage awaiting the owner
+### K7. The API key is stored in plain text — helper DONE (2026-12-25); the extension's copy stays
 **Component:** `absh/config.py` (`~/.config/absh/config.json`, created 0600
 through `mkstemp` and an atomic replace) and the extension's
 `storage.local`.
@@ -801,6 +847,20 @@ fallback decided first. The extension has no OS store to reach.
 **Owner decides:** whether K3 is lifted for `keyring`, and what the helper
 does when no credential store is available (refuse, or fall back to the
 0600 file as now).
+**Done 2026-12-25 (ZT3, ZT4; owner: K3 lifted, fall back to the file):**
+`absh/config.py` keeps the helper's key in the system credential store
+through `keyring` (service `audiobookshelf-helper`, user `apiKey`), and the
+file says `"apiKeyStore": "keychain"` instead. A key already in the file
+moves only after the store has taken it and returned the same key; a key in
+the file wins over the store, so nothing written where the store cannot be
+reached is shadowed. With no store (keyring's fail or null backend, no
+Secret Service, or a store that does not answer within 10 seconds, such as
+a locked collection's unlock prompt) the key stays in the 0600 file. A file
+named by `--config` or `$ABSH_CONFIG` keeps its own key. A request that
+carries a key (the extension's) never asks the store. `absh update --tag` to
+a release from before this moves the key back to the file first. README
+"Which API key to use" describes it. **Still open:** the extension's own
+copy in `storage.local`, out of scope here.
 **Who in the browser can read it (2026-12-24):** `storage.local` is open to
 content scripts by default, and the library page's script runs beside the
 page's own code. The background now calls
