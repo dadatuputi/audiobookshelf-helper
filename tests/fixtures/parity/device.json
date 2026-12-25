@@ -40,14 +40,14 @@
      "Vol.2 of Something"
     ],
     "index": {
-     "Brian Jacques - Redwall.m4a": {
+     "AUDIOBOOKS/Brian Jacques - Redwall.m4a": {
       "author": "Brian Jacques",
       "itemId": "li_r",
       "series": "Redwall",
       "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      },
-     "Vol.2 of Something": {
+     "AUDIOBOOKS/Vol.2 of Something": {
       "itemId": "li_gone",
       "subdir": "AUDIOBOOKS",
       "title": ""
@@ -252,14 +252,14 @@
      "Wrinkle.mp3"
     ],
     "index": {
-     "Brian Jacques - Redwall.m4a": {
+     "AUDIOBOOKS/Brian Jacques - Redwall.m4a": {
       "author": "Brian Jacques",
       "itemId": "li_r",
       "series": "Redwall",
       "subdir": "AUDIOBOOKS",
       "title": "Redwall"
      },
-     "Vol.2 of Something": {
+     "AUDIOBOOKS/Vol.2 of Something": {
       "itemId": "li_gone",
       "subdir": "AUDIOBOOKS",
       "title": ""
@@ -633,23 +633,23 @@
     ],
     "deviceOnly": [],
     "index": {
-     "Elsewhere nested.m4a": {
-      "itemId": "li_w",
-      "subdir": "Music/Books"
+     "AUDIOBOOKS/Marked.m4a": {
+      "itemId": "li_m",
+      "subdir": "AUDIOBOOKS",
+      "title": "Marked"
      },
-     "Elsewhere.m4a": {
-      "itemId": "li_w",
-      "subdir": "Old Books"
-     },
-     "Here.m4a": {
+     "Audiobooks/Here.m4a": {
       "itemId": "li_r",
       "subdir": "Audiobooks",
       "title": "Here"
      },
-     "Marked.m4a": {
-      "itemId": "li_m",
-      "subdir": "AUDIOBOOKS",
-      "title": "Marked"
+     "Music/Books/Elsewhere nested.m4a": {
+      "itemId": "li_w",
+      "subdir": "Music/Books"
+     },
+     "Old Books/Elsewhere.m4a": {
+      "itemId": "li_w",
+      "subdir": "Old Books"
      }
     },
     "scan": [
@@ -716,14 +716,14 @@
     ],
     "deviceOnly": [],
     "index": {
-     "Elsewhere.m4a": {
-      "itemId": "li_w",
-      "subdir": "Old Books"
-     },
-     "Here.m4a": {
+     "AUDIOBOOKS/Here.m4a": {
       "itemId": "li_r",
       "subdir": "AUDIOBOOKS",
       "title": "Here"
+     },
+     "Old Books/Elsewhere.m4a": {
+      "itemId": "li_w",
+      "subdir": "Old Books"
      }
     },
     "scan": [
@@ -760,6 +760,175 @@
    "tree": {
     ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkhlcmUubTRhIjogeyJpdGVtSWQiOiAibGlfciIsICJ0aXRsZSI6ICJIZXJlIn0sICJHb25lLm00YSI6IHsiaXRlbUlkIjogImxpX2giLCAidGl0bGUiOiAiR29uZSJ9LCAiRWxzZXdoZXJlLm00YSI6IHsiaXRlbUlkIjogImxpX3ciLCAic3ViZGlyIjogIk9sZCBCb29rcyJ9fX0=",
     "AUDIOBOOKS/Here.m4a": "HyYt"
+   }
+  },
+  {
+   "expect": {
+    "both": [],
+    "deviceOnly": [
+     "Same.m4a"
+    ],
+    "index": {
+     "../Same.m4a": {
+      "itemId": "li_e"
+     },
+     "AUDIOBOOKS/Same.m4a": {
+      "itemId": "li_a",
+      "subdir": "AUDIOBOOKS",
+      "title": "Here"
+     },
+     "Kids/Gone.m4a": {
+      "itemId": "li_c",
+      "subdir": "Kids"
+     },
+     "Kids/Same.m4a": {
+      "itemId": "li_b",
+      "subdir": "Kids",
+      "title": "There"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": "li_a",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Same.m4a",
+      "paths": [
+       "AUDIOBOOKS/Same.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "Here"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "two books folders each keep their record of one name",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkFVRElPQk9PS1MvU2FtZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9hIiwgInRpdGxlIjogIkhlcmUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifSwgIktpZHMvU2FtZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9iIiwgInRpdGxlIjogIlRoZXJlIiwgInN1YmRpciI6ICJLaWRzIn0sICJLaWRzL0dvbmUubTRhIjogeyJpdGVtSWQiOiAibGlfYyIsICJzdWJkaXIiOiAiS2lkcyJ9LCAiYXVkaW9ib29rcy9Hb25lLm00YSI6IHsiaXRlbUlkIjogImxpX2QiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifSwgIi4uL1NhbWUubTRhIjogeyJpdGVtSWQiOiAibGlfZSJ9fX0=",
+    "AUDIOBOOKS/Same.m4a": "HyYt",
+    "Kids/Same.m4a": "HyYtNDs="
+   }
+  },
+  {
+   "expect": {
+    "both": [],
+    "deviceOnly": [
+     "Same.m4a"
+    ],
+    "index": {
+     "AUDIOBOOKS/Same.m4a": {
+      "itemId": "li_a",
+      "subdir": "AUDIOBOOKS",
+      "title": "Here"
+     },
+     "Kids/Same.m4a": {
+      "itemId": "li_b",
+      "subdir": "Kids",
+      "title": "There"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 5,
+      "files": 1,
+      "itemId": "li_b",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Same.m4a",
+      "paths": [
+       "Kids/Same.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "There"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "the second books folder looked at reads its own record",
+   "readTags": false,
+   "subdir": "Kids",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IkFVRElPQk9PS1MvU2FtZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9hIiwgInRpdGxlIjogIkhlcmUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifSwgIktpZHMvU2FtZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9iIiwgInRpdGxlIjogIlRoZXJlIiwgInN1YmRpciI6ICJLaWRzIn19fQ==",
+    "AUDIOBOOKS/Same.m4a": "HyYt",
+    "Kids/Same.m4a": "HyYtNDs="
+   }
+  },
+  {
+   "expect": {
+    "both": [],
+    "deviceOnly": [
+     "Same.m4a"
+    ],
+    "index": {
+     "AUDIOBOOKS/Same.m4a": {
+      "itemId": "li_new",
+      "subdir": "AUDIOBOOKS",
+      "title": "New shape"
+     }
+    },
+    "scan": [
+     {
+      "author": "",
+      "bytes": 3,
+      "files": 1,
+      "itemId": "li_new",
+      "itemUpdatedAt": 0,
+      "kind": "file",
+      "name": "Same.m4a",
+      "paths": [
+       "AUDIOBOOKS/Same.m4a"
+      ],
+      "series": "",
+      "source": "index",
+      "tagged": false,
+      "title": "New shape"
+     }
+    ],
+    "serverOnly": [
+     "li_r",
+     "li_h",
+     "li_t",
+     "li_m",
+     "li_w",
+     "li_d1",
+     "li_d2"
+    ]
+   },
+   "name": "a record keyed with its folder wins over one keyed by name alone",
+   "readTags": false,
+   "subdir": "AUDIOBOOKS",
+   "template": null,
+   "tree": {
+    ".absh/index.json": "eyJ2ZXJzaW9uIjogMSwgImVudHJpZXMiOiB7IlNhbWUubTRhIjogeyJpdGVtSWQiOiAibGlfb2xkIiwgInRpdGxlIjogIk9sZCBzaGFwZSIsICJzdWJkaXIiOiAiQVVESU9CT09LUyJ9LCAiQVVESU9CT09LUy9TYW1lLm00YSI6IHsiaXRlbUlkIjogImxpX25ldyIsICJ0aXRsZSI6ICJOZXcgc2hhcGUiLCAic3ViZGlyIjogIkFVRElPQk9PS1MifSwgIkFVRElPQk9PS1MvR29uZS5tNGEiOiB7Iml0ZW1JZCI6ICJsaV9nIiwgInN1YmRpciI6ICJBVURJT0JPT0tTIn19fQ==",
+    "AUDIOBOOKS/Same.m4a": "HyYt"
    }
   },
   {
@@ -834,7 +1003,7 @@
      ],
      "A null.m4a": null,
      "A string.m4a": "li_s",
-     "Files a list.m4a": {
+     "AUDIOBOOKS/Files a list.m4a": {
       "files": [
        7,
        {
@@ -846,19 +1015,19 @@
       "subdir": "AUDIOBOOKS",
       "title": "F"
      },
-     "Files a number.m4a": {
+     "AUDIOBOOKS/Files a number.m4a": {
       "files": 5,
       "itemId": "li_n",
       "subdir": "AUDIOBOOKS",
       "title": "N"
      },
-     "Files a string.m4a": {
+     "AUDIOBOOKS/Files a string.m4a": {
       "files": "abc",
       "itemId": "li_t",
       "subdir": "AUDIOBOOKS",
       "title": "T"
      },
-     "Files an object.m4a": {
+     "AUDIOBOOKS/Files an object.m4a": {
       "files": {
        "name": "x",
        "tags": "t"
@@ -1390,36 +1559,36 @@
      "Id empty.m4a"
     ],
     "index": {
-     "Id a list.m4a": {
+     "AUDIOBOOKS/Id a list.m4a": {
       "itemId": [
        "li_r"
       ],
       "subdir": "AUDIOBOOKS",
       "title": "L"
      },
-     "Id a number.m4a": {
+     "AUDIOBOOKS/Id a number.m4a": {
       "itemId": 7,
       "subdir": "AUDIOBOOKS",
       "title": "N"
      },
-     "Id empty.m4a": {
+     "AUDIOBOOKS/Id empty.m4a": {
       "itemId": "",
       "subdir": "AUDIOBOOKS",
       "title": "E"
      },
-     "Time a fraction.m4a": {
+     "AUDIOBOOKS/Time a fraction.m4a": {
       "itemId": "li_w",
       "itemUpdatedAt": 5.5,
       "subdir": "AUDIOBOOKS",
       "title": "F"
      },
-     "Time text.m4a": {
+     "AUDIOBOOKS/Time text.m4a": {
       "itemId": "li_r",
       "itemUpdatedAt": "x",
       "subdir": "AUDIOBOOKS",
       "title": "T"
      },
-     "Time true.m4a": {
+     "AUDIOBOOKS/Time true.m4a": {
       "itemId": "li_h",
       "itemUpdatedAt": true,
       "subdir": "AUDIOBOOKS",

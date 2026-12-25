@@ -837,7 +837,7 @@ class TestPullAndMatch(DeviceBase):
         self.assertEqual(rep["copied"], 1)
         self.assertEqual(rep["errors"], [])
         self.assertTrue((self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall.m4a").exists())
-        self.assertIn("Brian Jacques - Redwall.m4a",
+        self.assertIn("AUDIOBOOKS/Brian Jacques - Redwall.m4a",
                       index_mod.load(str(self.dev))["entries"])
 
     def test_second_pull_skips_without_downloading_again(self):
@@ -913,7 +913,7 @@ class TestPullAndMatch(DeviceBase):
         (self.dev / "Other").mkdir()
         device_mod.scan(str(self.dev), "Other")
         self.assertEqual(list(index_mod.load(str(self.dev))["entries"]),
-                         ["Brian Jacques - Redwall.m4a"])
+                         ["AUDIOBOOKS/Brian Jacques - Redwall.m4a"])
         # Deleted from its own folder, it goes when that folder is looked at.
         (self.dev / "AUDIOBOOKS" / "Brian Jacques - Redwall.m4a").unlink()
         device_mod.scan(str(self.dev), "AUDIOBOOKS")
@@ -926,29 +926,29 @@ class TestPullAndMatch(DeviceBase):
         sync.pull(self.client, [ITEMS[0]], self.opts)
         self.assertEqual(index_mod.prune(str(self.dev), set(), subdir="Other"), [])
         self.assertEqual(index_mod.prune(str(self.dev), set(), subdir="audiobooks"),
-                         ["Brian Jacques - Redwall.m4a"])
+                         ["AUDIOBOOKS/Brian Jacques - Redwall.m4a"])
 
     def test_a_record_from_before_folders_were_recorded_is_claimed_by_the_first_look(self):
         """Records written before this lack a folder. Every look used to drop
         whatever its folder did not have, so what is left was in the folder
         last looked at - the one set now. The first look claims the ones it
-        finds and drops the rest, as it always did; from then on another
-        folder leaves them be."""
+        finds and drops the rest, as it always did, and keys them with that
+        folder; from then on another folder leaves them be."""
         (self.dev / "AUDIOBOOKS" / "Here.m4a").write_bytes(b"x")
         index_mod.save(str(self.dev), {"entries": {
             "Here.m4a": {"itemId": "li_1", "title": "Here"},
             "Gone.m4a": {"itemId": "li_2", "title": "Gone"}}})
         device_mod.scan(str(self.dev), "AUDIOBOOKS")
         entries = index_mod.load(str(self.dev))["entries"]
-        self.assertEqual(entries, {"Here.m4a": {"itemId": "li_1", "title": "Here",
-                                                "subdir": "AUDIOBOOKS"}})
+        self.assertEqual(entries, {"AUDIOBOOKS/Here.m4a": {"itemId": "li_1", "title": "Here",
+                                                           "subdir": "AUDIOBOOKS"}})
         (self.dev / "Other").mkdir()
         device_mod.scan(str(self.dev), "Other")
-        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["Here.m4a"])
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["AUDIOBOOKS/Here.m4a"])
 
     def test_a_copy_records_its_books_folder(self):
         sync.pull(self.client, [ITEMS[0]], dict(self.opts, subdir="Music\\Books/"))
-        rec = index_mod.load(str(self.dev))["entries"]["Brian Jacques - Redwall.m4a"]
+        rec = index_mod.load(str(self.dev))["entries"]["Music/Books/Brian Jacques - Redwall.m4a"]
         self.assertEqual(rec["subdir"], "Music/Books")
 
     def test_no_books_folder_set_is_the_default_one(self):
@@ -956,19 +956,21 @@ class TestPullAndMatch(DeviceBase):
         record says so, and a look judges only that folder's records, as
         Chrome's folder mode does."""
         index_mod.record(str(self.dev), "A.m4a", {"id": "li_a"}, [], "file")
-        self.assertEqual(index_mod.load(str(self.dev))["entries"]["A.m4a"]["subdir"],
+        self.assertEqual(index_mod.load(str(self.dev))["entries"]["AUDIOBOOKS/A.m4a"]["subdir"],
                          "AUDIOBOOKS")
         index_mod.record(str(self.dev), "B.m4a", {"id": "li_b"}, [], "file", subdir="Old Books")
-        self.assertEqual(index_mod.prune(str(self.dev), set()), ["A.m4a"])
-        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["B.m4a"])
+        self.assertEqual(index_mod.prune(str(self.dev), set()), ["AUDIOBOOKS/A.m4a"])
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), ["Old Books/B.m4a"])
 
     def test_another_folders_record_is_not_this_folders_book(self):
-        """The index is keyed by name alone. A book of the same name in the
-        folder looked at now is not the one another folder's record is of:
-        not its title, not already copied, and not that item's name."""
+        """A record keyed by name alone, as all were before keys held the
+        folder, says its folder inside. A book of the same name in the folder
+        looked at now is not the one another folder's record is of: not its
+        title, not already copied, and not that item's name."""
         sync.pull(self.client, [ITEMS[0]], self.opts)
         data = index_mod.load(str(self.dev))
-        data["entries"]["Brian Jacques - Redwall.m4a"]["subdir"] = "Old Books"
+        rec = data["entries"].pop("AUDIOBOOKS/Brian Jacques - Redwall.m4a")
+        data["entries"]["Brian Jacques - Redwall.m4a"] = dict(rec, subdir="Old Books")
         index_mod.save(str(self.dev), data)
         entry = device_mod.scan(str(self.dev), "AUDIOBOOKS", read_tags=False)[0]
         self.assertEqual((entry["source"], entry["itemId"]), ("name", None))
@@ -1392,7 +1394,7 @@ class TestUnplugged(DeviceBase):
         self.assertEqual(sorted(p.name for p in (dev / "AUDIOBOOKS").iterdir()),
                          ["Brian Jacques - Redwall.m4a"], "written after the unplug")
         self.assertEqual(list(index_mod.load(str(dev))["entries"]),
-                         ["Brian Jacques - Redwall.m4a"])
+                         ["AUDIOBOOKS/Brian Jacques - Redwall.m4a"])
 
     def test_the_real_mount_of_is_the_folders_filesystem(self):
         self.assertEqual(sync.mount_of(str(self.dev)), os.stat(str(self.dev)).st_dev)
@@ -1606,6 +1608,116 @@ class TestRemove(DeviceBase):
 
 
 
+class TestTwoBooksFoldersOnOnePlayer(DeviceBase):
+    """The index is the whole player's, and a player can hold books in two
+    folders (AUDIOBOOKS and Kids, say) with a book of one name in each.
+    Keyed by name alone, the second copy wrote over the first's record, and
+    a removal from one folder dropped the other's: that book then looked
+    like one this tool never copied, and was offered for upload."""
+
+    NAME = "Brian Jacques - Redwall.m4a"
+
+    def setUp(self):
+        super().setUp()
+        (self.dev / "Kids").mkdir()
+        self.kids = dict(self.opts, subdir="Kids")
+
+    def entries(self):
+        return index_mod.load(str(self.dev))["entries"]
+
+    def test_each_folder_keeps_its_own_record_of_one_name(self):
+        index_mod.record(str(self.dev), "A - T", {"id": "li1"}, [], "dir", subdir="AUDIOBOOKS")
+        index_mod.record(str(self.dev), "A - T", {"id": "li2"}, [], "dir", subdir="Kids")
+        self.assertEqual({k: (v["itemId"], v["subdir"]) for k, v in self.entries().items()},
+                         {"AUDIOBOOKS/A - T": ("li1", "AUDIOBOOKS"), "Kids/A - T": ("li2", "Kids")})
+
+    def test_a_copy_to_each_folder_is_each_folders_book(self):
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        sync.pull(self.client, [ITEMS[0]], self.kids)
+        self.assertEqual(sorted(self.entries()), [f"AUDIOBOOKS/{self.NAME}", f"Kids/{self.NAME}"])
+        for folder in ("AUDIOBOOKS", "Kids"):
+            [entry] = device_mod.scan(str(self.dev), folder, read_tags=False)
+            self.assertEqual((entry["source"], entry["itemId"]), ("index", "li_1"))
+        self.assertEqual(sync.pull(self.client, [ITEMS[0]], self.kids)["skipped"], 1)
+
+    def test_a_removal_from_one_folder_leaves_the_others_record(self):
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        sync.pull(self.client, [ITEMS[0]], self.kids)
+        self.assertEqual(sync.remove([self.NAME], self.kids)["removed"], [self.NAME])
+        self.assertEqual(list(self.entries()), [f"AUDIOBOOKS/{self.NAME}"])
+        self.assertEqual(sync.already_on_device(self.opts, ITEMS[0]), self.NAME)
+
+    def test_a_look_at_one_folder_prunes_only_its_own(self):
+        sync.pull(self.client, [ITEMS[0]], self.opts)
+        sync.pull(self.client, [ITEMS[0]], self.kids)
+        (self.dev / "Kids" / self.NAME).unlink()
+        device_mod.scan(str(self.dev), "Kids")
+        self.assertEqual(list(self.entries()), [f"AUDIOBOOKS/{self.NAME}"])
+
+    def test_the_folder_in_a_key_is_matched_as_the_player_matches_it(self):
+        """FAT and exFAT take "audiobooks" for "AUDIOBOOKS": a record keyed
+        under one is the other's, and a copy writes over it rather than
+        leaving two records of one book."""
+        index_mod.save(str(self.dev), {"entries": {
+            f"audiobooks/{self.NAME}": {"itemId": "li_1", "subdir": "audiobooks"}}})
+        (self.dev / "AUDIOBOOKS" / self.NAME).write_bytes(b"x")
+        self.assertEqual(sync.already_on_device(self.opts, ITEMS[0]), self.NAME)
+        index_mod.record(str(self.dev), self.NAME, {"id": "li_1"}, [], "file", subdir="AUDIOBOOKS")
+        self.assertEqual(list(self.entries()), [f"AUDIOBOOKS/{self.NAME}"])
+
+    def test_a_name_listed_decomposed_finds_and_forgets_its_record(self):
+        name = "Лев Толстой - Война и мир.m4a"
+        nfd = unicodedata.normalize("NFD", name)
+        index_mod.record(str(self.dev), nfd, {"id": "x"}, [], "file", subdir="Kids")
+        index_mod.record(str(self.dev), name, {"id": "y"}, [], "file", subdir="AUDIOBOOKS")
+        self.assertEqual(sorted(self.entries()), [f"AUDIOBOOKS/{name}", f"Kids/{name}"])
+        self.assertEqual(index_mod.forget(str(self.dev), [nfd], "Kids"), [f"Kids/{name}"])
+        self.assertEqual(list(self.entries()), [f"AUDIOBOOKS/{name}"])
+
+    def test_a_key_whose_folder_leads_out_is_no_record(self):
+        (self.dev / "AUDIOBOOKS" / self.NAME).write_bytes(b"x")
+        index_mod.save(str(self.dev), {"entries": {
+            f"../{self.NAME}": {"itemId": "li_1", "subdir": "AUDIOBOOKS"}}})
+        self.assertIsNone(sync.already_on_device(self.opts, ITEMS[0]))
+        [entry] = device_mod.scan(str(self.dev), "AUDIOBOOKS", read_tags=False)
+        self.assertEqual(entry["source"], "name")
+
+    def test_a_record_keyed_by_name_alone_is_read_by_its_own_folder(self):
+        """Records written before keys held the folder are read by the folder
+        they hold, and moved under their folder on the next write."""
+        (self.dev / "AUDIOBOOKS" / self.NAME).write_bytes(b"x")
+        (self.dev / "Kids" / self.NAME).write_bytes(b"x")
+        index_mod.save(str(self.dev), {"entries": {
+            self.NAME: {"itemId": "li_1", "title": "Old", "subdir": "AUDIOBOOKS"}}})
+        [here] = device_mod.scan(str(self.dev), "AUDIOBOOKS", read_tags=False)
+        [there] = device_mod.scan(str(self.dev), "Kids", read_tags=False)
+        self.assertEqual((here["source"], there["source"]), ("index", "name"))
+        self.assertEqual(sync.already_on_device(self.opts, ITEMS[0]), self.NAME)
+        self.assertIsNone(sync.already_on_device(self.kids, ITEMS[0]))
+        # Nothing was written yet: the old record is where it was.
+        self.assertEqual(list(self.entries()), [self.NAME])
+        index_mod.record(str(self.dev), "Other.m4a", {"id": "li_2"}, [], "file", subdir="Kids")
+        self.assertEqual(sorted(self.entries()), [f"AUDIOBOOKS/{self.NAME}", "Kids/Other.m4a"])
+        self.assertEqual(self.entries()[f"AUDIOBOOKS/{self.NAME}"]["title"], "Old")
+
+    def test_a_record_keyed_by_name_alone_gives_way_to_one_keyed_with_its_folder(self):
+        index_mod.save(str(self.dev), {"entries": {
+            self.NAME: {"itemId": "li_old", "subdir": "AUDIOBOOKS"},
+            f"AUDIOBOOKS/{self.NAME}": {"itemId": "li_1", "subdir": "AUDIOBOOKS"}}})
+        (self.dev / "AUDIOBOOKS" / self.NAME).write_bytes(b"x")
+        [entry] = device_mod.scan(str(self.dev), "AUDIOBOOKS", read_tags=False)
+        self.assertEqual(entry["itemId"], "li_1")
+        index_mod.record(str(self.dev), "Other.m4a", {"id": "li_2"}, [], "file")
+        self.assertEqual(sorted(self.entries()), [f"AUDIOBOOKS/{self.NAME}", "AUDIOBOOKS/Other.m4a"])
+        self.assertEqual(self.entries()[f"AUDIOBOOKS/{self.NAME}"]["itemId"], "li_1")
+
+    def test_a_record_with_no_folder_is_claimed_then_moved_under_it(self):
+        (self.dev / "Kids" / self.NAME).write_bytes(b"x")
+        index_mod.save(str(self.dev), {"entries": {self.NAME: {"itemId": "li_1"}}})
+        device_mod.scan(str(self.dev), "Kids")
+        self.assertEqual(self.entries(), {f"Kids/{self.NAME}": {"itemId": "li_1", "subdir": "Kids"}})
+
+
 class TestBooksFolderOfAnEarlierVersion(DeviceBase):
     """Names once dropped every letter outside ASCII, the books folder's
     too: "Lydbøker" was made as "Lydbker". Named now, the player would look
@@ -1659,8 +1771,9 @@ class TestNamesListedDecomposed(DeviceBase):
     def test_a_record_is_kept_composed(self):
         nfd = unicodedata.normalize("NFD", f"{self.NAME}.m4a")
         index_mod.record(str(self.dev), nfd, {"id": "x"}, [], "file", subdir="AUDIOBOOKS")
-        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]), [f"{self.NAME}.m4a"])
-        self.assertEqual(index_mod.forget(str(self.dev), [nfd]), [f"{self.NAME}.m4a"])
+        self.assertEqual(list(index_mod.load(str(self.dev))["entries"]),
+                         [f"AUDIOBOOKS/{self.NAME}.m4a"])
+        self.assertEqual(index_mod.forget(str(self.dev), [nfd]), [f"AUDIOBOOKS/{self.NAME}.m4a"])
 
     def test_a_disk_that_opens_either_form_gives_the_same_answers(self):
         """APFS, and Chrome's folder access on a Mac, open a composed name on

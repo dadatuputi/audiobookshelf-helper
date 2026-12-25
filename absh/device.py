@@ -184,10 +184,11 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         return []
 
     idx = index_mod.load(device_path).get("entries", {})
-    # By the name composed: the player may list it decomposed (naming.nfc).
-    # The first of two keys that compose alike wins, as folder.js has it.
+    # This folder's records, by the name composed: the player may list it
+    # decomposed (naming.nfc). The first of two names that compose alike
+    # wins, as folder.js has it.
     by_nfc = {}
-    for k, v in idx.items():
+    for k, v in index_mod.folder_entries(idx, subdir).items():
         by_nfc.setdefault(nfc(k), v)
     out = []
     for p in sorted(root.iterdir()):
@@ -205,12 +206,11 @@ def scan(device_path, subdir, folder_template="{author} - {title}", read_tags=Tr
         else:
             continue
 
-        # Under this name, but perhaps of a same-named book in another folder.
         # The index is the player's own file, so anything may be in it: a
         # record that is not an object is no record, and files that are not a
         # list say nothing of tags. folder.js reads it the same way.
         rec = by_nfc.get(nfc(p.name))
-        if isinstance(rec, dict) and rec and index_mod.in_folder(rec, subdir):
+        if isinstance(rec, dict) and rec:
             files = rec.get("files") if isinstance(rec.get("files"), list) else []
             entry.update({"itemId": _item_id(rec), "title": rec.get("title") or p.stem,
                           "author": rec.get("author") or "", "series": rec.get("series") or "",

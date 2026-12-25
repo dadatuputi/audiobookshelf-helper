@@ -421,9 +421,9 @@ test.describe("without the helper, the folder backend does what the helper does"
       "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - 10 - A Warm Welcome.m4a": 3000,
     });
     expect(Object.keys(st.index.entries).sort())
-      .toEqual(["Brian Jacques - Redwall.m4a", "J.R.R. Tolkien - The Hobbit"]);
+      .toEqual(["AUDIOBOOKS/Brian Jacques - Redwall.m4a", "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"]);
     // Copied file by file: each file's record names the server's inode.
-    expect(st.index.entries["J.R.R. Tolkien - The Hobbit"].files.map((f) => f.ino))
+    expect(st.index.entries["AUDIOBOOKS/J.R.R. Tolkien - The Hobbit"].files.map((f) => f.ino))
       .toEqual(["bk3-0", "bk3-1", "bk3-2"]);
     await opts.close();
     await page.close();
@@ -522,7 +522,7 @@ test.describe("without the helper, the folder backend does what the helper does"
     const opts = await optionsPage(folderCtx);
     const mine = await opfsState(opts, "player");
     expect(Object.keys(mine.files).filter((f) => f.includes("Hobbit"))).toEqual([]);
-    expect(Object.keys(mine.index.entries)).not.toContain("J.R.R. Tolkien - The Hobbit");
+    expect(Object.keys(mine.index.entries)).not.toContain("AUDIOBOOKS/J.R.R. Tolkien - The Hobbit");
 
     // Recorded as the helper's absh.log records it, and shown in Settings:
     // the removal, and the upload before it, newest first.
@@ -572,7 +572,7 @@ test.describe("without the helper, the folder backend does what the helper does"
       "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/002 - 02 - Roast Mutton.m4a",
       "AUDIOBOOKS/J.R.R. Tolkien - The Hobbit/003 - 10 - A Warm Welcome.m4a",
     ]);
-    expect(Object.keys(mine.index.entries)).toContain("J.R.R. Tolkien - The Hobbit");
+    expect(Object.keys(mine.index.entries)).toContain("AUDIOBOOKS/J.R.R. Tolkien - The Hobbit");
     await opts.close();
   });
 
