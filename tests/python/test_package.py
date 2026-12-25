@@ -481,3 +481,30 @@ class TestStableTag(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestWithoutPyNaCl(unittest.TestCase):
+    """CI's packaging jobs (ci.yml's package, the sandboxed Firefox job, the
+    AMO test that packages a release) run on a bare Python, without the
+    helper's requirements. Packaging only lists the pinned keys to warn when
+    there are none, so it must not need the library that checks them."""
+
+    def test_package_runs_where_pynacl_cannot_be_imported(self):
+        import subprocess
+        block = Path(tempfile.mkdtemp())
+        out = Path(tempfile.mkdtemp())
+        try:
+            # A nacl package whose import fails, first on the path: the same
+            # as a Python that does not have PyNaCl, whatever this one has.
+            (block / "nacl").mkdir()
+            (block / "nacl" / "__init__.py").write_text(
+                "raise ImportError('PyNaCl is blocked for this test')\n")
+            env = {**os.environ, "PYTHONPATH": str(block)}
+            p = subprocess.run([sys.executable, str(ROOT / "tools" / "package.py"),
+                                "--tag", "v1.0.0-alpha.2", "--out", str(out)],
+                               capture_output=True, text=True, env=env, timeout=300)
+            self.assertEqual(p.returncode, 0, p.stdout[-1500:] + p.stderr[-1500:])
+            self.assertTrue((out / "SHA256SUMS").exists())
+        finally:
+            shutil.rmtree(block, ignore_errors=True)
+            shutil.rmtree(out, ignore_errors=True)

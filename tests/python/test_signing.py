@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -244,6 +245,49 @@ class SmallOrder(unittest.TestCase):
             pk = signing.public_key(sk)
             self.assertTrue(signing.verify_one(pk, msg, signing.sign(sk, msg)))
             self.assertEqual(signing.parse_pinned(f'KEYS = ["{signing.format_key(pk)}"]\n'), [pk])
+
+
+class TestPinnedWithoutLibrary(unittest.TestCase):
+    """Packaging only counts the pinned keys, on CI runners that do not have
+    PyNaCl, so reading the list can be done by parsing alone. Anything that
+    verifies still checks every key's point, because verify_one does."""
+
+    def setUp(self):
+        self.pk = signing.public_key(bytes(range(32)))
+        self.src = f'KEYS = ["{signing.format_key(self.pk)}"]\n'
+
+    def no_library(self):
+        def refuse():
+            raise signing.SignatureError("PyNaCl is not available")
+        return mock.patch.object(signing, "_nacl", refuse)
+
+    def test_parsing_alone_needs_no_library(self):
+        with self.no_library():
+            self.assertEqual(signing.parse_pinned(self.src, check_points=False), [self.pk])
+            with self.assertRaises(signing.SignatureError):
+                signing.parse_pinned(self.src)       # the default still checks
+
+    def test_parsing_alone_still_refuses_what_is_not_a_key(self):
+        with self.no_library():
+            for bad in ('KEYS = ["ed25519:abc"]\n', 'KEYS = [1]\n', "KEYS = 1\n", "X = []\n"):
+                with self.assertRaises(signing.SignatureError, msg=bad):
+                    signing.parse_pinned(bad, check_points=False)
+
+    def test_an_unchecked_small_order_key_still_verifies_nothing(self):
+        for A in SMALL_ORDER:
+            keys = signing.parse_pinned(f'KEYS = ["{signing.format_key(A)}"]\n',
+                                        check_points=False)
+            sig = ("# audiobookshelf-helper release signature v1\n"
+                   f"ed25519 {signing.key_id(A)} " + "A" * 86 + "==\n").encode()
+            with self.assertRaises(signing.SignatureError):
+                signing.verify(b"a release", sig, keys)
+
+    def test_read_pinned_passes_it_on(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "release_keys.py")
+            path.write_text(self.src, encoding="utf-8")
+            with self.no_library():
+                self.assertEqual(signing.read_pinned(path, check_points=False), [self.pk])
 
 
 def _openssl_ed25519():

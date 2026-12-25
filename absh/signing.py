@@ -150,7 +150,7 @@ def key_id(public):
     return hashlib.sha256(public).hexdigest()[:16]
 
 
-def read_pinned(path):
+def read_pinned(path, check_points=True):
     """The keys listed in a release_keys.py, without executing it.
 
     Parsed rather than imported because the file being read is usually not
@@ -165,11 +165,18 @@ def read_pinned(path):
         return []
     except OSError as e:
         raise SignatureError(f"cannot read {path}: {e}")
-    return parse_pinned(source, path)
+    return parse_pinned(source, path, check_points)
 
 
-def parse_pinned(source, path="release_keys.py"):
-    """read_pinned over text already in hand, such as a tagged revision's."""
+def parse_pinned(source, path="release_keys.py", check_points=True):
+    """read_pinned over text already in hand, such as a tagged revision's.
+
+    With check_points false the list is only parsed - each entry must still
+    be a well-formed 32-byte key - and PyNaCl is not needed. That is for
+    tools that only count the keys, such as packaging on a runner without
+    the helper's requirements. Nothing is lost for whoever verifies with
+    such a list: verify_one refuses a key that is not of prime order.
+    """
     try:
         tree = ast.parse(source, filename=str(path))
     except SyntaxError as e:
@@ -189,7 +196,7 @@ def parse_pinned(source, path="release_keys.py"):
                 if not isinstance(entry, str):
                     raise SignatureError(f"KEYS in {path} holds {entry!r}, not a key string")
                 k = parse_key(entry)
-                if not is_valid_public_key(k):
+                if check_points and not is_valid_public_key(k):
                     # A small-order key would accept a forged signature for
                     # any release, so a line like that is an error to read,
                     # not a key that quietly never matches.
