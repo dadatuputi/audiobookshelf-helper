@@ -260,6 +260,55 @@ describe("updateCheckDue", () => {
   });
 });
 
+describe("envState", () => {
+  const NO_VERIFIER = "this copy cannot check a release's signature yet, so it will not " +
+                      "install one: ...";
+  const helper = (env, over = {}) => ({ ok: true, release: "1.0.0-beta.9", env,
+                                        updateRefused: NO_VERIFIER, ...over });
+
+  it("says nothing for a helper running in its ready environment", () => {
+    expect(ABSH.envState(helper({ state: "ready", active: true }))).toBeNull();
+  });
+
+  it("says nothing for a helper too old to report one, or a checkout", () => {
+    expect(ABSH.envState(helper(undefined))).toBeNull();
+    expect(ABSH.envState(helper({ state: "missing" }, { release: "dev" }))).toBeNull();
+    expect(ABSH.envState({ ok: false, error: "gone" })).toBeNull();
+  });
+
+  it("a failed environment is an error, with the helper's reason", () => {
+    const e = ABSH.envState(helper({ state: "failed", active: false,
+      reason: "python -c import nacl.signing, keyring took longer than 2 minutes" }));
+    expect(e.level).toBe("err");
+    expect(e.short).toBe("setup failed");
+    expect(e.detail).toMatch(/took longer than 2 minutes/);
+    expect(e.detail).toMatch(/won't install updates/);
+    expect(e.detail).toMatch(/install\.py/);
+  });
+
+  it("a failed environment is only a warning where signatures are checked anyway", () => {
+    const e = ABSH.envState(helper({ state: "failed", reason: "no network" },
+                                   { updateRefused: null }));
+    expect(e.level).toBe("warn");
+    expect(e.detail).not.toMatch(/won't install updates/);
+  });
+
+  it("a copy with no requirements file has no environment to speak of", () => {
+    expect(ABSH.envState(helper({ state: "missing",
+      reason: "this copy has no absh/requirements.txt" }))).toBeNull();
+  });
+
+  it("one being built, missing, or not in use yet is a warning", () => {
+    expect(ABSH.envState(helper({ state: "building" }))).toMatchObject(
+      { level: "warn", short: "setting up" });
+    expect(ABSH.envState(helper({ state: "missing" }))).toMatchObject(
+      { level: "warn", short: "not set up" });
+    const restart = ABSH.envState(helper({ state: "ready", active: false }));
+    expect(restart).toMatchObject({ level: "warn", short: "restart the browser" });
+    expect(restart.detail).toMatch(/^Restart the browser/);
+  });
+});
+
 describe("updateState", () => {
   const helper = (over = {}) => ({ ok: true, release: "1.0.0-alpha.1",
                                    updateRefused: null, ...over });

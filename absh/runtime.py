@@ -776,6 +776,10 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False, record=None)
                 "implementation": impl,
                 "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }, indent=2) + "\n")
+            # Again for what was written since: the stamp, the base record
+            # and anything the import check cached. Not code, but they are
+            # this build's own files too.
+            clear_quarantine(work, log)
         try:
             previous = (env_base(root) / POINTER).read_text(encoding="utf-8").strip()
         except OSError:

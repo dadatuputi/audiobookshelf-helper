@@ -1082,10 +1082,13 @@ class Quarantine(RuntimeCase):
                 mock.patch.object(runtime, "clear_quarantine", side_effect=clear):
             runtime.build(self.root, base=sys.executable)
         cleared = [i for i, s in enumerate(steps) if isinstance(s, tuple)]
-        self.assertEqual(len(cleared), 1)
-        self.assertEqual(steps[cleared[0]], ("clear", True))     # the work folder
+        # Once between the installs and the import check, and once more
+        # after the build's last writes (the stamp), both in the work folder.
+        self.assertEqual(len(cleared), 2)
+        self.assertTrue(all(steps[i] == ("clear", True) for i in cleared))
         self.assertEqual(steps[cleared[0] - 1], "pip")
         self.assertEqual(steps[cleared[0] + 1], "import")
+        self.assertEqual(cleared[1], len(steps) - 1)
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
     def test_the_real_attribute_comes_off_on_macos(self):

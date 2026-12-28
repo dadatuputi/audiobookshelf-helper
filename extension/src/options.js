@@ -229,13 +229,20 @@ for (const k of CHECKS) {
  * sentence says why, and there is no button that would only fail. */
 
 let UPDATING = false;
-function helperRow(s) {
+function helperRow(s, env) {
   if (s.kind === "unreachable") {
     setRow("helper", "err", ABSH.helperStuck(s.error) ? "Not answering"
                             : ABSH.helperAbsent(s.error) ? "Not installed" : "Not starting");
     return;
   }
   const v = s.installed;
+  // An environment that failed or isn't there yet comes first: the helper
+  // copies without it, but can't check an update's signature, so the row
+  // must not say "ready" (ABSH.envState).
+  if (env) {
+    setRow("helper", env.level, `${v} · ${env.short}`);
+    return;
+  }
   switch (s.kind) {
     case "available": setRow("helper", "warn", `${v} · ${s.latest} available`); break;
     case "current": setRow("helper", "ok", `${v} · Up to date`); break;
@@ -260,7 +267,13 @@ async function showFolderGone(unreachable) {
 }
 
 function showHelper({ helper, check }, checking) {
-  const s = ABSH.updateState(helper, check);
+  let s = ABSH.updateState(helper, check);
+  const env = ABSH.envState(helper);
+  // The helper's refusal and the environment's note would say the same long
+  // thing twice; the note below says it.
+  if (env && /check a release's signature/.test(s.refused || "")) {
+    s = { ...s, refused: "the helper isn't running in its Python environment (see below)." };
+  }
   showFolderGone(s.kind === "unreachable");
   const version = $("helperVersion");
   const state = $("updateState");
@@ -288,6 +301,8 @@ function showHelper({ helper, check }, checking) {
       $("helperSandbox").textContent = sandbox.label;
     }
     when.textContent = "";
+    note($("envState"), "", "");
+    watchEnv(null);
     helperRow(s);
     return;
   }
@@ -339,7 +354,9 @@ function showHelper({ helper, check }, checking) {
       note(state, checking ? "" : "Not checked for updates yet.", "");
   }
 
-  helperRow(s);
+  note($("envState"), env ? env.detail : "", env ? env.level : "");
+  helperRow(s, env);
+  watchEnv(env);
 
   if (checking) {
     when.textContent = "Checking for updates…";
@@ -349,6 +366,19 @@ function showHelper({ helper, check }, checking) {
     when.textContent = `Checked ${new Date(s.checkedAt).toLocaleString("en")}.`;
   } else {
     when.textContent = "";
+  }
+}
+
+/* While the environment is being set up, ask again now and then, so the
+ * page moves on to ready or failed by itself. Only while the page is open
+ * and nothing else is asking. */
+const ENV_RECHECK = 15_000;
+let envTimer = null;
+function watchEnv(env) {
+  clearTimeout(envTimer);
+  envTimer = null;
+  if (env && env.short === "setting up") {
+    envTimer = setTimeout(() => { refreshHelper(false); }, ENV_RECHECK);
   }
 }
 
