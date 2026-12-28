@@ -301,7 +301,9 @@
    *  row - not "ready" - and one being built, or built but not in use yet,
    *  a warning.
    *
-   *  level: warn | err; short: for the row's summary; detail: a sentence. */
+   *  level: warn | err; short: for the row's summary; detail: a sentence;
+   *  ready: whether the page counts the helper as ready meanwhile - only
+   *  while the environment is being set up, which takes a minute or two. */
   function envState(helper) {
     const env = helper && helper.ok && helper.env;
     if (!env || typeof env !== "object") return null;
@@ -315,24 +317,25 @@
     switch (env.state) {
       case "ready":
         if (env.active) return null;
-        return { level: "warn", short: "restart the browser",
+        return { level: "warn", short: "restart the browser", ready: !why,
                  detail: join("Restart the browser to finish setting up the helper: its",
                               "Python environment is ready, but the helper that is",
                               "running started before it was.", why) };
       case "building":
-        return { level: "warn", short: "setting up",
+        return { level: "warn", short: "setting up", ready: true,
                  detail: join("The helper is setting up its Python environment. This takes",
                               "a minute or two.", why) };
       case "failed":
-        return { level: why ? "err" : "warn", short: "setup failed",
+        return { level: why ? "err" : "warn", short: "setup failed", ready: !why,
                  detail: join("The helper's Python environment couldn't be set up" +
-                              (env.reason ? `: ${env.reason}.` : "."), why,
+                              (env.reason ? `: ${env.reason}.` : "."),
+                              why.replace(/^Until then,/, "Without it,"),
                               "Run install.py from the latest release again to set it up.") };
       default:
         // "missing" with a reason is a copy with no requirements file, which
         // has no environment to set up.
         if (env.reason) return null;
-        return { level: "warn", short: "not set up",
+        return { level: "warn", short: "not set up", ready: !why,
                  detail: join("The helper's Python environment isn't set up yet.", why,
                               "It is set up when the helper starts, or by running",
                               "install.py from the latest release again.") };

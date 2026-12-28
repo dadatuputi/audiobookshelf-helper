@@ -28,20 +28,21 @@ function openRow(name, open) {
 
 /** state: ok | warn | err | off. An "off" row, or one not counted, is not
  *  part of what has to be ready. */
-function setRow(name, state, summary, { counted = true } = {}) {
+function setRow(name, state, summary, { counted = true, ready } = {}) {
   const sec = $("sec-" + name);
   if (!sec) return;
   const was = sec.dataset.state;
   sec.dataset.state = state;
   $("sum-" + name).textContent = summary;
-  ROWS[name] = { state, counted: counted && state !== "off" };
+  ROWS[name] = { state, counted: counted && state !== "off",
+                 ready: ready ?? (state === "ok" || state === "warn") };
   if (BAD.has(state) && !BAD.has(was)) openRow(name, true);
   tally();
 }
 
 function tally() {
   const rows = Object.values(ROWS).filter((r) => r.counted);
-  const ok = rows.filter((r) => r.state === "ok" || r.state === "warn").length;
+  const ok = rows.filter((r) => r.ready).length;
   const out = $("ready");
   out.replaceChildren(Object.assign(document.createElement("b"),
                                     { textContent: `${ok} of ${rows.length}` }), " ready");
@@ -240,7 +241,7 @@ function helperRow(s, env) {
   // copies without it, but can't check an update's signature, so the row
   // must not say "ready" (ABSH.envState).
   if (env) {
-    setRow("helper", env.level, `${v} · ${env.short}`);
+    setRow("helper", env.level, `${v} · ${env.short}`, { ready: env.ready });
     return;
   }
   switch (s.kind) {
