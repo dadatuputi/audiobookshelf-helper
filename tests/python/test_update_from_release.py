@@ -396,7 +396,6 @@ class UpdateFromPublishedRelease(unittest.TestCase):
         self.assertTrue(got[1]["configured"])
 
 
-
 @unittest.skipUnless(os.environ.get("ABSH_UPGRADE_TEST") == "1",
                      "downloads PyPI packages; set ABSH_UPGRADE_TEST=1")
 @unittest.skipUnless(sys.platform == "darwin", "macOS quarantine")

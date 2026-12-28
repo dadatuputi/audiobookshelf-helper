@@ -272,7 +272,7 @@ function showHelper({ helper, check }, checking) {
   // The helper's refusal and the environment's note would say the same long
   // thing twice; the note below says it.
   if (env && /check a release's signature/.test(s.refused || "")) {
-    s = { ...s, refused: "its Python environment isn't set up (see below)." };
+    s = { ...s, refused: "the helper isn't running in its Python environment (see below)." };
   }
   showFolderGone(s.kind === "unreachable");
   const version = $("helperVersion");
