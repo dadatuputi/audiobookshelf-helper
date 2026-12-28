@@ -3,7 +3,8 @@
 The release that matters for an update is the one already installed: its
 updater, not this checkout's, downloads, verifies and swaps in the next
 version. Releases up to v1.0.0-beta.8 know nothing of the helper's own Python
-environment (absh/runtime.py), the keychain or PyNaCl. So this installs the
+environment (absh/runtime.py), the keychain or PyNaCl; later ones build it
+when installed. So this installs the
 newest published release into a throwaway home, exactly as a person would
 (its own install.py), gives it a config, an API key and a player with an
 index, and then has it update itself - through the Update button's own
@@ -186,10 +187,14 @@ class UpdateFromPublishedRelease(unittest.TestCase):
             # Not main(): that writes HKCU registry keys, which on a developer's
             # machine are their real Firefox's. place() and the launcher are
             # everything the update touches.
+            # A release with its own environment (absh/runtime.py, from
+            # v1.0.0-beta.9) builds it here too, as its main() would.
             script = ("import sys, install; from pathlib import Path; "
                       "host = install.place(False); "
+                      "build = getattr(install, 'build_env', None); "
+                      "ok = build(host, False) if build else True; "
                       "install.write_windows_launcher(Path(sys.argv[1]), host); "
-                      "print(host)")
+                      "print(host); sys.exit(0 if ok else 1)")
             launcher = self.home / "absh_host.bat"
             p = subprocess.run([sys.executable, "-c", script,
                                 str(launcher)], cwd=unzipped, env=self.env,
@@ -323,7 +328,12 @@ class UpdateFromPublishedRelease(unittest.TestCase):
 
         got, p = self.talk(launcher, {"cmd": "ping", "rid": 1})
         self.assertEqual(got[1]["release"], old, p.stderr)
-        self.assertNotIn("env", got[1])
+        if (unzipped / "absh" / "runtime.py").is_file():
+            # v1.0.0-beta.9 on: its install.py built the environment.
+            self.assertEqual(got[1]["env"]["state"], "ready", got[1])
+            self.assertTrue(got[1]["env"]["active"], got[1])
+        else:
+            self.assertNotIn("env", got[1])
 
         # 1. The old helper's Update button installs this checkout.
         new = self.release_from_checkout(self.next_tag(old_tag, 1))
