@@ -175,6 +175,8 @@ jobs:
   extension-lint:
     name: extension lint + validate
     runs-on: ubuntu-latest
+    outputs:
+      review: ${{ steps.report.outputs.review }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -223,8 +225,7 @@ jobs:
       # the job that runs npm code never holds checks: write.
       # Errors still fail this step, as web-ext lint's exit code did.
       - name: Firefox review report
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        id: report
         run: |
           jq -s 'def all(k): [.[][k][]] | unique_by([.code, .message, .description, .file]);
                  {errors: all("errors"), warnings: all("warnings"), notices: all("notices")}' \
@@ -237,7 +238,7 @@ jobs:
                  | "::\($level) title=\("Firefox review: " + .code | prop)::\(.message | msg) - \(.description | msg) (\(.file | msg))"' \
             amo-lint/all.json
           jq -r 'def text: if type == "array" then join(" ") else (. // "" | tostring) end;
-                 def cell: text | gsub("\\|"; "\\|") | gsub("\n"; " ");
+                 def cell: text | gsub("\\|"; "\\|") | gsub("[\r\n]"; " ");
                  def count: "\(.errors | length) errors, \(.warnings | length) warnings, \(.notices | length) notices";
                  "### Firefox review (addons-linter)\n\n\(count)\n",
                  (if (.errors + .warnings + .notices | length) > 0 then
@@ -246,21 +247,22 @@ jobs:
                      | "| \(._type | cell) | `\(.code | cell)` | **\(.message | cell)** \(.description | cell) | \(.file | cell) |")
                   else empty end)' \
             amo-lint/all.json | tee amo-lint/summary.md >> "$GITHUB_STEP_SUMMARY"
-          jq --arg sha "$HEAD_SHA" --rawfile text amo-lint/summary.md '
-            def count: "\(.errors | length) errors, \(.warnings | length) warnings, \(.notices | length) notices";
-            {name: "Firefox review (addons-linter)", head_sha: $sha, status: "completed",
-             conclusion: (if (.errors | length) > 0 then "failure"
-                          elif (.warnings | length) > 0 then "neutral" else "success" end),
-             output: {title: count,
-                      summary: "What AMO'"'"'s validator says about the Firefox bundle, at the dev version and at four release versions.",
-                      text: $text}}' amo-lint/all.json > amo-lint/check-run.json
+          # Only the conclusion and the summary go to firefox-review-check,
+          # which builds the payload itself: this job runs npm code, so it
+          # must not choose the check's name or commit.
+          jq -r 'if (.errors | length) > 0 then "failure"
+                 elif (.warnings | length) > 0 then "neutral" else "success" end' \
+            amo-lint/all.json > amo-lint/conclusion.txt
+          echo "review=ready" >> "$GITHUB_OUTPUT"
           jq -e '.errors | length == 0' amo-lint/all.json >/dev/null \
             || { echo "::error title=Firefox review::the Firefox bundle has addons-linter errors"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && hashFiles('amo-lint/check-run.json') != '' }}
+        if: ${{ !cancelled() && steps.report.outputs.review == 'ready' }}
         with:
-          name: firefox-review-check-run
-          path: amo-lint/check-run.json
+          name: firefox-review
+          path: |
+            amo-lint/conclusion.txt
+            amo-lint/summary.md
           retention-days: 1
 
       # addons-linter is Mozilla's, so it always objects to the two things a
@@ -294,14 +296,19 @@ jobs:
           ABSH_REQUIRE_CWS_CLI: "1"
         run: python -m unittest tests/python/test_release_cws.py -v
 
-  # Posts the check run extension-lint prepared. It checks out nothing and
-  # runs no repository code, so it is the only job holding checks: write.
-  # A fork PR's token can't create check runs, so it skips there; the
-  # findings are still in extension-lint's annotations and summary.
+  # Posts the "Firefox review (addons-linter)" check run from what
+  # extension-lint found. It checks out nothing and runs no repository code,
+  # so it is the only job holding checks: write, and it builds the payload
+  # itself: the check's name and commit are fixed here, and the conclusion
+  # from the npm job must be one of three words. A fork PR's token can't
+  # create check runs, so it skips there; the findings are still in
+  # extension-lint's annotations and summary. The check is informational,
+  # so an API failure marks the step red without failing CI (or a release,
+  # whose verify job calls this workflow).
   firefox-review-check:
     name: Firefox review check run
     needs: extension-lint
-    if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+    if: ${{ !cancelled() && needs.extension-lint.outputs.review == 'ready' && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -309,12 +316,27 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: firefox-review-check-run
+          name: firefox-review
       - name: Create the check run
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: gh api "repos/$REPO/check-runs" --input check-run.json --jq '.html_url'
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          CONCLUSION=$(cat conclusion.txt)
+          case "$CONCLUSION" in
+            success|neutral|failure) ;;
+            *) echo "::error title=Firefox review::unexpected conclusion"; exit 1 ;;
+          esac
+          jq -n --arg sha "$HEAD_SHA" --arg conclusion "$CONCLUSION" --rawfile text summary.md '
+            ($text | if length > 60000 then .[:60000] + "\n\n(cut; the whole table is in the extension lint job summary)" else . end) as $text
+            | {name: "Firefox review (addons-linter)", head_sha: $sha, status: "completed",
+               conclusion: $conclusion,
+               output: {title: ($text | split("\n")[2]),
+                        summary: "What AMO'"'"'s validator says about the Firefox bundle, at the dev version and at four release versions.",
+                        text: $text}}' > check-run.json
+          gh api "repos/$REPO/check-runs" --input check-run.json --jq '.html_url'
 
   extension-unit:
     name: extension unit tests (node ${{ matrix.node }})
