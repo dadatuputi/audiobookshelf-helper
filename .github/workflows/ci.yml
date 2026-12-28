@@ -175,6 +175,9 @@ jobs:
   extension-lint:
     name: extension lint + validate
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write   # the "Firefox review (addons-linter)" check run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,8 +192,15 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Build both bundles
         run: python extension/build.py
+      # web-ext lint runs addons-linter, the same validator AMO runs on an
+      # upload, so its warnings are the ones Mozilla's review shows. web-ext
+      # exits 0 on warnings, which left them in the log of a green step, so
+      # each run's JSON is kept and reported by the step after these two.
       - name: web-ext lint (Firefox bundle)
-        run: npx web-ext lint --source-dir extension/dist/firefox --self-hosted
+        run: |
+          mkdir -p amo-lint
+          npx web-ext lint --source-dir extension/dist/firefox --self-hosted --output json > amo-lint/dev.json || true
+          jq -e '.summary' amo-lint/dev.json >/dev/null   # it ran and answered
 
       # The dev build carries the manifest's own version, never a release one,
       # so linting only that let an invalid release version ship: Mozilla no
@@ -200,12 +210,59 @@ jobs:
         run: |
           for TAG in v1.0.0-alpha.1 v1.2.3-beta.2 v2.0.0-rc.1 v1.2.3; do
             V=$(python3 tools/release_version.py "$TAG" --field firefox)
-            echo "::group::$TAG -> $V"
             python3 extension/build.py --target firefox --version "$V"
-            npx web-ext lint --source-dir extension/dist/firefox --self-hosted
-            echo "::endgroup::"
+            npx web-ext lint --source-dir extension/dist/firefox --self-hosted --output json > "amo-lint/$TAG.json" || true
+            jq -e '.summary' "amo-lint/$TAG.json" >/dev/null
           done
           python3 extension/build.py    # leave the dev build in place
+
+      # Actions has no "warning" result for a job or step, only success or
+      # failure. So the findings go three places: annotations (yellow on the
+      # run's page), the job summary, and a check run of their own,
+      # "Firefox review (addons-linter)", whose conclusion is neutral when
+      # there are warnings, failure on errors and success when clean. That
+      # check run is what shows "not a success" in a PR's checks list. A fork
+      # PR's token can't create one, so it is skipped there with a notice.
+      # Errors still fail this step, as web-ext lint's exit code did.
+      - name: Firefox review report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          jq -s 'def all(k): [.[][k][]] | unique_by([.code, .message, .description, .file]);
+                 {errors: all("errors"), warnings: all("warnings"), notices: all("notices")}' \
+            amo-lint/*.json > amo-lint/all.json
+          jq -r 'def text: if type == "array" then join(" ") else (. // "" | tostring) end;
+                 def msg: text | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+                 def prop: msg | gsub(":"; "%3A") | gsub(","; "%2C");
+                 (["error", .errors], ["warning", .warnings], ["notice", .notices])
+                 | .[0] as $level | .[1][]
+                 | "::\($level) title=\("Firefox review: " + .code | prop)::\(.message | msg) - \(.description | msg) (\(.file | msg))"' \
+            amo-lint/all.json
+          jq -r 'def text: if type == "array" then join(" ") else (. // "" | tostring) end;
+                 def cell: text | gsub("\\|"; "\\|") | gsub("\n"; " ");
+                 def count: "\(.errors | length) errors, \(.warnings | length) warnings, \(.notices | length) notices";
+                 "### Firefox review (addons-linter)\n\n\(count)\n",
+                 (if (.errors + .warnings + .notices | length) > 0 then
+                    "| Level | Code | Message | File |\n|---|---|---|---|",
+                    ((.errors[], .warnings[], .notices[])
+                     | "| \(._type | cell) | `\(.code | cell)` | **\(.message | cell)** \(.description | cell) | \(.file | cell) |")
+                  else empty end)' \
+            amo-lint/all.json | tee amo-lint/summary.md >> "$GITHUB_STEP_SUMMARY"
+          jq --arg sha "$HEAD_SHA" --rawfile text amo-lint/summary.md '
+            def count: "\(.errors | length) errors, \(.warnings | length) warnings, \(.notices | length) notices";
+            {name: "Firefox review (addons-linter)", head_sha: $sha, status: "completed",
+             conclusion: (if (.errors | length) > 0 then "failure"
+                          elif (.warnings | length) > 0 then "neutral" else "success" end),
+             output: {title: count,
+                      summary: "What AMO'"'"'s validator says about the Firefox bundle, at the dev version and at four release versions.",
+                      text: $text}}' amo-lint/all.json > amo-lint/check-run.json
+          gh api "repos/$REPO/check-runs" --input amo-lint/check-run.json --jq '.html_url' \
+            || echo "::notice title=Firefox review::no check run (this token can't create one, as on a fork PR); the findings are in this job's summary"
+          jq -e '.errors | length == 0' amo-lint/all.json >/dev/null \
+            || { echo "::error title=Firefox review::the Firefox bundle has addons-linter errors"; exit 1; }
+
       # addons-linter is Mozilla's, so it always objects to the two things a
       # Chrome manifest does differently: a background service worker and no
       # gecko id. Those two are allowed, by code and field; any other error
