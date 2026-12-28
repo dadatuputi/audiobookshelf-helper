@@ -27,8 +27,8 @@ Each release also carries the same manifest's signature in OpenSSH's
 standard SSHSIG format, SHA256SUMS.sshsig, made with the same key. A helper
 checks that one with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1
 or later, at a fixed system path, never one found on PATH) whenever the
-system has it: an OS-signed tool, so nothing the helper installed has to
-load, and nothing has to be set up first. Where there is no such ssh-keygen
+system has it: the system's own packaged tool, so nothing the helper
+installed has to load, and nothing has to be set up first. Where there is no such ssh-keygen
 (Windows without its OpenSSH client feature, RHEL 8's OpenSSH 8.0, minimal
 Linux installs), and for releases from before SSHSIG, it checks
 SHA256SUMS.sig with PyNaCl as before.
@@ -400,21 +400,50 @@ def _system_ssh_keygens():
     """Where the operating system's own ssh-keygen lives. Fixed paths only:
     a PATH the browser hands the helper could name anything."""
     if os.name == "nt":
-        root = os.environ.get("SystemRoot") or r"C:\Windows"
-        return [Path(root) / "System32" / "OpenSSH" / "ssh-keygen.exe"]
+        root = _windows_dir()
+        # Sysnative first: a 32-bit Python on 64-bit Windows sees SysWOW64
+        # as System32, and there is no OpenSSH there.
+        return [Path(root) / d / "OpenSSH" / "ssh-keygen.exe"
+                for d in ("Sysnative", "System32")]
     return [Path("/usr/bin/ssh-keygen"), Path("/bin/ssh-keygen")]
 
 
-_UNSUPPORTED = ("illegal option", "unknown option", "invalid option")
+def _windows_dir():
+    """The Windows folder, from Windows itself rather than the environment
+    the browser started the helper with."""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        n = ctypes.windll.kernel32.GetSystemWindowsDirectoryW(buf, len(buf))
+        if 0 < n < len(buf):
+            return buf.value
+    except (ImportError, AttributeError, OSError):
+        pass
+    return r"C:\Windows"
 
+
+# A known answer: an SSHSIG signature over _KAT_MESSAGE by the key made from
+# 32 zero bytes - a test key anyone can sign with, so it is never pinned and
+# is used for nothing but this. An ssh-keygen is used only if it accepts this
+# and refuses the same signature over other bytes: an OpenSSH without SSHSIG,
+# a binary that fails to start, or one that always says yes, is not.
+_KAT_KEY = "ed25519:O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="
+_KAT_MESSAGE = b"audiobookshelf-helper ssh-keygen check\n"
+_KAT_SIG = b"""-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgO2onvM62pC1io6jQKm8Nc2UyFX
+cd4kOmOsBIoYtZ2ikAAAAdYXVkaW9ib29rc2hlbGYtaGVscGVyLXJlbGVhc2UAAAAAAAAA
+BnNoYTUxMgAAAFMAAAALc3NoLWVkMjU1MTkAAABAd0xVcHex9Jcz/RG7Wq1Y1gu8CwfyD3
+DUtvqMgIIYvYshvWtpSK807T6uzAZb1VyE3kYTJTSESGKNSUy2xd15Aw==
+-----END SSH SIGNATURE-----
+"""
 
 _FOUND = {}
 
 
 def ssh_keygen(candidates=None):
-    """The system's ssh-keygen if it can check an SSHSIG signature (OpenSSH
-    8.1 or later), else None. The system's own is looked for once per
-    process: the helper asks on every ping."""
+    """The system's ssh-keygen if it checks SSHSIG signatures correctly
+    (OpenSSH 8.1 or later), else None. The system's own is looked for once
+    per process: the helper asks on every ping."""
     if candidates is None:
         if "system" not in _FOUND:
             _FOUND["system"] = _find_ssh_keygen(_system_ssh_keygens())
@@ -423,21 +452,20 @@ def ssh_keygen(candidates=None):
 
 
 def _find_ssh_keygen(candidates):
+    key = parse_key(_KAT_KEY)
     for path in candidates:
         path = Path(path)
         if not path.is_file():
             continue
         try:
-            # -Y with nothing to do: a version with SSHSIG prints its usage,
-            # an older one says the option is unknown.
-            p = subprocess.run([str(path), "-Y", "verify"], stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               timeout=15)
-        except (OSError, subprocess.TimeoutExpired):
+            _ssh_verify_one(_KAT_MESSAGE, _KAT_SIG, key, path)
+        except SignatureError:
             continue
-        text = p.stdout.decode("utf-8", "replace").lower()
-        if any(w in text for w in _UNSUPPORTED):
-            continue
+        try:
+            _ssh_verify_one(_KAT_MESSAGE + b"x", _KAT_SIG, key, path)
+            continue                         # says yes to anything
+        except SignatureError:
+            pass
         return path
     return None
 
@@ -446,6 +474,26 @@ def can_verify(tool=None):
     """Whether this copy can check a release's signature at all: with the
     system's ssh-keygen, or with PyNaCl."""
     return bool(tool or ssh_keygen()) or available()
+
+
+def _ssh_verify_one(manifest, sshsig, key, tool):
+    """Nothing if `tool` says `sshsig` is `key`'s signature over `manifest`
+    in this project's namespace, else SignatureError."""
+    with tempfile.TemporaryDirectory(prefix="absh-sshsig-") as d:
+        sig = Path(d) / "sig"
+        sig.write_bytes(sshsig)
+        allowed = Path(d) / "allowed"
+        allowed.write_text(allowed_signers([key]), encoding="utf-8")
+        try:
+            p = subprocess.run(
+                [str(tool), "-Y", "verify", "-f", str(allowed), "-I", key_id(key),
+                 "-n", SSH_NAMESPACE, "-s", str(sig)],
+                input=manifest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise SignatureError(f"could not run {tool}: {e}")
+    if p.returncode != 0:
+        raise SignatureError("not a valid signature by this key")
 
 
 def verify_sshsig(manifest, sshsig, keys, tool):
@@ -460,22 +508,12 @@ def verify_sshsig(manifest, sshsig, keys, tool):
         raise SignatureError("no signing key is pinned")
     if not isinstance(sshsig, bytes) or not sshsig.startswith(b"-----BEGIN SSH SIGNATURE-----"):
         raise SignatureError(f"{SSHSIG_NAME} is not an SSH signature")
-    with tempfile.TemporaryDirectory(prefix="absh-sshsig-") as d:
-        sig = Path(d) / "sig"
-        sig.write_bytes(sshsig)
-        for k in keys:
-            allowed = Path(d) / "allowed"
-            allowed.write_text(allowed_signers([k]), encoding="utf-8")
-            try:
-                p = subprocess.run(
-                    [str(tool), "-Y", "verify", "-f", str(allowed), "-I", key_id(k),
-                     "-n", SSH_NAMESPACE, "-s", str(sig)],
-                    input=manifest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    timeout=30)
-            except (OSError, subprocess.TimeoutExpired) as e:
-                raise SignatureError(f"could not run {tool}: {e}")
-            if p.returncode == 0:
-                return key_id(k)
+    for k in keys:
+        try:
+            _ssh_verify_one(manifest, sshsig, k, tool)
+        except SignatureError:
+            continue
+        return key_id(k)
     raise SignatureError(
         f"{SSHSIG_NAME} is not a valid signature over this manifest by any key "
         "this copy trusts - the manifest or its signature has been altered, or "

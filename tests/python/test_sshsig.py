@@ -68,27 +68,36 @@ class Verifies(unittest.TestCase):
 
 
 class FindsTheTool(unittest.TestCase):
+    """An ssh-keygen is used only if it passes a known-answer check."""
+
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix="absh-fake-ssh-"))
 
-    def fake(self, text):
+    def fake(self, text, code):
         if os.name == "nt":
             self.skipTest("platform: a fake ssh-keygen here is a shell script")
-        f = self.dir / "ssh-keygen"
-        f.write_text(f"#!/bin/sh\necho '{text}' >&2\nexit 1\n")
+        f = self.dir / f"ssh-keygen-{code}"
+        f.write_text(f"#!/bin/sh\necho '{text}' >&2\nexit {code}\n")
         f.chmod(f.stat().st_mode | stat.S_IXUSR)
         return f
 
     def test_an_openssh_older_than_8_1_is_not_used(self):
-        self.assertIsNone(signing.ssh_keygen([self.fake("ssh-keygen: illegal option -- Y")]))
-        self.assertIsNone(signing.ssh_keygen([self.fake("unknown option -- Y")]))
+        self.assertIsNone(signing.ssh_keygen([self.fake("illegal option -- Y", 1)]))
+
+    def test_one_that_says_yes_to_anything_is_not_used(self):
+        self.assertIsNone(signing.ssh_keygen([self.fake("Good signature", 0)]))
 
     def test_one_that_does_not_exist_is_not_used(self):
         self.assertIsNone(signing.ssh_keygen([self.dir / "nothing"]))
 
-    def test_one_with_sshsig_is(self):
-        f = self.fake("Too few arguments for verify: missing namespace")
-        self.assertEqual(signing.ssh_keygen([self.dir / "nothing", f]), f)
+    @unittest.skipUnless(TOOL, WHY_NOT)
+    def test_a_real_one_is(self):
+        self.assertEqual(signing.ssh_keygen([self.dir / "nothing", self.fake("x", 0), TOOL]),
+                         TOOL)
+
+    def test_the_known_answer_key_is_never_pinned(self):
+        self.assertNotIn(signing.parse_key(signing._KAT_KEY),
+                         signing.read_pinned(ROOT / "absh" / "release_keys.py"))
 
     def test_only_fixed_system_paths_are_looked_at(self):
         for p in signing._system_ssh_keygens():

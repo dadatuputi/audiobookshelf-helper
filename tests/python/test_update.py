@@ -920,13 +920,26 @@ class SshSig(UpdateCase):
         self.serve_both(then=change)
         self.assertRefused("has been altered")
 
-    def test_an_sshsig_by_another_key_is_refused(self):
+    def resign(self, assets):
         other = SshKey()
         self.addCleanup(other.close)
-        def resign(assets):
-            assets[signing.SSHSIG_NAME] = other.sign(assets[signing.MANIFEST_NAME])
-        self.serve_both(then=resign)
-        self.assertRefused("has been altered")
+        assets[signing.SSHSIG_NAME] = other.sign(assets[signing.MANIFEST_NAME])
+
+    def test_an_sshsig_by_another_key_and_no_good_sig_is_refused(self):
+        self.serve_both(sig_by=(OTHER,), then=self.resign)
+        self.assertRefused("does not trust")
+
+    def test_an_sshsig_by_another_key_and_no_pynacl_is_refused(self):
+        self.serve_both(then=self.resign)
+        with no_pynacl():
+            self.assertRefused("has been altered")
+
+    def test_a_good_sig_beside_an_sshsig_it_does_not_cover(self):
+        # While a key is replaced, SHA256SUMS.sig carries both keys and
+        # SHA256SUMS.sshsig only the new one; a copy pinning only the old
+        # key still updates through the first.
+        self.serve_both(then=self.resign)
+        self.assertTrue(U.apply(root=self.root)["updated"])
 
     def test_a_release_from_before_sshsig_still_needs_pynacl(self):
         self.serve()                                     # SHA256SUMS.sig only

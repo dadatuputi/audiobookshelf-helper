@@ -146,8 +146,8 @@ reinstall.
 Each release is signed twice with the same key: `SHA256SUMS.sig`, and
 `SHA256SUMS.sshsig` in OpenSSH's standard SSHSIG format. The helper checks
 the second with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1 or
-later: macOS, current Linux distributions, and Windows 10/11 with the
-OpenSSH Client feature, which is optional there), so updating needs nothing
+later: macOS, current Linux distributions, and recent Windows 10/11
+builds with the OpenSSH Client feature, which is optional there), so updating needs nothing
 from this environment. Without such an `ssh-keygen` (RHEL 8 and its clones
 ship 8.0; Windows without the feature; releases up to v1.0.0-beta.9,
 which carry no `SHA256SUMS.sshsig`), it checks the first with PyNaCl from this environment.

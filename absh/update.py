@@ -327,7 +327,21 @@ def verify_release(rel, root=None):
 
     try:
         if tool is not None:
-            kid = signing.verify_sshsig(manifest, signature, keys, tool)
+            try:
+                kid = signing.verify_sshsig(manifest, signature, keys, tool)
+            except signing.SignatureError as ssh_error:
+                # SHA256SUMS.sig too, before refusing, where PyNaCl can check
+                # it: against the same pinned keys, so no weaker. It carries
+                # every key while one is being replaced (SSHSIG holds only
+                # the new one), and a misbehaving ssh-keygen strands nobody.
+                if not (rel.get("signature_url") and signing.available()):
+                    raise
+                try:
+                    sig = _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
+                               what=signing.SIGNATURE_NAME)
+                except Exception:
+                    raise ssh_error
+                kid = signing.verify(manifest, sig, keys)
         else:
             kid = signing.verify(manifest, signature, keys)
         signed_tag, digests = signing.parse_manifest(manifest)
