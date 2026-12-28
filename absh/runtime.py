@@ -596,10 +596,11 @@ def clear_quarantine(env, log=None, platform=None, remove=None):
     Terminal (install.py) writes no flag, which is why only builds the
     helper starts itself hit this.
 
-    Every file in the environment was installed by the pinned pip from
-    wheels whose sha256 the signed release pins (--require-hashes,
-    --only-binary), into a folder this build made, so the release signature
-    already vouches for them. Gatekeeper has nothing to add for them: it
+    The environment is a folder this build made: what venv copied from the
+    base Python (pyvenv.cfg, the activate scripts, its bundled pip), and
+    what the pinned pip installed from wheels whose sha256 the signed
+    release pins (--require-hashes, --only-binary). The native code in it
+    is all of the latter, so the release signature already vouches for it. Gatekeeper has nothing to add for them: it
     would refuse them all. Only the quarantine attribute is removed, only in
     `env`, never following a link out of it; anything else the build did
     not write keeps its flag. A file the attribute cannot be removed from
@@ -627,10 +628,11 @@ def clear_quarantine(env, log=None, platform=None, remove=None):
     try:
         if remove(str(env)):
             cleared += 1
-    except OSError:
-        pass
+    except OSError as e:
+        if log:
+            log.write(f"could not clear the quarantine flag of {env}: {e}\n")
     if log:
-        log.write(f"cleared macOS's quarantine flag from {cleared} files of the new environment\n")
+        log.write(f"cleared macOS's quarantine flag from {cleared} paths of the new environment\n")
         log.flush()
     return cleared
 

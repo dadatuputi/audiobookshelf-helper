@@ -1014,9 +1014,6 @@ class Activates(RuntimeCase):
         self.assertTrue((runtime.env_base(self.root) / runtime.LOG).is_file())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class Quarantine(RuntimeCase):
     """macOS marks what a browser's child writes as quarantined, and a wheel's
@@ -1104,3 +1101,7 @@ class Quarantine(RuntimeCase):
                 ["xattr", str(p)], stdout=subprocess.PIPE, check=True).stdout.decode()
         self.assertFalse(has(so))
         self.assertTrue(has(outside))            # through the link: left alone
+
+
+if __name__ == "__main__":
+    unittest.main()
