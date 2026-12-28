@@ -69,8 +69,8 @@ ship curses there. Every other command works without it.
 
 Two things need the helper's own dependencies (`absh/requirements.txt`, every
 version and file pinned by sha256): keeping the API key in the system keychain
-(`keyring`), and checking a release's signature (`PyNaCl`), without which
-`absh update` installs nothing. `install.py` sets them up in an environment of
+(`keyring`), and checking a release's signature with `PyNaCl` where the
+system has no `ssh-keygen` that can (below). `install.py` sets them up in an environment of
 the helper's own (below). In a checkout, install them into a virtual
 environment of yours:
 
@@ -143,12 +143,19 @@ rebuilt beside the old one whenever the requirements change or the Python it
 was made from is uninstalled or changes version, and kept across a
 reinstall.
 
-Updating the helper by itself needs this environment, because it checks each
-release's signature with PyNaCl. Where it cannot be built, the helper keeps
-working but cannot update itself: on Debian and Ubuntu without
-`python3-venv`, install that package; on platforms PyNaCl publishes no wheels
-for (32-bit ARM, ppc64le), update by hand — download the new helper app and
-run its `install.py` again.
+Each release is signed twice with the same key: `SHA256SUMS.sig`, and
+`SHA256SUMS.sshsig` in OpenSSH's standard SSHSIG format. The helper checks
+the second with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1 or
+later: macOS, current Linux distributions, and Windows 10/11 with the
+OpenSSH Client feature, which is optional there), so updating needs nothing
+from this environment. Without such an `ssh-keygen` (RHEL 8 and its clones
+ship 8.0; Windows without the feature; releases up to v1.0.0-beta.9,
+which carry no `SHA256SUMS.sshsig`), it checks the first with PyNaCl from this environment.
+Where neither is available, the helper keeps working but cannot update
+itself: on Debian and Ubuntu without `python3-venv`, install that package;
+on platforms PyNaCl publishes no wheels for (32-bit ARM, ppc64le), install
+the OpenSSH client or update by hand — download the new helper app and run
+its `install.py` again. `absh doctor` says which check this copy uses.
 
 ### Sandboxed browsers on Linux
 
@@ -712,7 +719,7 @@ absh/             THE ENGINE - standard library, plus requirements.txt where not
   host.py         the native-messaging protocol
   update.py       absh update: verify the signature, swap, self-check, roll back
   releases.py     which release is latest, by semver, prereleases included
-  signing.py      the signed-release format; Ed25519 by PyNaCl (libsodium)
+  signing.py      the signed-release format; SSHSIG by ssh-keygen, Ed25519 by PyNaCl
   runtime.py      the helper's own Python environment: build, find, move into
   requirements.txt  PyNaCl and keyring, every file pinned by sha256
   requirements-pip.txt  the pip that installs them, pinned the same way
@@ -803,7 +810,8 @@ See `tools/release_version.py`.
 
 The release workflow signs every release itself: it writes a `SHA256SUMS`
 beside the archives and signs it with the key in the `RELEASE_SIGNING_KEY`
-secret, and `absh update` installs nothing without a valid signature from a
+secret, as `SHA256SUMS.sig` and as `SHA256SUMS.sshsig` (the same key, made
+by the runner's `ssh-keygen -Y sign`), and `absh update` installs nothing without a valid signature from a
 key the installed copy pins.
 
 Once, before the first signed release:

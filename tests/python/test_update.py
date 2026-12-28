@@ -774,8 +774,10 @@ class Environment(UpdateCase):
                            '    sys.exit("ERROR: no matching distribution for pynacl")\n')
 
     def test_refuses_when_it_cannot_check_a_signature(self):
-        # No PyNaCl: nothing weaker is tried in its place.
-        with mock.patch.object(signing, "available", return_value=False):
+        # No PyNaCl and no ssh-keygen that can check SSHSIG: nothing weaker
+        # is tried in their place.
+        with mock.patch.object(signing, "available", return_value=False), \
+                mock.patch.object(signing, "ssh_keygen", return_value=None):
             why = U.refuse_reason(self.root)
         self.assertIn("PyNaCl", why)
         self.assertIn("will not install", why)
@@ -859,6 +861,96 @@ class ComparesBytes(unittest.TestCase):
         self.assertFalse(U._same(d / "a", d / "b"))
         self.assertFalse(U._same(d / "a", d / "missing"))
         self.assertTrue(U._same(d / "a", d / "a"))
+
+
+from sshsig_keys import TOOL as SSH_TOOL, WHY_NOT as NO_SSH, SshKey  # noqa: E402
+
+
+def no_pynacl():
+    def refuse():
+        raise signing.SignatureError("PyNaCl is not available")
+    return mock.patch.object(signing, "_nacl", refuse)
+
+
+@unittest.skipUnless(SSH_TOOL, NO_SSH)
+class SshSig(UpdateCase):
+    """SHA256SUMS.sshsig, checked with the system's ssh-keygen: preferred
+    where there is one, and enough on its own without PyNaCl."""
+
+    def setUp(self):
+        super().setUp()
+        self.ssh = SshKey()
+        self.addCleanup(self.ssh.close)
+        # The installation pins the ssh key beside TRUSTED.
+        (self.root / "absh" / "release_keys.py").write_text(
+            "KEYS = " + json.dumps(pin_line(TRUSTED) + [signing.format_key(self.ssh.public)])
+            + "\n")
+
+    def serve_both(self, sig_by=None, drop_sig=False, then=None):
+        assets = self.sign(self.release("v1.0.0-alpha.2"), *(sig_by or (TRUSTED,)))
+        if drop_sig:
+            del assets[signing.SIGNATURE_NAME]
+        assets[signing.SSHSIG_NAME] = self.ssh.sign(assets[signing.MANIFEST_NAME])
+        if then:
+            then(assets)
+        return self.publish("v1.0.0-alpha.2", assets)
+
+    def test_finds_the_sshsig_asset(self):
+        self.serve_both()
+        self.assertTrue(U.find_release()["sshsig_url"].endswith("/SHA256SUMS.sshsig"))
+
+    def test_ssh_keygen_is_preferred(self):
+        # SHA256SUMS.sig by a key nobody pinned: accepted all the same,
+        # because the SSHSIG copy is the one checked.
+        self.serve_both(sig_by=(OTHER,))
+        steps = []
+        self.assertTrue(U.apply(root=self.root, on_step=steps.append)["updated"])
+        kid = signing.key_id(self.ssh.public)
+        self.assertTrue(any(kid in s for s in steps), steps)
+
+    def test_updates_without_pynacl(self):
+        self.serve_both(drop_sig=True)
+        with no_pynacl():
+            self.assertIsNone(U.refuse_reason(self.root))
+            self.assertTrue(U.apply(root=self.root)["updated"])
+
+    def test_a_changed_manifest_is_refused(self):
+        def change(assets):
+            assets[signing.MANIFEST_NAME] += (sha(b"x") + "  extra.zip\n").encode()
+        self.serve_both(then=change)
+        self.assertRefused("has been altered")
+
+    def test_an_sshsig_by_another_key_is_refused(self):
+        other = SshKey()
+        self.addCleanup(other.close)
+        def resign(assets):
+            assets[signing.SSHSIG_NAME] = other.sign(assets[signing.MANIFEST_NAME])
+        self.serve_both(then=resign)
+        self.assertRefused("has been altered")
+
+    def test_a_release_from_before_sshsig_still_needs_pynacl(self):
+        self.serve()                                     # SHA256SUMS.sig only
+        with no_pynacl():
+            why = self.assertRefused("has no SHA256SUMS.sshsig")
+            self.assertIn("PyNaCl", why)
+
+    def test_falls_back_to_pynacl_without_ssh_keygen(self):
+        self.serve_both()
+        with mock.patch.object(signing, "ssh_keygen", lambda *a: None):
+            steps = []
+            self.assertTrue(U.apply(root=self.root, on_step=steps.append)["updated"])
+            kid = signing.key_id(signing.public_key(TRUSTED))
+            self.assertTrue(any(kid in s for s in steps), steps)
+
+    def test_sshsig_only_and_no_ssh_keygen(self):
+        self.serve_both(drop_sig=True)
+        with mock.patch.object(signing, "ssh_keygen", lambda *a: None):
+            self.assertRefused("no ssh-keygen that can check it")
+
+    def test_neither_verifier_refuses_up_front(self):
+        with no_pynacl(), mock.patch.object(signing, "ssh_keygen", lambda *a: None):
+            why = U.refuse_reason(self.root)
+        self.assertIn("check a release's signature", why)
 
 
 class SelfCheck(UpdateCase):

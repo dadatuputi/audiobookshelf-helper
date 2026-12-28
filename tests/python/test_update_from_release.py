@@ -234,14 +234,20 @@ class UpdateFromPublishedRelease(unittest.TestCase):
         keys = self.tmp / "test_keys.py"
         keys.write_text(f'KEYS = ["{signing.format_key(signing.public_key(TEST_KEY))}"]\n')
         env = dict(os.environ, RELEASE_SIGNING_KEY=signing.format_key(TEST_KEY))
+        # SHA256SUMS.sshsig too where the release signer can make it (Linux,
+        # as in the release workflow), so the second update - this commit's
+        # updater - checks it with ssh-keygen there.
+        sshsig = (signing.ssh_keygen() is not None
+                  and importlib.util.find_spec("cryptography") is not None)
         p = subprocess.run([sys.executable, str(ROOT / "tools" / "sign_release.py"), "ci-sign",
                             "--tag", tag, "--manifest", str(out / signing.MANIFEST_NAME),
                             "--out", str(out / signing.SIGNATURE_NAME),
-                            "--keys-file", str(keys)],
+                            "--keys-file", str(keys)] + ([] if sshsig else ["--no-sshsig"]),
                            env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         assets = {native.name: native.read_bytes()}
-        for n in (signing.MANIFEST_NAME, signing.SIGNATURE_NAME):
+        for n in (signing.MANIFEST_NAME, signing.SIGNATURE_NAME) + (
+                (signing.SSHSIG_NAME,) if sshsig else ()):
             assets[n] = (out / n).read_bytes()
         feed = TU.Feed(tag, assets)
         self.feeds.append(feed)

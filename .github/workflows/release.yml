@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install the helper's pinned dependencies (PyNaCl signs and verifies)
+      - name: Install the helper's pinned dependencies (PyNaCl and cryptography sign)
         run: |
           python3 -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt
 
@@ -138,8 +138,9 @@ jobs:
       - name: Sign the release
         # Into release/ beside the archives, so github-release publishes it
         # with them and verify-release holds it to these exact bytes.
-        # ci-sign re-verifies its own signature against the pinned keys
-        # before writing it.
+        # ci-sign re-verifies its own signatures against the pinned keys
+        # before writing them: SHA256SUMS.sig with PyNaCl, and
+        # SHA256SUMS.sshsig with the runner's ssh-keygen.
         if: ${{ github.event.inputs.dry_run != 'true' }}
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
@@ -194,7 +195,7 @@ jobs:
             echo "| \`$P-chrome-extension-$V.zip\` | **Chrome extension.** Unzip it, then *Load unpacked* at \`chrome://extensions\` (Developer mode). |"
             echo "| \`$P-firefox-extension-unsigned-$V.zip\` | Firefox extension before Mozilla signs it, for \`about:debugging\`. |"
             echo "| \`$P-source-code-$V.zip\` | Source code, for Mozilla's review. |"
-            echo "| \`SHA256SUMS\`, \`SHA256SUMS.sig\` | Checksums and signature. The helper checks them before updating itself. |"
+            echo "| \`SHA256SUMS\`, \`SHA256SUMS.sig\`, \`SHA256SUMS.sshsig\` | Checksums and their signature, in two formats (the second is OpenSSH's SSHSIG). The helper checks them before updating itself. |"
             echo
             echo "## Updating"
             echo
@@ -237,13 +238,13 @@ jobs:
             # because this build brings its own signature, and deleting
             # afterwards would take that with it.
             gh release view "$TAG" --json assets \
-              --jq '.assets[].name | select(endswith(".xpi") or . == "SHA256SUMS.sig")' \
+              --jq '.assets[].name | select(endswith(".xpi") or . == "SHA256SUMS.sig" or . == "SHA256SUMS.sshsig")' \
               | while read -r ASSET; do
                   echo "removing stale $ASSET from $TAG"
                   gh release delete-asset "$TAG" "$ASSET" --yes
                 done
             gh release upload "$TAG" release/*.zip release/SHA256SUMS \
-              release/SHA256SUMS.sig --clobber
+              release/SHA256SUMS.sig release/SHA256SUMS.sshsig --clobber
             gh release edit "$TAG" --title "$TAG" --notes-file "$NOTES" \
               --prerelease="$PRERELEASE"
           else
@@ -253,7 +254,7 @@ jobs:
             # artefacts came from the dispatched ref. On a tag push the tag
             # already exists and this is ignored.
             gh release create "$TAG" release/*.zip release/SHA256SUMS \
-              release/SHA256SUMS.sig \
+              release/SHA256SUMS.sig release/SHA256SUMS.sshsig \
               --target "$GITHUB_SHA" \
               --title "$TAG" --notes-file "$NOTES" $FLAGS
           fi

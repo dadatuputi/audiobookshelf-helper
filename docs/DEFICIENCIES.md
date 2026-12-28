@@ -622,7 +622,7 @@ Places where this project uses its own code or format where an off-the-shelf
 tool or standard exists. Each is here so the choice is visible and can be
 reversed; none is settled. Principle IDs refer to the owner's charter.
 
-### K1. Ed25519 and the signature format are custom — Ed25519 DONE (2026-12-25); the format stays
+### K1. Ed25519 and the signature format are custom — Ed25519 DONE (2026-12-25); SSHSIG added beside the format (2026-12-28)
 **Component:** `absh/ed25519.py` (verify and sign), `absh/signing.py`
 (`SHA256SUMS` / `SHA256SUMS.sig` format), `tools/sign_release.py`.
 **Principles:** C2, ZT8.
@@ -657,15 +657,26 @@ old signer made, and `tests/python/test_update_from_release.py` has the
 published release's updater accept one. A standard signature format
 (minisign, SSHSIG, Sigstore) could only be added beside this one, as an
 extra asset that new helpers check; not done.
-Considered 2026-12-25 for a helper whose environment cannot be rebuilt
-after a Python upgrade: an SSHSIG signature beside `SHA256SUMS.sig`, checked
-with the system's `ssh-keygen -Y verify`, would need no Python package;
-not taken, because installed helpers must keep verifying the current format,
-and building the environment from the versioned interpreter (`python3.13`,
-not `python3`) keeps PyNaCl available across a Python upgrade instead.
-**Without PyNaCl** (the environment not built yet) nothing verifies, and
-`absh update` refuses with the reason. No fallback verifier is kept: the
-only stdlib one was the code this replaces.
+**SSHSIG beside it (done 2026-12-28, the owner's choice after a
+helper-built environment's PyNaCl was blocked by macOS Gatekeeper):** each
+release also carries `SHA256SUMS.sshsig`, the same manifest signed with the
+same key in OpenSSH's SSHSIG format (namespace
+`audiobookshelf-helper-release`), made in CI by `ssh-keygen -Y sign` from an
+OpenSSH key file that `cryptography` writes from the secret. A helper checks
+it with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1+, at a fixed
+system path, never PATH), one pinned key at a time, so an OS-signed tool
+does the check and nothing from the helper's environment has to load.
+PyNaCl over `SHA256SUMS.sig` stays as the fallback, because `ssh-keygen`
+with SSHSIG is not on every system: RHEL/Alma/Rocky 8 ship OpenSSH 8.0, and
+Microsoft documents the Windows 10/11 OpenSSH Client as an optional feature.
+Helpers up to v1.0.0-beta.9 keep checking `SHA256SUMS.sig` only. Pinned keys
+are still checked for prime order with PyNaCl where it is present; where it
+is not, a key whose y coordinate is in libsodium's small-order table is
+refused (`signing.has_small_order`), so no curve arithmetic is ours. OpenSSH
+8.1's release notes called SSHSIG experimental.
+**Without either** (no such `ssh-keygen` and no PyNaCl) nothing verifies,
+and `absh update` refuses with the reason. No stdlib verifier is kept: the
+only one was the code PyNaCl replaced.
 
 ### K2. The self-updater is custom — ACCEPTED departure (owner's decision 2026-12-25)
 **Component:** `absh/update.py` (`absh update`), with the options page's

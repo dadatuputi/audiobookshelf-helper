@@ -23,13 +23,23 @@ old and a new key at once while installed copies move from one to the other:
     # audiobookshelf-helper release signature v1
     ed25519 <key id> <base64 signature>
 
-The arithmetic is PyNaCl's (libsodium), installed in the helper's own
-environment (absh/runtime.py). libsodium refuses a public key or an R of
+Each release also carries the same manifest's signature in OpenSSH's
+standard SSHSIG format, SHA256SUMS.sshsig, made with the same key. A helper
+checks that one with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1
+or later, at a fixed system path, never one found on PATH) whenever the
+system has it: an OS-signed tool, so nothing the helper installed has to
+load, and nothing has to be set up first. Where there is no such ssh-keygen
+(Windows without its OpenSSH client feature, RHEL 8's OpenSSH 8.0, minimal
+Linux installs), and for releases from before SSHSIG, it checks
+SHA256SUMS.sig with PyNaCl as before.
+
+The arithmetic for SHA256SUMS.sig is PyNaCl's (libsodium), installed in the
+helper's own environment (absh/runtime.py). libsodium refuses a public key or an R of
 small order, which matters here: OpenSSL's Ed25519 accepts the identity
 point as a key with one fixed signature for every message. Pinned keys are
-also checked to be points of the prime-order group. Without PyNaCl nothing
-verifies and nothing signs: the error says why, and `absh update` refuses
-rather than fall back to anything weaker.
+also checked to be points of the prime-order group. With neither PyNaCl
+nor a usable ssh-keygen nothing verifies: the error says why, and `absh
+update` refuses rather than fall back to anything weaker.
 
 Nothing here decides which keys to trust. That is the installed copy's
 absh/release_keys.py, read by the updater from the installation it is about
@@ -40,7 +50,11 @@ import ast
 import base64
 import binascii
 import hashlib
+import os
 import re
+import struct
+import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -85,6 +99,36 @@ def is_valid_public_key(public):
     return bool(_nacl().bindings.crypto_core_ed25519_is_valid_point(public))
 
 
+# The y coordinates of edwards25519's points of small order, as libsodium's
+# ge25519_has_small_order lists them (canonical, plus the non-canonical
+# encodings p and p+1 of 0 and 1). A public key whose y is one of these,
+# with either sign bit, lets anyone forge signatures under it.
+_P = 2 ** 255 - 19
+_SMALL_ORDER_Y = frozenset((
+    0, 1, _P - 1, _P, _P + 1,
+    2707385501144840649318225287225658788936804267575313519463743609750303402022,
+    55188659117513257062467267217118295137698188065244968500265048394206261417927,
+))
+
+
+def has_small_order(public):
+    """True for a key of small order, by table: no curve arithmetic, and no
+    library needed. is_valid_public_key is stricter (it also refuses
+    mixed-order and off-curve encodings) and is used wherever PyNaCl is."""
+    y = int.from_bytes(public, "little") & ((1 << 255) - 1)
+    return y in _SMALL_ORDER_Y
+
+
+def acceptable_key(public):
+    """The point check for a pinned key: PyNaCl's prime-order check where it
+    is available, else at least the small-order table."""
+    if not isinstance(public, bytes) or len(public) != 32:
+        return False
+    if available():
+        return is_valid_public_key(public)
+    return not has_small_order(public)
+
+
 def public_key(secret):
     """The 32-byte public key for a 32-byte private key (RFC 8032's seed)."""
     if not isinstance(secret, bytes) or len(secret) != 32:
@@ -119,6 +163,10 @@ def verify_one(public, message, signature):
 
 MANIFEST_NAME = "SHA256SUMS"
 SIGNATURE_NAME = "SHA256SUMS.sig"
+SSHSIG_NAME = "SHA256SUMS.sshsig"
+# SSHSIG's namespace: a signature made for this purpose cannot be passed off
+# as one for another (a git commit, a file signed with the same key).
+SSH_NAMESPACE = "audiobookshelf-helper-release"
 MANIFEST_HEADER = "# audiobookshelf-helper release manifest v1"
 SIGNATURE_HEADER = "# audiobookshelf-helper release signature v1"
 KEY_PREFIX = "ed25519:"
@@ -150,7 +198,7 @@ def key_id(public):
     return hashlib.sha256(public).hexdigest()[:16]
 
 
-def read_pinned(path, check_points=True):
+def read_pinned(path, check_points=None):
     """The keys listed in a release_keys.py, without executing it.
 
     Parsed rather than imported because the file being read is usually not
@@ -168,14 +216,20 @@ def read_pinned(path, check_points=True):
     return parse_pinned(source, path, check_points)
 
 
-def parse_pinned(source, path="release_keys.py", check_points=True):
+def parse_pinned(source, path="release_keys.py", check_points=None):
     """read_pinned over text already in hand, such as a tagged revision's.
+
+    check_points None (the default) or true checks each key with
+    acceptable_key: of prime order where PyNaCl is available, and at least
+    not of small order where it is not (a helper that verifies with
+    ssh-keygen alone).
 
     With check_points false the list is only parsed - each entry must still
     be a well-formed 32-byte key - and PyNaCl is not needed. That is for
     tools that only count the keys, such as packaging on a runner without
     the helper's requirements. Nothing is lost for whoever verifies with
-    such a list: verify_one refuses a key that is not of prime order.
+    such a list: verify_one refuses a key that is not of prime order, and
+    verify_sshsig one that acceptable_key refuses.
     """
     try:
         tree = ast.parse(source, filename=str(path))
@@ -196,7 +250,7 @@ def parse_pinned(source, path="release_keys.py", check_points=True):
                 if not isinstance(entry, str):
                     raise SignatureError(f"KEYS in {path} holds {entry!r}, not a key string")
                 k = parse_key(entry)
-                if check_points and not is_valid_public_key(k):
+                if check_points is not False and not acceptable_key(k):
                     # A small-order key would accept a forged signature for
                     # any release, so a line like that is an error to read,
                     # not a key that quietly never matches.
@@ -321,3 +375,108 @@ def verify(manifest, signature, keys):
     raise SignatureError(
         "it is signed only by key " + ", ".join(kid for kid, _ in lines)
         + ", which this copy does not trust")
+
+
+# --------------------------------------------------------------- SSHSIG
+def _ssh_string(b):
+    return struct.pack(">I", len(b)) + b
+
+
+def ssh_public_key(public):
+    """`ssh-ed25519 <base64>` for a 32-byte Ed25519 public key: the same key,
+    in the form OpenSSH's allowed_signers file takes (RFC 8709)."""
+    blob = _ssh_string(b"ssh-ed25519") + _ssh_string(public)
+    return "ssh-ed25519 " + base64.b64encode(blob).decode("ascii")
+
+
+def allowed_signers(keys):
+    """allowed_signers text naming each key by its key id, limited to this
+    project's namespace."""
+    return "".join(f'{key_id(k)} namespaces="{SSH_NAMESPACE}" {ssh_public_key(k)}\n'
+                   for k in keys)
+
+
+def _system_ssh_keygens():
+    """Where the operating system's own ssh-keygen lives. Fixed paths only:
+    a PATH the browser hands the helper could name anything."""
+    if os.name == "nt":
+        root = os.environ.get("SystemRoot") or r"C:\Windows"
+        return [Path(root) / "System32" / "OpenSSH" / "ssh-keygen.exe"]
+    return [Path("/usr/bin/ssh-keygen"), Path("/bin/ssh-keygen")]
+
+
+_UNSUPPORTED = ("illegal option", "unknown option", "invalid option")
+
+
+_FOUND = {}
+
+
+def ssh_keygen(candidates=None):
+    """The system's ssh-keygen if it can check an SSHSIG signature (OpenSSH
+    8.1 or later), else None. The system's own is looked for once per
+    process: the helper asks on every ping."""
+    if candidates is None:
+        if "system" not in _FOUND:
+            _FOUND["system"] = _find_ssh_keygen(_system_ssh_keygens())
+        return _FOUND["system"]
+    return _find_ssh_keygen(candidates)
+
+
+def _find_ssh_keygen(candidates):
+    for path in candidates:
+        path = Path(path)
+        if not path.is_file():
+            continue
+        try:
+            # -Y with nothing to do: a version with SSHSIG prints its usage,
+            # an older one says the option is unknown.
+            p = subprocess.run([str(path), "-Y", "verify"], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        text = p.stdout.decode("utf-8", "replace").lower()
+        if any(w in text for w in _UNSUPPORTED):
+            continue
+        return path
+    return None
+
+
+def can_verify(tool=None):
+    """Whether this copy can check a release's signature at all: with the
+    system's ssh-keygen, or with PyNaCl."""
+    return bool(tool or ssh_keygen()) or available()
+
+
+def verify_sshsig(manifest, sshsig, keys, tool):
+    """The id of the pinned key whose SSHSIG signature over `manifest` this
+    is, checked by `tool` (the system ssh-keygen), or SignatureError.
+
+    One key at a time, each as the only entry of its own allowed_signers
+    file under its own key id, so the id returned is the key that matched
+    and not ssh-keygen's word for it."""
+    keys = [k for k in keys if acceptable_key(k)]
+    if not keys:
+        raise SignatureError("no signing key is pinned")
+    if not isinstance(sshsig, bytes) or not sshsig.startswith(b"-----BEGIN SSH SIGNATURE-----"):
+        raise SignatureError(f"{SSHSIG_NAME} is not an SSH signature")
+    with tempfile.TemporaryDirectory(prefix="absh-sshsig-") as d:
+        sig = Path(d) / "sig"
+        sig.write_bytes(sshsig)
+        for k in keys:
+            allowed = Path(d) / "allowed"
+            allowed.write_text(allowed_signers([k]), encoding="utf-8")
+            try:
+                p = subprocess.run(
+                    [str(tool), "-Y", "verify", "-f", str(allowed), "-I", key_id(k),
+                     "-n", SSH_NAMESPACE, "-s", str(sig)],
+                    input=manifest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    timeout=30)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                raise SignatureError(f"could not run {tool}: {e}")
+            if p.returncode == 0:
+                return key_id(k)
+    raise SignatureError(
+        f"{SSHSIG_NAME} is not a valid signature over this manifest by any key "
+        "this copy trusts - the manifest or its signature has been altered, or "
+        "it was signed by another key")

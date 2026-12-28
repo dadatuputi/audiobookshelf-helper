@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,14 @@ import workflow_steps as W  # noqa: E402
 _spec = importlib.util.spec_from_file_location("sign_release", ROOT / "tools" / "sign_release.py")
 SR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(SR)
+
+# ci-sign also makes SHA256SUMS.sshsig, with ssh-keygen and cryptography:
+# both on Linux, where releases are signed. Elsewhere the in-process tests
+# stand in a fixed SSHSIG file, and the ones that run the workflow's own
+# step are left to Linux.
+CAN_SSHSIG = bool(signing.ssh_keygen()) and importlib.util.find_spec("cryptography") is not None
+NO_SSHSIG = "making SHA256SUMS.sshsig needs ssh-keygen and cryptography (Linux in CI)"
+STUB_SSHSIG = b"-----BEGIN SSH SIGNATURE-----\nstub\n-----END SSH SIGNATURE-----\n"
 
 TAG = "v1.0.0-alpha.9"
 SEED = bytes(range(32))                       # a test key, never a real one
@@ -102,6 +111,11 @@ class CiSign(unittest.TestCase):
         self.manifest = self.tmp / "SHA256SUMS"
         self.manifest.write_bytes(signing.make_manifest(TAG, {"a.zip": "0" * 64}))
         self.out = self.tmp / "SHA256SUMS.sig"
+        self.sshsig = self.tmp / "SHA256SUMS.sshsig"
+        if not CAN_SSHSIG:
+            patch = mock.patch.object(SR, "sign_sshsig", lambda secret, m: STUB_SSHSIG)
+            patch.start()
+            self.addCleanup(patch.stop)
         self._env = os.environ.get(SR.SECRET_ENV)
         os.environ[SR.SECRET_ENV] = SECRET
         self.addCleanup(self._restore)
@@ -121,6 +135,11 @@ class CiSign(unittest.TestCase):
         self.assertEqual(self.run_tool(), 0)
         kid = signing.verify(self.manifest.read_bytes(), self.out.read_bytes(), [PUBLIC])
         self.assertEqual(kid, signing.key_id(PUBLIC))
+        self.assertTrue(self.sshsig.exists())
+        if CAN_SSHSIG:
+            kid = signing.verify_sshsig(self.manifest.read_bytes(), self.sshsig.read_bytes(),
+                                        [PUBLIC], signing.ssh_keygen())
+            self.assertEqual(kid, signing.key_id(PUBLIC))
 
     def test_an_unpinned_key_signs_nothing_and_names_the_line_to_pin(self):
         import contextlib, io
@@ -191,6 +210,7 @@ class Workflow(unittest.TestCase):
         self.pin_in_tree(PUBLIC)
         self.assertEqual(self.guard(RELEASE_SIGNING_KEY=SECRET).code, 0)
 
+    @unittest.skipUnless(CAN_SSHSIG, NO_SSHSIG)
     def test_the_sign_step_publishes_a_signature_installed_helpers_accept(self):
         self.pin_in_tree(PUBLIC)
         ran = W.run_step("package", "Sign the release",
@@ -199,6 +219,9 @@ class Workflow(unittest.TestCase):
         sig = (self.tmp / "release" / "SHA256SUMS.sig").read_bytes()
         manifest = (self.tmp / "release" / "SHA256SUMS").read_bytes()
         self.assertEqual(signing.verify(manifest, sig, [PUBLIC]), signing.key_id(PUBLIC))
+        sshsig = (self.tmp / "release" / "SHA256SUMS.sshsig").read_bytes()
+        self.assertEqual(signing.verify_sshsig(manifest, sshsig, [PUBLIC], signing.ssh_keygen()),
+                         signing.key_id(PUBLIC))
         self.assertNotIn(base64.b64encode(SEED).decode(), ran.log)
 
     def test_a_recut_tag_keeps_this_builds_signature(self):
@@ -216,7 +239,7 @@ class Workflow(unittest.TestCase):
         gh.write_text(f'''#!/usr/bin/env bash
 echo "$*" >> "{calls}"
 if [ "$1 $2" = "release view" ]; then
-  case "$*" in *--json*) printf 'SHA256SUMS.sig\\nold-1.0.0.1.xpi\\n' ;; esac
+  case "$*" in *--json*) printf 'SHA256SUMS.sig\\nSHA256SUMS.sshsig\\nold-1.0.0.1.xpi\\n' ;; esac
   exit 0
 fi
 exit 0
@@ -229,7 +252,8 @@ exit 0
         log = calls.read_text().splitlines()
         deleted = [i for i, c in enumerate(log) if c.startswith("release delete-asset")]
         uploads = [i for i, c in enumerate(log)
-                   if c.startswith("release upload") and "SHA256SUMS.sig" in c]
+                   if c.startswith("release upload") and "SHA256SUMS.sig" in c
+                   and "SHA256SUMS.sshsig" in c]
         self.assertTrue(deleted, log)
         self.assertEqual(len(uploads), 1, log)
         self.assertLess(max(deleted), uploads[0],

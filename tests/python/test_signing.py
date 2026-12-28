@@ -175,6 +175,29 @@ SMALL_ORDER = [bytes.fromhex(h) for h in (
     "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",   # 8
 )]
 IDENTITY = SMALL_ORDER[0]
+P = 2 ** 255 - 19
+
+
+class SmallOrderTable(unittest.TestCase):
+    """has_small_order is the check used where PyNaCl is not: every small
+    order point, in every encoding libsodium refuses for that reason, is in
+    it, and ordinary keys are not."""
+
+    def encodings(self):
+        for A in SMALL_ORDER:
+            y = int.from_bytes(A, "little") & ((1 << 255) - 1)
+            for yy in {y, y + P} if y + P < (1 << 255) else {y}:
+                for sign in (0, 1 << 255):
+                    yield (yy | sign).to_bytes(32, "little")
+
+    def test_every_small_order_encoding_is_in_the_table(self):
+        for enc in self.encodings():
+            self.assertTrue(signing.has_small_order(enc), enc.hex())
+            self.assertFalse(signing.is_valid_public_key(enc), enc.hex())
+
+    def test_ordinary_keys_are_not(self):
+        for _ in range(64):
+            self.assertFalse(signing.has_small_order(signing.public_key(os.urandom(32))))
 
 
 class SmallOrder(unittest.TestCase):
@@ -264,8 +287,12 @@ class TestPinnedWithoutLibrary(unittest.TestCase):
     def test_parsing_alone_needs_no_library(self):
         with self.no_library():
             self.assertEqual(signing.parse_pinned(self.src, check_points=False), [self.pk])
-            with self.assertRaises(signing.SignatureError):
-                signing.parse_pinned(self.src)       # the default still checks
+            # The default still checks, by table: a helper that verifies
+            # with ssh-keygen alone reads its keys this way.
+            self.assertEqual(signing.parse_pinned(self.src), [self.pk])
+            for A in SMALL_ORDER:
+                with self.assertRaises(signing.SignatureError):
+                    signing.parse_pinned(f'KEYS = ["{signing.format_key(A)}"]\n')
 
     def test_parsing_alone_still_refuses_what_is_not_a_key(self):
         with self.no_library():
