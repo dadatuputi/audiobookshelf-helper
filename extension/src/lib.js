@@ -289,6 +289,55 @@
     return { ...s, kind: "current", ahead: !!check.ahead };
   }
 
+  /** What the page says about the helper's own Python environment
+   *  (absh/runtime.py), from the ping answer's `env`, or null when there is
+   *  nothing to say: a helper too old to report one, a checkout (release
+   *  "dev", whose packages are the developer's business), or one running in
+   *  its ready environment.
+   *
+   *  Without it the helper still copies books, but nothing can check a
+   *  release's signature, so it will not update, and the API key stays in
+   *  the config file. So a failed environment is an error on the Helper
+   *  row - not "ready" - and one being built, or built but not in use yet,
+   *  a warning.
+   *
+   *  level: warn | err; short: for the row's summary; detail: a sentence. */
+  function envState(helper) {
+    const env = helper && helper.ok && helper.env;
+    if (!env || typeof env !== "object") return null;
+    if (helper.release === "dev") return null;
+    // Whether the helper can check signatures anyway (a Python that has
+    // PyNaCl of its own) is its own to say, in updateRefused.
+    const why = /check a release's signature/.test(helper.updateRefused || "")
+      ? "Until it is, the helper can't check a release's signature, so it won't install updates."
+      : "";
+    const join = (...parts) => parts.filter(Boolean).join(" ");
+    switch (env.state) {
+      case "ready":
+        if (env.active) return null;
+        return { level: "warn", short: "restart the browser",
+                 detail: "The helper's Python environment is ready, but the helper isn't " +
+                         "running in it yet. Restart the browser to start it there." };
+      case "building":
+        return { level: "warn", short: "setting up",
+                 detail: join("The helper is setting up its Python environment. This takes",
+                              "a minute or two.", why) };
+      case "failed":
+        return { level: why ? "err" : "warn", short: "setup failed",
+                 detail: join("The helper's Python environment couldn't be set up" +
+                              (env.reason ? `: ${env.reason}.` : "."), why,
+                              "Run install.py from the latest release again to set it up.") };
+      default:
+        // "missing" with a reason is a copy with no requirements file, which
+        // has no environment to set up.
+        if (env.reason) return null;
+        return { level: "warn", short: "not set up",
+                 detail: join("The helper's Python environment isn't set up yet.", why,
+                              "It is set up when the helper starts, or by running",
+                              "install.py from the latest release again.") };
+    }
+  }
+
   // The shape of a release the helper reports, as absh/releases.py's
   // _SEMVER matches it. Only the shape: which release is newer is the
   // helper's to say.
@@ -474,7 +523,7 @@
 
   const lib = { DEFAULTS, helperSettings, pingConfigured, baseUrl, joinParts, helperAbsent, helperStuck, helperAsset, helperDownload, slowPlayerHint, sandboxHelp, originPattern, staleGrants, libraryPattern, libraryPrefix, keyInClear, scriptPattern,
                 formatBytes, countOf, badgeCount, checkSummary, roomNeeded, storagePlan, serverTooOld, updateCheckDue,
-                updateState, keptCheck, updateLanded, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers, within };
+                updateState, envState, keptCheck, updateLanded, UPDATE_CHECK_EVERY, UPDATE_RETRY_AFTER, FOLDER_MODE_ENDED, folderLeftovers, within };
   root.ABSH = lib;
   if (typeof module !== "undefined" && module.exports) module.exports = lib;
 })(typeof globalThis !== "undefined" ? globalThis : self);

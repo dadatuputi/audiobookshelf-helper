@@ -396,5 +396,56 @@ class UpdateFromPublishedRelease(unittest.TestCase):
         self.assertTrue(got[1]["configured"])
 
 
+
+@unittest.skipUnless(os.environ.get("ABSH_UPGRADE_TEST") == "1",
+                     "downloads PyPI packages; set ABSH_UPGRADE_TEST=1")
+@unittest.skipUnless(sys.platform == "darwin", "macOS quarantine")
+class BuiltByTheBrowser(unittest.TestCase):
+    """The helper builds its own environment when the browser starts it after
+    an update. On macOS everything that build writes is then quarantined, as
+    the browser's child, and Gatekeeper refuses to load a quarantined wheel's
+    compiled module (PyNaCl's _sodium.abi3.so: "Not Opened"). Here the build
+    runs in a process marked the way the browser's are (quarantined.py), and
+    the environment it leaves must carry no quarantine flag and import."""
+
+    def test_an_environment_built_under_quarantine_is_usable(self):
+        tmp = Path(tempfile.mkdtemp(prefix="absh-qtn-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = tmp / "install"
+        shutil.copytree(ROOT / "absh", root / "absh",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        probe = tmp / "written-under-quarantine"
+        script = (f"import pathlib, subprocess, sys; "
+                  f"pathlib.Path({str(probe)!r}).write_text('x'); "
+                  f"sys.exit(subprocess.run([sys.executable, '-I', "
+                  f"{str(root / 'absh' / 'runtime.py')!r}, 'build', {str(root)!r}]).returncode)")
+        p = subprocess.run([sys.executable, str(HERE / "quarantined.py"),
+                            sys.executable, "-c", script],
+                           capture_output=True, text=True, timeout=ENV_TIMEOUT)
+        self.assertNotEqual(p.returncode, 97, p.stderr)       # simulated, or say why not
+
+        def flagged(path):
+            return "com.apple.quarantine" in subprocess.run(
+                ["xattr", str(path)], stdout=subprocess.PIPE, text=True).stdout
+
+        # The simulation took: what that process wrote outside the build is marked.
+        self.assertTrue(flagged(probe), "the process was not quarantining")
+        log = root / "absh-venv" / "build.log"
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr +
+                         (log.read_text() if log.exists() else ""))
+        env = root / "absh-venv" / (root / "absh-venv" / "current").read_text().strip()
+        left = [str(f) for f in env.rglob("*") if not f.is_symlink() and flagged(f)]
+        self.assertEqual(left, [], "files of the environment still quarantined")
+        sodium = list(env.rglob("_sodium*.so"))
+        self.assertTrue(sodium, "no compiled PyNaCl module to check")
+        # And it imports, from a process that is quarantining too, as the
+        # helper is when the browser starts it.
+        py = env / "bin" / "python"
+        p = subprocess.run([sys.executable, str(HERE / "quarantined.py"), str(py), "-I", "-c",
+                            "import nacl.signing, keyring"],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
