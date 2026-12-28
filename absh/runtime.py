@@ -580,6 +580,90 @@ def _run(argv, log, timeout, cwd):
     return text
 
 
+QUARANTINE = "com.apple.quarantine"
+
+
+def clear_quarantine(env, log=None, platform=None, remove=None):
+    """Take macOS's quarantine flag off the files of a new environment.
+
+    The helper is started by the browser, and macOS marks every file a
+    browser's child process writes with com.apple.quarantine (Firefox and
+    Chrome both ask for that). pip's files inherit it, and the first import
+    of a compiled module from a wheel, such as PyNaCl's _sodium.abi3.so,
+    then meets Gatekeeper: wheels from PyPI are ad hoc signed and never
+    notarized, so it cannot pass, and macOS shows "Apple could not verify
+    ... is free of malware" while the import hangs. A build started from a
+    Terminal (install.py) writes no flag, which is why only builds the
+    helper starts itself hit this.
+
+    The environment is a folder this build made: what venv copied from the
+    base Python (pyvenv.cfg, the activate scripts, its bundled pip), and
+    what the pinned pip installed from wheels whose sha256 the signed
+    release pins (--require-hashes, --only-binary). The native code in it
+    is all of the latter, so the release signature already vouches for it. Gatekeeper has nothing to add for them: it
+    would refuse them all. Only the quarantine attribute is removed, only in
+    `env`, never following a link out of it; anything else the build did
+    not write keeps its flag. A file the attribute cannot be removed from
+    is noted in the log and left; the import check that follows says
+    whether that matters.
+    """
+    if (platform or sys.platform) != "darwin":
+        return 0
+    remove = remove or _removexattr()
+    if remove is None:
+        if log:
+            log.write("could not load removexattr; quarantine flags left in place\n")
+        return 0
+    cleared = 0
+    env = Path(env)
+    for top, dirs, files in os.walk(env, followlinks=False):
+        for name in dirs + files:
+            path = os.path.join(top, name)
+            try:
+                if remove(path):
+                    cleared += 1
+            except OSError as e:
+                if log:
+                    log.write(f"could not clear the quarantine flag of {path}: {e}\n")
+    try:
+        if remove(str(env)):
+            cleared += 1
+    except OSError as e:
+        if log:
+            log.write(f"could not clear the quarantine flag of {env}: {e}\n")
+    if log:
+        log.write(f"cleared macOS's quarantine flag from {cleared} paths of the new environment\n")
+        log.flush()
+    return cleared
+
+
+def _removexattr():
+    """A function removing QUARANTINE from one path, not following a final
+    link: True if it was there, False if not, OSError otherwise. None if
+    the C library cannot be loaded. ctypes because os.removexattr is Linux
+    only, and this module may use nothing but the standard library."""
+    try:
+        import ctypes
+        import ctypes.util
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.dylib", use_errno=True)
+        fn = libc.removexattr
+    except (OSError, AttributeError):
+        return None
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+    fn.restype = ctypes.c_int
+    xattr_nofollow = 0x0001
+    enoattr = 93                                # macOS <sys/errno.h>
+
+    def remove(path):
+        if fn(os.fsencode(path), QUARANTINE.encode(), xattr_nofollow) == 0:
+            return True
+        err = ctypes.get_errno()
+        if err == enoattr:
+            return False
+        raise OSError(err, os.strerror(err), path)
+    return remove
+
+
 def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False, record=None):
     """Make the environment for `base` ready, and point the launcher at it.
 
@@ -683,6 +767,7 @@ def build(root=None, base=None, timeout=BUILD_TIMEOUT, force=False, record=None)
                   "--disable-pip-version-check",
                   "--no-input", "--no-deps", "--require-hashes",
                   "--only-binary=:all:", "-r", requirements(root)], log, timeout, where)
+            clear_quarantine(work, log)
             _run([py, "-I", "-c", "import nacl.signing, keyring"], log, 120, where)
             base = str(base)
             record_base(work, base)

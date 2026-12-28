@@ -128,7 +128,7 @@ jobs:
   # Downloads that release from GitHub and the helper's dependencies from
   # PyPI, so it has a job of its own rather than a place in the unit tests.
   update-from-release:
-    name: update from the published release (${{ matrix.os }}, py${{ matrix.python }})
+    name: update from the published release (${{ matrix.os }}, py${{ matrix.python }}${{ matrix.from != 'latest' && format(', from {0}', matrix.from) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -136,14 +136,25 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-26-intel]
         python: ["3.12"]
+        from: [latest]
         # And the newest CPython, on the two OSes whose wheels differ most:
         # the helper builds its real environment here, from PyPI, so a pin
         # with no wheel for that Python fails the job.
         include:
           - os: ubuntu-latest
             python: "3.15"
+            from: latest
           - os: windows-latest
             python: "3.15"
+            from: latest
+          # The last release whose updater knows nothing of the helper's
+          # environment: every copy still on it updates through that path.
+          - os: ubuntu-latest
+            python: "3.12"
+            from: v1.0.0-beta.8
+          - os: windows-latest
+            python: "3.12"
+            from: v1.0.0-beta.8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -156,6 +167,7 @@ jobs:
       - name: Install the published release, update it to this commit, and again
         env:
           ABSH_UPGRADE_TEST: "1"
+          ABSH_UPGRADE_FROM: ${{ matrix.from != 'latest' && matrix.from || '' }}
           # Read-only, for the release listing's rate limit.
           GITHUB_TOKEN: ${{ github.token }}
         run: python -m unittest discover -s tests/python -p test_update_from_release.py -v

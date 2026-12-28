@@ -1014,5 +1014,94 @@ class Activates(RuntimeCase):
         self.assertTrue((runtime.env_base(self.root) / runtime.LOG).is_file())
 
 
+
+class Quarantine(RuntimeCase):
+    """macOS marks what a browser's child writes as quarantined, and a wheel's
+    compiled module with that mark is refused by Gatekeeper on import. A
+    build clears it from the new environment, and from nothing else."""
+
+    def tree(self):
+        env = self.root / "env"
+        (env / "lib" / "nacl").mkdir(parents=True)
+        (env / "lib" / "nacl" / "_sodium.abi3.so").write_bytes(b"")
+        (env / "pyvenv.cfg").write_text("")
+        outside = self.root / "outside"
+        outside.write_text("")
+        if os.name != "nt":
+            os.symlink(outside, env / "link")
+        return env, outside
+
+    def test_nothing_happens_off_macos(self):
+        env, _ = self.tree()
+        remove = mock.Mock()
+        self.assertEqual(runtime.clear_quarantine(env, platform="linux", remove=remove), 0)
+        remove.assert_not_called()
+
+    def test_every_path_in_the_environment_and_none_outside(self):
+        env, outside = self.tree()
+        seen = []
+        n = runtime.clear_quarantine(env, platform="darwin",
+                                     remove=lambda p: seen.append(p) or True)
+        self.assertEqual(n, len(seen))
+        self.assertIn(str(env / "lib" / "nacl" / "_sodium.abi3.so"), seen)
+        self.assertIn(str(env), seen)
+        for p in seen:
+            self.assertTrue(Path(p) == env or env in Path(p).parents, p)
+        self.assertNotIn(str(outside), seen)
+
+    def test_a_path_it_cannot_clear_is_logged_not_raised(self):
+        env, _ = self.tree()
+
+        def remove(p):
+            if p.endswith(".so"):
+                raise OSError(1, "Operation not permitted", p)
+            return False
+        log = mock.Mock()
+        self.assertEqual(runtime.clear_quarantine(env, log, platform="darwin", remove=remove), 0)
+        self.assertIn("_sodium.abi3.so", "".join(c.args[0] for c in log.write.call_args_list))
+
+    def test_a_build_clears_it_after_installing_and_before_importing(self):
+        steps = []
+
+        def run(argv, **kw):
+            argv = [str(a) for a in argv]
+            if "venv" in argv:
+                made_venv(argv[-1])
+            steps.append("import" if "import nacl.signing, keyring" in argv else
+                         "pip" if "pip" in argv else "other")
+            out = (f"cpython {sys.version_info[0]} {sys.version_info[1]}\n".encode()
+                   if "sys.implementation" in argv[-1] else b"")
+            return subprocess.CompletedProcess(argv, 0, stdout=out)
+
+        def clear(env, log=None, **kw):
+            steps.append(("clear", Path(env).parent == runtime.env_base(self.root)
+                          and Path(env).name.endswith(".tmp")))
+            return 0
+
+        with mock.patch.object(runtime.subprocess, "run", side_effect=run), \
+                mock.patch.object(runtime, "clear_quarantine", side_effect=clear):
+            runtime.build(self.root, base=sys.executable)
+        cleared = [i for i, s in enumerate(steps) if isinstance(s, tuple)]
+        self.assertEqual(len(cleared), 1)
+        self.assertEqual(steps[cleared[0]], ("clear", True))     # the work folder
+        self.assertEqual(steps[cleared[0] - 1], "pip")
+        self.assertEqual(steps[cleared[0] + 1], "import")
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS extended attributes")
+    def test_the_real_attribute_comes_off_on_macos(self):
+        env, outside = self.tree()
+        so = env / "lib" / "nacl" / "_sodium.abi3.so"
+        for p in (so, outside):
+            subprocess.run(["xattr", "-w", runtime.QUARANTINE, "0081;00000000;Firefox;", str(p)],
+                           check=True)
+        self.assertGreaterEqual(runtime.clear_quarantine(env), 1)
+
+        def has(p):
+            return runtime.QUARANTINE in subprocess.run(
+                ["xattr", str(p)], stdout=subprocess.PIPE, check=True).stdout.decode()
+        self.assertFalse(has(so))
+        self.assertTrue(has(outside))            # through the link: left alone
+
+
 if __name__ == "__main__":
     unittest.main()
