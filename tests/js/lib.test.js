@@ -303,8 +303,9 @@ describe("envState", () => {
       { level: "warn", short: "setting up" });
     expect(ABSH.envState(helper({ state: "missing" }))).toMatchObject(
       { level: "warn", short: "not set up" });
-    expect(ABSH.envState(helper({ state: "ready", active: false }))).toMatchObject(
-      { level: "warn", short: "restart the browser" });
+    const restart = ABSH.envState(helper({ state: "ready", active: false }));
+    expect(restart).toMatchObject({ level: "warn", short: "restart the browser" });
+    expect(restart.detail).toMatch(/^Restart the browser/);
   });
 });
 

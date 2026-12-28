@@ -309,15 +309,16 @@
     // Whether the helper can check signatures anyway (a Python that has
     // PyNaCl of its own) is its own to say, in updateRefused.
     const why = /check a release's signature/.test(helper.updateRefused || "")
-      ? "Until it is, the helper can't check a release's signature, so it won't install updates."
+      ? "Until then, the helper can't check a release's signature, so it won't install updates."
       : "";
     const join = (...parts) => parts.filter(Boolean).join(" ");
     switch (env.state) {
       case "ready":
         if (env.active) return null;
         return { level: "warn", short: "restart the browser",
-                 detail: "The helper's Python environment is ready, but the helper isn't " +
-                         "running in it yet. Restart the browser to start it there." };
+                 detail: join("Restart the browser to finish setting up the helper: its",
+                              "Python environment is ready, but the helper that is",
+                              "running started before it was.", why) };
       case "building":
         return { level: "warn", short: "setting up",
                  detail: join("The helper is setting up its Python environment. This takes",
