@@ -941,6 +941,17 @@ class SshSig(UpdateCase):
         self.serve_both(then=self.resign)
         self.assertTrue(U.apply(root=self.root)["updated"])
 
+    def test_an_sshsig_that_cannot_be_downloaded_falls_back(self):
+        self.serve_both()
+        real = U._get
+
+        def flaky(url, *a, **kw):
+            if url.endswith(signing.SSHSIG_NAME):
+                raise OSError("connection reset")
+            return real(url, *a, **kw)
+        with mock.patch.object(U, "_get", flaky):
+            self.assertTrue(U.apply(root=self.root)["updated"])
+
     def test_a_release_from_before_sshsig_still_needs_pynacl(self):
         self.serve()                                     # SHA256SUMS.sig only
         with no_pynacl():

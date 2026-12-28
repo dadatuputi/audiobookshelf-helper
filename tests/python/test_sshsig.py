@@ -95,9 +95,28 @@ class FindsTheTool(unittest.TestCase):
         self.assertEqual(signing.ssh_keygen([self.dir / "nothing", self.fake("x", 0), TOOL]),
                          TOOL)
 
+    @unittest.skipUnless(os.environ.get("CI") and sys.platform in ("linux", "darwin", "win32"),
+                         "only CI's runners promise an ssh-keygen with SSHSIG")
+    def test_ci_runners_have_one(self):
+        # So the tests above that need one cannot all skip quietly on a
+        # system where detection broke.
+        self.assertIsNotNone(signing.ssh_keygen(), WHY_NOT)
+
+    def test_one_that_ignores_which_signer_is_allowed_is_not_used(self):
+        if os.name == "nt":
+            self.skipTest("platform: a fake ssh-keygen here is a shell script")
+        f = self.dir / "ssh-keygen-anykey"
+        # Good for the test signature over the right bytes, whatever key
+        # the allowed signers file names.
+        f.write_text("#!/bin/sh\n[ \"$(cat)\" = 'audiobookshelf-helper ssh-keygen check' ] "
+                     "&& exit 0\nexit 1\n")
+        f.chmod(f.stat().st_mode | stat.S_IXUSR)
+        self.assertIsNone(signing.ssh_keygen([f]))
+
     def test_the_known_answer_key_is_never_pinned(self):
-        self.assertNotIn(signing.parse_key(signing._KAT_KEY),
-                         signing.read_pinned(ROOT / "absh" / "release_keys.py"))
+        pinned = signing.read_pinned(ROOT / "absh" / "release_keys.py")
+        for k in (signing._KAT_KEY, signing._KAT_OTHER):
+            self.assertNotIn(signing.parse_key(k), pinned)
 
     def test_only_fixed_system_paths_are_looked_at(self):
         for p in signing._system_ssh_keygens():

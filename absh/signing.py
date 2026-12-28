@@ -424,10 +424,12 @@ def _windows_dir():
 
 # A known answer: an SSHSIG signature over _KAT_MESSAGE by the key made from
 # 32 zero bytes - a test key anyone can sign with, so it is never pinned and
-# is used for nothing but this. An ssh-keygen is used only if it accepts this
-# and refuses the same signature over other bytes: an OpenSSH without SSHSIG,
-# a binary that fails to start, or one that always says yes, is not.
+# is used for nothing but this. An ssh-keygen is used only if it accepts this,
+# refuses the same signature over other bytes, and refuses it when only
+# another key is allowed: an OpenSSH without SSHSIG, a binary that fails to
+# start, or one that says yes to the wrong bytes or the wrong signer, is not.
 _KAT_KEY = "ed25519:O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik="
+_KAT_OTHER = "ed25519:iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w="   # 32 bytes of 1
 _KAT_MESSAGE = b"audiobookshelf-helper ssh-keygen check\n"
 _KAT_SIG = b"""-----BEGIN SSH SIGNATURE-----
 U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgO2onvM62pC1io6jQKm8Nc2UyFX
@@ -445,7 +447,9 @@ def ssh_keygen(candidates=None):
     (OpenSSH 8.1 or later), else None. The system's own is looked for once
     per process: the helper asks on every ping."""
     if candidates is None:
-        if "system" not in _FOUND:
+        # Only a tool that passed is remembered, so installing OpenSSH
+        # needs no restart.
+        if _FOUND.get("system") is None:
             _FOUND["system"] = _find_ssh_keygen(_system_ssh_keygens())
         return _FOUND["system"]
     return _find_ssh_keygen(candidates)
@@ -457,15 +461,12 @@ def _find_ssh_keygen(candidates):
         path = Path(path)
         if not path.is_file():
             continue
-        try:
-            _ssh_verify_one(_KAT_MESSAGE, _KAT_SIG, key, path)
-        except SignatureError:
+        if not _says_yes(_KAT_MESSAGE, _KAT_SIG, key, path):
             continue
-        try:
-            _ssh_verify_one(_KAT_MESSAGE + b"x", _KAT_SIG, key, path)
-            continue                         # says yes to anything
-        except SignatureError:
-            pass
+        if _says_yes(_KAT_MESSAGE + b"x", _KAT_SIG, key, path):
+            continue                         # to the wrong bytes
+        if _says_yes(_KAT_MESSAGE, _KAT_SIG, parse_key(_KAT_OTHER), path):
+            continue                         # to the wrong signer
         return path
     return None
 
@@ -476,7 +477,19 @@ def can_verify(tool=None):
     return bool(tool or ssh_keygen()) or available()
 
 
-def _ssh_verify_one(manifest, sshsig, key, tool):
+def _says_yes(manifest, sshsig, key, tool):
+    try:
+        _ssh_verify_one(manifest, sshsig, key, tool, timeout=10)
+    except SignatureError:
+        return False
+    return True
+
+
+# No console window flashing up from a helper the browser started.
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _ssh_verify_one(manifest, sshsig, key, tool, timeout=30):
     """Nothing if `tool` says `sshsig` is `key`'s signature over `manifest`
     in this project's namespace, else SignatureError."""
     with tempfile.TemporaryDirectory(prefix="absh-sshsig-") as d:
@@ -489,7 +502,7 @@ def _ssh_verify_one(manifest, sshsig, key, tool):
                 [str(tool), "-Y", "verify", "-f", str(allowed), "-I", key_id(key),
                  "-n", SSH_NAMESPACE, "-s", str(sig)],
                 input=manifest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                timeout=30)
+                timeout=timeout, creationflags=_NO_WINDOW)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise SignatureError(f"could not run {tool}: {e}")
     if p.returncode != 0:

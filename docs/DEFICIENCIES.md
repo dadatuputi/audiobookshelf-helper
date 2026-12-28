@@ -669,7 +669,11 @@ does the check and nothing from the helper's environment has to load.
 PyNaCl over `SHA256SUMS.sig` stays as the fallback, because `ssh-keygen`
 with SSHSIG is not on every system: RHEL/Alma/Rocky 8 ship OpenSSH 8.0, and
 Microsoft documents the Windows 10/11 OpenSSH Client as an optional feature.
-Helpers up to v1.0.0-beta.9 keep checking `SHA256SUMS.sig` only. Pinned keys
+Helpers up to v1.0.0-beta.9 keep checking `SHA256SUMS.sig` only. A failed
+SSHSIG check also falls back to `SHA256SUMS.sig` where PyNaCl is present:
+SSHSIG holds one signature, so during a key change it carries only the new
+key, and a copy pinning only the old one updates through PyNaCl (or not at
+all, without it). Pinned keys
 are still checked for prime order with PyNaCl where it is present; where it
 is not, a key whose y coordinate is in libsodium's small-order table is
 refused (`signing.has_small_order`), so no curve arithmetic is ours. OpenSSH

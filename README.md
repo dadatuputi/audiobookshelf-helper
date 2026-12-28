@@ -146,12 +146,17 @@ reinstall.
 Each release is signed twice with the same key: `SHA256SUMS.sig`, and
 `SHA256SUMS.sshsig` in OpenSSH's standard SSHSIG format. The helper checks
 the second with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1 or
-later: macOS, current Linux distributions, and recent Windows 10/11
-builds with the OpenSSH Client feature, which is optional there), so updating needs nothing
-from this environment. Without such an `ssh-keygen` (RHEL 8 and its clones
-ship 8.0; Windows without the feature; releases up to v1.0.0-beta.9,
-which carry no `SHA256SUMS.sshsig`), it checks the first with PyNaCl from this environment.
-Where neither is available, the helper keeps working but cannot update
+later: macOS, current Linux distributions, and recent Windows 10/11 builds
+with the OpenSSH Client feature, which is optional there), so updating
+needs nothing from this environment. It checks the first with PyNaCl from
+this environment where there is no such `ssh-keygen` (RHEL 8 and its
+clones ship 8.0; Windows without the feature), for releases up to
+v1.0.0-beta.9, which carry no `SHA256SUMS.sshsig`, and when the SSHSIG
+check fails. That last case covers a change of signing key: for one
+release `SHA256SUMS.sig` carries both keys but `SHA256SUMS.sshsig` only the
+new one, so a copy that pins only the old key updates only if its
+environment is working.
+Where neither check is available, the helper keeps working but cannot update
 itself: on Debian and Ubuntu without `python3-venv`, install that package;
 on platforms PyNaCl publishes no wheels for (32-bit ARM, ppc64le), install
 the OpenSSH client or update by hand — download the new helper app and run

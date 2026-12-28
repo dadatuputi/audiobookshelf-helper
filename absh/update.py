@@ -312,36 +312,47 @@ def verify_release(rel, root=None):
             f"({signing.SSHSIG_NAME}), and this system has no ssh-keygen that can "
             "check it (OpenSSH 8.1 or later), so this copy will not install it.",
             reason="signature")
+    # SHA256SUMS.sig with PyNaCl is also tried when the SSHSIG copy cannot
+    # be had or does not check out: against the same pinned keys, so no
+    # weaker. It carries every key while one is being replaced (SSHSIG holds
+    # only the new one), and a misbehaving ssh-keygen strands nobody.
+    fallback = bool(rel.get("signature_url")) and signing.available()
+
+    def fetch_sig():
+        try:
+            return _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
+                        what=signing.SIGNATURE_NAME)
+        except Exception as e:
+            raise UpdateError(f"could not download release {tag}'s signature: {e}",
+                              reason="download")
+
     try:
         manifest = _get(rel["manifest_url"], binary=True, limit=MAX_SIGNED,
                         what=signing.MANIFEST_NAME)
-        if tool is not None:
-            signature = _get(rel["sshsig_url"], binary=True, limit=MAX_SIGNED,
-                             what=signing.SSHSIG_NAME)
-        else:
-            signature = _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
-                             what=signing.SIGNATURE_NAME)
     except Exception as e:
         raise UpdateError(f"could not download release {tag}'s signature: {e}",
                           reason="download")
+    signature = None
+    if tool is not None:
+        try:
+            signature = _get(rel["sshsig_url"], binary=True, limit=MAX_SIGNED,
+                             what=signing.SSHSIG_NAME)
+        except Exception as e:
+            if not fallback:
+                raise UpdateError(f"could not download release {tag}'s signature: {e}",
+                                  reason="download")
+            tool = None
+    if tool is None:
+        signature = fetch_sig()
 
     try:
         if tool is not None:
             try:
                 kid = signing.verify_sshsig(manifest, signature, keys, tool)
-            except signing.SignatureError as ssh_error:
-                # SHA256SUMS.sig too, before refusing, where PyNaCl can check
-                # it: against the same pinned keys, so no weaker. It carries
-                # every key while one is being replaced (SSHSIG holds only
-                # the new one), and a misbehaving ssh-keygen strands nobody.
-                if not (rel.get("signature_url") and signing.available()):
+            except signing.SignatureError:
+                if not fallback:
                     raise
-                try:
-                    sig = _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
-                               what=signing.SIGNATURE_NAME)
-                except Exception:
-                    raise ssh_error
-                kid = signing.verify(manifest, sig, keys)
+                kid = signing.verify(manifest, fetch_sig(), keys)
         else:
             kid = signing.verify(manifest, signature, keys)
         signed_tag, digests = signing.parse_manifest(manifest)
