@@ -282,7 +282,8 @@ describe("envState", () => {
     expect(e.level).toBe("err");
     expect(e.short).toBe("setup failed");
     expect(e.detail).toMatch(/took longer than 2 minutes/);
-    expect(e.detail).toMatch(/won't install updates/);
+    expect(e.detail).toMatch(/Without it, the helper can't check/);
+    expect(e.ready).toBe(false);
     expect(e.detail).toMatch(/install\.py/);
   });
 
@@ -306,6 +307,11 @@ describe("envState", () => {
     const restart = ABSH.envState(helper({ state: "ready", active: false }));
     expect(restart).toMatchObject({ level: "warn", short: "restart the browser" });
     expect(restart.detail).toMatch(/^Restart the browser/);
+    // Not counted as ready while updates can't be checked; setting up is,
+    // for the minute or two it takes.
+    expect(restart.ready).toBe(false);
+    expect(ABSH.envState(helper({ state: "missing" })).ready).toBe(false);
+    expect(ABSH.envState(helper({ state: "building" })).ready).toBe(true);
   });
 });
 
