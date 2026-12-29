@@ -32,6 +32,7 @@ jobs:
     name: verify
     permissions:
       contents: read
+      checks: write   # ci.yml's firefox-review-check job
     uses: ./.github/workflows/ci.yml
 
   package:
