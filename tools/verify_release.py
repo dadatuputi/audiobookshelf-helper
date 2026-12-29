@@ -81,6 +81,7 @@ def asset_rules(semver, xpi_need):
     # signs a previous build's manifest.
     rules["SHA256SUMS"] = (OPTIONAL, None)
     rules["SHA256SUMS.sig"] = (OPTIONAL, "SHA256SUMS")
+    rules["SHA256SUMS.sshsig"] = (OPTIONAL, "SHA256SUMS")
     if xpi_need:
         # The amo job runs after github-release, and the replace path drops
         # any xpi already on the tag, so a genuine one always postdates this

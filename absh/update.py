@@ -159,6 +159,10 @@ def find_release(tag=None):
         # attaching the signature.
         "manifest_url": by_name.get(signing.MANIFEST_NAME),
         "signature_url": by_name.get(signing.SIGNATURE_NAME),
+        # The same manifest signed in OpenSSH's SSHSIG format, from the
+        # release after v1.0.0-beta.9 on; checked with the system's
+        # ssh-keygen where it has one (absh/signing.py).
+        "sshsig_url": by_name.get(signing.SSHSIG_NAME),
     }
 
 
@@ -201,9 +205,8 @@ def refuse_reason(root=None):
                 "update from; install a release first")
     if not os.access(root, os.W_OK):
         return f"{root} is not writable by you"
-    if not signing.available():
-        # First: without the library the key list cannot be read either,
-        # and "cannot read the signing keys" would send someone to the
+    if not signing.can_verify():
+        # First: "cannot read the signing keys" would send someone to the
         # wrong fix.
         return _no_verifier(root)
     try:
@@ -218,7 +221,8 @@ def _no_verifier(root):
     from . import runtime
     st = runtime.status(root)
     lead = ("this copy cannot check a release's signature yet, so it will not "
-            "install one: the library that does (PyNaCl) lives in the helper's "
+            "install one: this system has no ssh-keygen that can (OpenSSH 8.1 or "
+            "later), and the library that can (PyNaCl) lives in the helper's "
             "own Python environment, ")
     if st["state"] == "building":
         return lead + "which is being set up now. Try again in a minute."
@@ -283,7 +287,7 @@ def verify_release(rel, root=None):
     """
     keys = trusted_keys(root)
     tag = rel["tag"]
-    if not rel.get("manifest_url") or not rel.get("signature_url"):
+    if not rel.get("manifest_url") or not (rel.get("signature_url") or rel.get("sshsig_url")):
         missing = (signing.SIGNATURE_NAME if rel.get("manifest_url")
                    else f"{signing.MANIFEST_NAME} or {signing.SIGNATURE_NAME}")
         raise UpdateError(
@@ -292,17 +296,65 @@ def verify_release(rel, root=None):
             "signature may not be attached yet - try again later. Releases from "
             f"before signing began can only be installed by hand from {RELEASES_PAGE}.",
             reason="unsigned")
+    # The system's ssh-keygen where it can, for the release's SSHSIG copy of
+    # the signature: nothing the helper installed has to load for it. PyNaCl
+    # for SHA256SUMS.sig otherwise - a system without such an ssh-keygen, or
+    # a release from before SSHSIG.
+    tool = signing.ssh_keygen() if rel.get("sshsig_url") else None
+    if tool is None and not (rel.get("signature_url") and signing.available()):
+        if rel.get("signature_url") or not signing.available():
+            raise UpdateError(
+                (f"release {tag} has no {signing.SSHSIG_NAME}, and "
+                 if not rel.get("sshsig_url") else "") + _no_verifier(root),
+                reason="signature")
+        raise UpdateError(
+            f"release {tag} is signed only in the SSHSIG format "
+            f"({signing.SSHSIG_NAME}), and this system has no ssh-keygen that can "
+            "check it (OpenSSH 8.1 or later), so this copy will not install it.",
+            reason="signature")
+    # SHA256SUMS.sig with PyNaCl is also tried when the SSHSIG copy cannot
+    # be had or does not check out: against the same pinned keys, so no
+    # weaker. It carries every key while one is being replaced (SSHSIG holds
+    # only the new one), and a misbehaving ssh-keygen strands nobody.
+    fallback = bool(rel.get("signature_url")) and signing.available()
+
+    def fetch_sig():
+        try:
+            return _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
+                        what=signing.SIGNATURE_NAME)
+        except Exception as e:
+            raise UpdateError(f"could not download release {tag}'s signature: {e}",
+                              reason="download")
+
     try:
         manifest = _get(rel["manifest_url"], binary=True, limit=MAX_SIGNED,
                         what=signing.MANIFEST_NAME)
-        signature = _get(rel["signature_url"], binary=True, limit=MAX_SIGNED,
-                         what=signing.SIGNATURE_NAME)
     except Exception as e:
         raise UpdateError(f"could not download release {tag}'s signature: {e}",
                           reason="download")
+    signature = None
+    if tool is not None:
+        try:
+            signature = _get(rel["sshsig_url"], binary=True, limit=MAX_SIGNED,
+                             what=signing.SSHSIG_NAME)
+        except Exception as e:
+            if not fallback:
+                raise UpdateError(f"could not download release {tag}'s signature: {e}",
+                                  reason="download")
+            tool = None
+    if tool is None:
+        signature = fetch_sig()
 
     try:
-        kid = signing.verify(manifest, signature, keys)
+        if tool is not None:
+            try:
+                kid = signing.verify_sshsig(manifest, signature, keys, tool)
+            except signing.SignatureError:
+                if not fallback:
+                    raise
+                kid = signing.verify(manifest, fetch_sig(), keys)
+        else:
+            kid = signing.verify(manifest, signature, keys)
         signed_tag, digests = signing.parse_manifest(manifest)
     except signing.SignatureError as e:
         raise UpdateError(

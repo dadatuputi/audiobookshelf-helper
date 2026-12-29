@@ -41,6 +41,7 @@ import io
 import os
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -249,6 +250,47 @@ def sign_release(tag, secrets, artefacts, source):
     return manifest, signing.sign_manifest(secrets, manifest)
 
 
+# --------------------------------------------------------------- SSHSIG
+def sign_sshsig(secret, manifest):
+    """The SSHSIG signature (SHA256SUMS.sshsig) over `manifest` by `secret`,
+    made by OpenSSH's own `ssh-keygen -Y sign`, and checked with
+    `ssh-keygen -Y verify` the way a helper will before it is returned.
+
+    The key is the same Ed25519 key as SHA256SUMS.sig's, handed to
+    ssh-keygen as an OpenSSH private key file written by `cryptography`
+    (already in the helper's lock on Linux, which is where releases are
+    signed) into a private temporary folder, and deleted with it."""
+    tool = signing.ssh_keygen()
+    if tool is None:
+        raise SignError("no ssh-keygen with SSHSIG support (OpenSSH 8.1 or later) "
+                        "at a system path, so SHA256SUMS.sshsig cannot be made")
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    except ImportError as e:
+        raise SignError(f"making SHA256SUMS.sshsig needs the cryptography package ({e})")
+    pem = Ed25519PrivateKey.from_private_bytes(secret).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
+        serialization.NoEncryption())
+    with tempfile.TemporaryDirectory(prefix="absh-sign-") as d:
+        key = Path(d) / "key"
+        fd = os.open(str(key), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(pem)
+        data = Path(d) / signing.MANIFEST_NAME
+        data.write_bytes(manifest)
+        p = subprocess.run([str(tool), "-Y", "sign", "-f", str(key),
+                            "-n", signing.SSH_NAMESPACE, str(data)],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=60)
+        if p.returncode != 0:
+            raise SignError("ssh-keygen -Y sign failed: "
+                            + p.stdout.decode("utf-8", "replace").strip())
+        sig = (Path(d) / (signing.MANIFEST_NAME + ".sig")).read_bytes()
+    signing.verify_sshsig(manifest, sig, [signing.public_key(secret)], tool)
+    return sig
+
+
 # ------------------------------------------------------------------ cli
 def cmd_keygen(a):
     try:
@@ -290,9 +332,14 @@ def cmd_sign(a):
         Path(a.from_dir) if a.from_dir else ROOT / "release") / signing.SIGNATURE_NAME
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(sig, encoding="utf-8")
-    print(f"Signed {a.tag} with key {', '.join(signing.key_id(p) for p in publics)}: {out}\n\n"
-          "Upload it (the asset name must stay SHA256SUMS.sig):\n\n"
-          f"    gh release upload {a.tag} {out} --clobber\n\n"
+    # SSHSIG holds one signature: the first key's, the one being kept.
+    ssh_out = out.with_name(signing.SSHSIG_NAME)
+    ssh_out.write_bytes(sign_sshsig(secrets[0], manifest))
+    print(f"Signed {a.tag} with key {', '.join(signing.key_id(p) for p in publics)}: "
+          f"{out}, {ssh_out}\n\n"
+          f"Upload them (the asset names must stay {signing.SIGNATURE_NAME} and "
+          f"{signing.SSHSIG_NAME}):\n\n"
+          f"    gh release upload {a.tag} {out} {ssh_out} --clobber\n\n"
           "then check it as an installed copy would:\n\n"
           f"    python3 tools/sign_release.py verify {a.tag}")
     return 0
@@ -393,7 +440,12 @@ def cmd_ci_sign(a):
     kid = signing.verify(manifest, sig, pinned)
     out = Path(a.out)
     out.write_bytes(sig)
-    print(f"signed {tag} ({len(digests)} assets) with key {kid}: {out}")
+    if a.no_sshsig:
+        print(f"signed {tag} ({len(digests)} assets) with key {kid}: {out}")
+        return 0
+    ssh_out = Path(a.sshsig_out) if a.sshsig_out else out.with_name(signing.SSHSIG_NAME)
+    ssh_out.write_bytes(sign_sshsig(secret, manifest))
+    print(f"signed {tag} ({len(digests)} assets) with key {kid}: {out}, {ssh_out}")
     return 0
 
 
@@ -432,7 +484,8 @@ def main(argv=None):
                         f"(default {DEFAULT_KEY})")
     s.add_argument("--from", dest="from_dir",
                    help="read the artefacts from this folder instead of GitHub")
-    s.add_argument("--out", help="where to write SHA256SUMS.sig")
+    s.add_argument("--out", help="where to write SHA256SUMS.sig "
+                   "(SHA256SUMS.sshsig goes beside it)")
     s.set_defaults(fn=cmd_sign)
 
     v = sub.add_parser("verify", help="check a published release as `absh update` would")
@@ -443,6 +496,10 @@ def main(argv=None):
     c.add_argument("--tag", required=True)
     c.add_argument("--manifest", default="release/SHA256SUMS")
     c.add_argument("--out", default="release/SHA256SUMS.sig")
+    c.add_argument("--sshsig-out",
+                   help="where to write SHA256SUMS.sshsig (default: beside --out)")
+    # For tests on systems without cryptography; a release always has both.
+    c.add_argument("--no-sshsig", action="store_true", help=argparse.SUPPRESS)
     c.add_argument("--keys-file", help=argparse.SUPPRESS)
     c.set_defaults(fn=cmd_ci_sign)
 

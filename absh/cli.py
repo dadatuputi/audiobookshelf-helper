@@ -457,9 +457,15 @@ def cmd_doctor(args, cfg):
     print(f"python env  {line}  {env.get('env') or ''}".rstrip())
     if env.get("reason"):
         print(paint(f"            {env['reason']}", DIM))
-    if not signing.available():
-        print(paint("            without it, release signatures cannot be checked, "
-                    "so `absh update` will not install anything", YELLOW))
+    tool = signing.ssh_keygen()
+    if tool is not None:
+        print(f"signatures  checked with {tool}")
+    elif signing.available():
+        print("signatures  checked with PyNaCl (no ssh-keygen with SSHSIG support)")
+    else:
+        print(paint("signatures  CANNOT BE CHECKED: no ssh-keygen with SSHSIG support "
+                    "(OpenSSH 8.1 or later) and no PyNaCl, so `absh update` will not "
+                    "install anything", YELLOW))
 
     if cfg.get("devicePath"):
         mounted = Path(cfg["devicePath"]).is_dir()
