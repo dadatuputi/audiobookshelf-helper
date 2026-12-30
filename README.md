@@ -57,8 +57,14 @@ python3 -m absh.cli status
 ```
 
 A bare `--key` asks for the key without showing it, and `--key -` reads it
-from stdin (`absh config --key - < keyfile`). `--key <api key>` still works,
-but leaves the key in your shell history and in the process list.
+from stdin:
+
+```
+absh config --key - < keyfile
+```
+
+`--key <api key>` still works, but leaves the key in your shell history and in
+the process list.
 
 `--device` takes a full path *or* just the volume name, so `--device PLAYER`
 works whether this OS mounts it under `/Volumes`, `/media/you` or
@@ -69,10 +75,10 @@ not ship curses there. Every other command works without it.
 
 Two things need the helper's own dependencies (`absh/requirements.txt`, every
 version and file pinned by sha256): keeping the API key in the system keychain
-(`keyring`), and checking a release's signature with `PyNaCl` where the
-system has no `ssh-keygen` that can (below). `install.py` sets them up in an environment of
-the helper's own (below). In a checkout, install them into a virtual
-environment of yours:
+(`keyring`), and checking a release's signature with `PyNaCl` where the system
+has no `ssh-keygen` that can (below). `install.py` sets them up in an
+environment of the helper's own (below). In a checkout, install them into your
+own virtual environment:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -81,9 +87,10 @@ python -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/req
 
 ### Plus the extension
 
-From the [latest release](https://github.com/dadatuputi/audiobookshelf-helper/releases)
-you need two files. Both browsers need both: the extension cannot write to a
-player by itself (see [Why there is a native helper](#design-notes)).
+From the [latest
+release](https://github.com/dadatuputi/audiobookshelf-helper/releases) you need
+two files. Firefox and Chrome both need both files: the extension cannot write
+to a player by itself (see [Why there is a native helper](#design-notes)).
 
 - `audiobookshelf-helper-app-<version>.zip` — **the helper app, for your
   computer**, required in Firefox and in Chrome. Unzip it, run `python3 install.py` in that folder, restart the
@@ -111,56 +118,74 @@ Then load the extension:
   `extension/dist/chrome`
 
 `install.py` takes `--dry-run` and `--uninstall` (which removes the installed
-copy too). A checkout is registered where it is, so what you edit is what
-runs. The browser is pointed at a generated launcher — a `.bat` on Windows,
-which cannot execute a `.py` directly, and a shell script elsewhere — that
-runs the helper's own Python environment, falls back to the Python you
-installed with and then `/usr/bin/python3` if that one goes, and says on
-stderr (Firefox's Browser Console) if the helper's files are missing.
+copy too). A checkout is registered where it is, so what you edit is what runs.
+The browser is pointed at a generated launcher: a `.bat` on Windows, which
+cannot execute a `.py` directly, and a shell script elsewhere. The launcher
+runs the helper's own Python environment. If that one goes, it falls back to
+the Python you installed with, and then to `/usr/bin/python3`. If the helper's
+files are missing, it says so on stderr (Firefox's Browser Console).
 
 **The helper's Python environment.** `install.py` makes a virtual environment
 in the helper's folder (`absh-venv/`, from the Python you run it with) and
 installs `absh/requirements.txt` into it with `pip install --require-hashes
 --only-binary=:all:`: only the versions and files the repository pinned, no
-compiling. It first installs the pip pinned in `absh/requirements-pip.txt`,
-the same way, since the pip a new environment starts with can be too old for
-the pinned wheels. Each step runs isolated (`python -I`, `pip --isolated`), so
+compiling. It first installs the pip pinned in `absh/requirements-pip.txt`, the
+same way, since the pip a new environment starts with can be too old for the
+pinned wheels. Each step runs isolated (`python -I`, `pip --isolated`), so
 neither the folder it runs from nor `PIP_*` settings or `pip.conf` change what
-is installed; a proxy in `HTTPS_PROXY` still applies. That needs the network
-(`pypi.org` and `files.pythonhosted.org`) at install, and again whenever the
-environment is rebuilt (below), which the helper may do in the background
-when it starts; [store/PRIVACY.md](store/PRIVACY.md) says what those
-requests carry, which is nothing of yours. On Debian and Ubuntu it needs the
-`python3-venv` package (`sudo apt install python3-venv`). If it cannot be
-built, `install.py` says why and the helper still works, without the keychain
-and without updating itself; the helper tries again by itself (at most every
-six hours), and `python3 -m absh.cli doctor` in its folder says how it stands.
-The environment is made from your Python's versioned name (`python3.13`
-rather than the `python3` beside it), so when Homebrew or your distribution
-moves `python3` to a newer Python, the helper keeps using the one it was
-built with, and keeps updating itself, until that one is uninstalled. It is
-rebuilt beside the old one whenever the requirements change or the Python it
-was made from is uninstalled or changes version, and kept across a
-reinstall.
+is installed; a proxy in `HTTPS_PROXY` still applies.
+
+That needs the network (`pypi.org` and `files.pythonhosted.org`) at install. It
+needs it again whenever the environment is rebuilt (below), which the helper
+may do in the background when it starts. [store/PRIVACY.md](store/PRIVACY.md)
+says what those requests carry, which is nothing of yours.
+
+On Debian and Ubuntu it needs the `python3-venv` package:
+
+```
+sudo apt install python3-venv
+```
+
+If it cannot be built, `install.py` says why and the helper still works,
+without the keychain and without updating itself. The helper tries again by
+itself (at most every six hours). `python3 -m absh.cli doctor` in its folder
+says how it stands.
+
+The environment is made from your Python's versioned name (`python3.13` rather
+than the `python3` beside it), so when Homebrew or your distribution moves
+`python3` to a newer Python, the helper keeps using the one it was built with,
+and keeps updating itself, until that one is uninstalled. It is rebuilt beside
+the old one whenever the requirements change or the Python it was made from is
+uninstalled or changes version, and kept across a reinstall.
 
 Each release is signed twice with the same key: `SHA256SUMS.sig`, and
-`SHA256SUMS.sshsig` in OpenSSH's standard SSHSIG format. The helper checks
-the second with the system's own `ssh-keygen -Y verify` (OpenSSH 8.1 or
-later: macOS, current Linux distributions, and recent Windows 10/11 builds
-with the OpenSSH Client feature, which is optional there), so updating
-needs nothing from this environment. It checks the first with PyNaCl from
-this environment where there is no such `ssh-keygen` (RHEL 8 and its
-clones ship 8.0; Windows without the feature), for releases up to
-v1.0.0-beta.9, which carry no `SHA256SUMS.sshsig`, and when the SSHSIG
-check fails. That last case covers a change of signing key: for one
-release `SHA256SUMS.sig` carries both keys but `SHA256SUMS.sshsig` only the
-new one, so a copy that pins only the old key updates only if its
-environment is working.
+`SHA256SUMS.sshsig` in OpenSSH's standard SSHSIG format.
+
+The helper checks the second with the system's own `ssh-keygen -Y verify`
+(OpenSSH 8.1 or later: macOS, current Linux distributions, and recent Windows
+10/11 builds with the OpenSSH Client feature, which is optional there), so
+updating needs nothing from this environment.
+
+It checks the first with PyNaCl from this environment:
+
+- where there is no such `ssh-keygen` (RHEL 8 and its clones ship 8.0; Windows
+  without the feature);
+- for releases up to v1.0.0-beta.9, which carry no `SHA256SUMS.sshsig`;
+- when the SSHSIG check fails.
+
+That last case covers a change of signing key: for one release `SHA256SUMS.sig`
+carries both keys but `SHA256SUMS.sshsig` only the new one, so a copy that pins
+only the old key updates only if its environment is working.
+
 Where neither check is available, the helper keeps working but cannot update
-itself: on Debian and Ubuntu without `python3-venv`, install that package;
-on platforms PyNaCl publishes no wheels for (32-bit ARM, ppc64le), install
-the OpenSSH client or update by hand — download the new helper app and run
-its `install.py` again. `absh doctor` says which check this copy uses.
+itself:
+
+- on Debian and Ubuntu without `python3-venv`, install that package;
+- on platforms PyNaCl publishes no wheels for (32-bit ARM, ppc64le), install
+  the OpenSSH client or update by hand — download the new helper app and run
+  its `install.py` again.
+
+`absh doctor` says which check this copy uses.
 
 ### Sandboxed browsers on Linux
 
@@ -177,17 +202,17 @@ finds.
   SetPermission webextensions … snap.firefox "['yes']"`), then restart
   Firefox. The portal needs Ubuntu 22.04 or later; `install.py` says if yours
   lacks it. A weekly CI job installs the Snap and checks this end to end.
-- **Firefox as a Flatpak** works only where the same portal exists, which on
-  most distributions it does not yet — and even there, Flathub's Firefox does
-  not use it until told to. Where the portal exists (Ubuntu), open
-  `about:config`, set `widget.use-xdg-desktop-portal.native-messaging` to `1`,
-  restart Firefox, and choose **Allow** when asked; this opens nothing else in
-  Firefox's sandbox. `install.py` says so, with the Flatpak's own "undo Don't
-  allow" command. Without the portal, Settings will say the helper is not
-  installed. The weekly job checks all three: as installed, with the setting,
-  and with no portal. Use Firefox from your distribution or from Mozilla instead.
-  There is a workaround — give the Flatpak permission to run programs on the
-  host (`flatpak override --user --talk-name=org.freedesktop.Flatpak
+- **Firefox as a Flatpak** works only where the same portal exists, which most
+  distributions do not have yet — and even there, Flathub's Firefox does not
+  use it until told to. Where the portal exists (Ubuntu), open `about:config`,
+  set `widget.use-xdg-desktop-portal.native-messaging` to `1`, restart Firefox,
+  and choose **Allow** when asked; this opens nothing else in Firefox's
+  sandbox. `install.py` says so, with the Flatpak's own "undo Don't allow"
+  command. Without the portal, Settings will say the helper is not installed.
+  Use Firefox from your distribution or from Mozilla instead. The weekly job
+  checks all three: as installed, with the setting, and with no portal. There
+  is a workaround — give the Flatpak permission to run programs on the host
+  (`flatpak override --user --talk-name=org.freedesktop.Flatpak
   org.mozilla.firefox`) and point a manifest at a `flatpak-spawn --host`
   wrapper — but that lets anything in Firefox run anything on your computer,
   which is the protection a Flatpak exists to give. This project does not set
@@ -201,14 +226,14 @@ finds.
 
 ### Chrome used to work without the helper
 
-Earlier versions could copy in Chrome without the helper, to a folder chosen
-in Settings. That mode is gone. It
-was a second copy of the helper in JavaScript, and it could only do less. Chrome
-now needs the helper, as Firefox always has. If you used it, the popup and Settings say so and show how
-to install the helper; the extension clears what that mode stored (its
-settings, the chosen folder, and any copy still queued for that folder) the
-first time the new version starts. Books already on the player stay as they
-are, and the helper recognises them.
+Earlier versions could copy in Chrome without the helper, to a folder chosen in
+Settings. That mode is gone. It was a second copy of the helper in JavaScript,
+and it could only do less. Chrome now needs the helper, as Firefox always has.
+If you used it, the popup and Settings say so and show how to install the
+helper. The first time the new version starts, the extension clears what that
+mode stored: its settings, the chosen folder, and any copy still queued for
+that folder. Books already on the player stay as they are, and the helper
+recognises them.
 
 ### Updating the helper
 
@@ -226,7 +251,7 @@ no button.
 Or on the command line, in the installed copy - the folder `install.py` copied
 the helper into, not the one you unzipped. An update replaces the files of the
 copy it runs from, and the browser starts the installed one, so run from the
-download it would update a folder nothing uses:
+download, it would update a folder nothing uses:
 
 ```bash
 cd ~/Library/"Application Support/Audiobookshelf Helper"            # Mac
@@ -235,7 +260,7 @@ cd /d "%LOCALAPPDATA%\Audiobookshelf Helper"                        # Windows (C
 
 python3 -m absh.cli update --check   # what is available, and whether it is signed
 python3 -m absh.cli update           # install it, then restart the browser
-python3 -m absh.cli update --tag v1.0.0-alpha.4   # go back to a specific release
+python3 -m absh.cli update --tag v1.0.0-beta.8    # go back to a specific release
 ```
 
 On Windows, where there is no `python3`, use `py` (or `python`) in its place:
@@ -249,20 +274,20 @@ Both choose the release the same way. A copy of a prerelease is offered the
 next prerelease; a copy of a stable release only stable ones. Neither will touch
 a git checkout — update that with git.
 
-Either way, it installs only a release whose `SHA256SUMS` is signed by a key your
-installed copy already trusts (`absh/release_keys.py`), whose signed manifest
-names the release you asked for, and whose archive matches that manifest. The
-maintainer chose to have CI hold the signing key, as the `RELEASE_SIGNING_KEY`
-Actions secret, so that releasing needs no manual step. So a signature proves
-a release came out of this repository's release workflow: an archive swapped in
-afterwards, or a build from anywhere else, is refused. It does not hold against
-someone who can run workflows in this repository or controls the maintainer's
-GitHub account; they can sign too (see D1 in `docs/DEFICIENCIES.md`). It
-will not quietly downgrade you either: an older release is installed only when
-named with `--tag` on the command line, and only if it too is signed; the
-Update button only ever goes forward. After swapping the files it
-starts the new helper and has it list a test device; if that fails, the
-previous version is put back.
+Either way, it installs only a release whose `SHA256SUMS` is signed by a key
+your installed copy already trusts (`absh/release_keys.py`), whose signed
+manifest names the release you asked for, and whose archive matches that
+manifest. The maintainer chose to have CI hold the signing key, as the
+`RELEASE_SIGNING_KEY` Actions secret, so that releasing needs no manual step.
+That means a signature proves a release came out of this repository's release
+workflow: an archive swapped in afterwards, or a build from anywhere else, is
+refused. It does not hold against someone who can run workflows in this
+repository or controls the maintainer's GitHub account; they can sign too (see
+D1 in `docs/DEFICIENCIES.md`). It will not quietly downgrade you either: an
+older release is installed only when named with `--tag` on the command line,
+and only if it too is signed; the Update button only ever goes forward. After
+swapping the files it starts the new helper and has it list a test device; if
+that fails, the previous version is put back.
 
 Updating from v1.0.0-beta.8 or earlier: those releases' updater knows
 nothing of the helper's Python environment, so the new helper builds it
@@ -296,26 +321,32 @@ the same file.
 
 ### Which API key to use
 
-The helper keeps the key in your system's credential store — the macOS
-Keychain, Windows Credential Manager, or the Secret Service on Linux (GNOME
-Keyring, or KDE's wallet where it offers the Secret Service) — through `keyring`, and `~/.config/absh/config.json` then
-says `"apiKeyStore": "keychain"` in its place. A key already in that file is
-moved to the store the next time `absh` runs on the command line with a store
-that works, and only once the store has given the same key back. The
-browser's requests leave it where it is, and only the requests that talk to
-your server read the key at all, so opening a page never sets off a keychain
-prompt. Until then, and wherever no store
-answers (no Secret Service on a headless Linux machine, a session without a
-desktop, the helper's environment not built yet), the key stays in the file,
-readable only by you, as before. A key in the file wins over one in the
-store, so setting it where the store cannot be reached (`absh config --key`)
-always takes. A file named with `--config` or `$ABSH_CONFIG` keeps its own key.
-`ABSH_KEYRING=off` keeps the key in the file. `absh config` and `absh doctor`
-say where the key is. Going back to v1.0.0-beta.8 or earlier with `absh update
---tag` moves the key back into the file first, since those read it only
-there. `install.py --uninstall` removes the key from the store (and the
-config file's `apiKeyStore` line; the rest of the file stays); if the store
-does not answer within its time limit it says so, and the entry named
+The helper keeps the key in your system's credential store through `keyring`:
+the macOS Keychain, Windows Credential Manager, or the Secret Service on Linux
+(GNOME Keyring, or KDE's wallet where it offers the Secret Service).
+`~/.config/absh/config.json` then says `"apiKeyStore": "keychain"` in its
+place.
+
+A key already in that file is moved to the store the next time `absh` runs on
+the command line with a store that works, and only once the store has given the
+same key back. The browser's requests leave the key where it is, and only the
+requests that talk to your server read the key at all, so opening a page never
+sets off a keychain prompt. Until then, and wherever no store answers (no
+Secret Service on a headless Linux machine, a session without a desktop, the
+helper's environment not built yet), the key stays in the file, readable only
+by you, as before.
+
+A key in the file wins over one in the store, so setting it where the store
+cannot be reached (`absh config --key`) always takes. A file named with
+`--config` or `$ABSH_CONFIG` keeps its own key. `ABSH_KEYRING=off` keeps the
+key in the file. `absh config` and `absh doctor` say where the key is.
+
+Going back to v1.0.0-beta.8 or earlier with `absh update --tag` moves the key
+back into the file first, since those read it only there.
+
+`install.py --uninstall` removes the key from the store, along with the config
+file's `apiKeyStore` line; the rest of the file stays. If the store does not
+answer within its time limit, it says so, and the entry named
 `audiobookshelf-helper` can be removed by hand.
 
 The extension keeps its own copy in its storage, as plain text. Anything
@@ -346,15 +377,22 @@ stored against the chosen `userId`.
 
 ### What the helper changed
 
-The helper keeps a record of what it changes: each book removed from the
-player (or refused), each book uploaded to the server, each folder marked as
-the player, each update of the helper itself, and each build of its Python
-environment (when it started, and whether it was built or why it failed;
-pip's own output for the last few builds is in `absh-venv/build.log` and
-`build.log.1` to `.3` in the helper's folder). It is `absh.log` beside the
-config file, so `~/.config/absh/absh.log` (or beside `$ABSH_CONFIG` or
-`--config`), kept to 1 MB with three older files (`absh.log.1` to `.3`). Both
-the extension's helper and `absh` on the command line write to it.
+The helper keeps a record of what it changes: each book removed from the player
+(or refused), each book uploaded to the server, each folder marked as the
+player, each update of the helper itself, and each build of its Python
+environment (when it started, and whether it was built or why it failed). For
+the last few builds, pip's own output is in `absh-venv/build.log` and
+`build.log.1` to `.3` in the helper's folder.
+
+The record is `absh.log` beside the config file (or beside `$ABSH_CONFIG` or
+`--config`), by default:
+
+```
+~/.config/absh/absh.log
+```
+
+It is kept to 1 MB with three older files (`absh.log.1` to `.3`). Both the
+extension's helper and `absh` on the command line write to it.
 
 A line is a time, the action, and its details:
 
@@ -401,7 +439,7 @@ absh tui                 # full-screen picker
 absh doctor              # why isn't it working
 ```
 
-Every command takes `--dry-run`. `pull` copies what the device does not have,
+`pull`, `push` and `rm` take `--dry-run`. `pull` copies what the device does not have,
 and updates what it copied before when Audiobookshelf has changed it since. It
 goes file by file and writes only what differs: a file the server has not
 touched is not downloaded at all, and a file that did change is compared in
@@ -422,9 +460,10 @@ Before you say yes, know what that means:
 
 - **It changes the files in your library**, not just the copies. It is the same
   thing the button on the book's page does.
-- **Your API key must belong to an admin.** It is the key you already set; in
-  Settings → API Keys, the user a key acts as decides this. With a regular
-  user's key the book is copied as it is, and the pull says why.
+- **Your API key must belong to an admin.** It is the key you already set.
+  Whether it counts as an admin's key depends on the user it acts as (Settings
+  → API Keys). With a regular user's key the book is copied as it is, and the
+  pull says why.
 - **A book's files are fetched again after an embed**, because the server has
   rewritten them. Only the sectors that differ are written to the player, but
   the download is the whole book. A book is embedded again only when its
@@ -439,7 +478,8 @@ are saved). `--tags` and `--no-tags` answer for one run, and `absh config
 --write-tags ask|always|never` sets it. With nobody at the keyboard it does not
 embed. The TUI asks the same way, and <kbd>w</kbd> in its settings changes it.
 
-In the TUI: <kbd>space</kbd> selects, <kbd>/</kbd> filters, <kbd>p</kbd> pulls,
+In the TUI: <kbd>space</kbd> selects, <kbd>a</kbd> selects everything shown,
+<kbd>/</kbd> filters, <kbd>p</kbd> pulls,
 <kbd>u</kbd> pushes, <kbd>d</kbd> deletes, <kbd>r</kbd> refreshes,
 <kbd>s</kbd> opens settings, <kbd>q</kbd> quits. Settings is also where you pick
 the device from a list of what is mounted, so the TUI is usable before anything
@@ -449,38 +489,45 @@ is configured beyond the server.
 
 Every cover gets a strip along its foot: **✓ On <player>**, **Copying…** with a
 bar, **Waiting to copy**, or **Copy to player**, where the whole strip is the
-button. A book's own page gets **Copy to <player>** under Play, or **Remove
-from <player>** when it is already there, with a line saying how it stands;
-Remove asks once more, in place, before it deletes anything. A series,
-author, collection or playlist page gets one button beside the page's own,
-**Copy series to <player> · 4 books, 2.1GB**, which copies everything that
-page lists that the player lacks - asking once more, in place, when that is
-more than ten books, and saying so instead when they would not fit. The
-button in Audiobookshelf's toolbar says which player is connected and how much
-of the library is on it ("SANSA · 3 of 28 on it"), and opens the book picker.
-Copies started here run in the extension's background, so the popup shows them
-too. Books on the device but *not* in your library appear in a panel with an
-**Upload** button, and a **✕** that deletes one from the player once you
-confirm it in the row: the player's copy may be the only one.
+button.
+
+A book's own page gets **Copy to <player>** under Play, or **Remove from
+<player>** when it is already there, with a line saying how it stands. Remove
+asks once more, in place, before it deletes anything.
+
+A series, author, collection or playlist page gets one button beside the page's
+own: **Copy series to <player> · 4 books, 2.1GB**. It copies everything that
+page lists that the player lacks. When that is more than ten books, it asks
+once more, in place. When they would not fit, it says so instead.
+
+The button in Audiobookshelf's toolbar says which player is connected and how
+much of the library is on it ("SANSA · 3 of 28 on it"), and opens the book
+picker. Copies started here run in the extension's background, so the popup
+shows them too.
+
+Books on the device but *not* in your library appear in a panel with an
+**Upload** button. Each also has a **✕** that deletes it from the player once
+you confirm it in the row: the player's copy may be the only one.
 
 ### In the popup
 
 Your library on the left, your player on the right, and three directions
-between them: **To player**, **Both**, **To library**, each with its count. Tick
-and press the button, which names what it will do and where ("Copy 2 to
+between them: **To player**, **Both**, **To library**, each with its count.
+Tick and press the button, which names what it will do and where ("Copy 2 to
 AGPTEK A02", with the size against the free space). Each row's second line is
 narrator and length, which is what tells two versions of a book apart; the
 chevron opens the rest, with the cover. While a filter is on, each tab counts
 "7 of 345". **Remove** on Both asks once more, in place, before it deletes
 anything from the player.
+
 A copy belongs to the extension, not the popup: close it and reopen it and the
 copy is still there, row by row, with the overall progress under the shelf.
-Books queued one after another - cover after cover - count as one run.
-Unplug the player mid-run and it pauses ("Paused · SANSA disconnected"),
-leaving no half-written book behind; plug it back in and it carries on, with
-a book cut off partway picking up from its next file. Quitting the browser
-mid-run loses nothing either: the queue is kept and resumes next time. **Cancel the rest** drops a
-paused run.
+Books queued one after another - cover after cover - count as one run. Unplug
+the player mid-run and it pauses ("Paused · SANSA disconnected"), leaving no
+half-written book behind; plug it back in and it carries on, with a book cut
+off partway picking up from its next file. Quitting the browser mid-run loses
+nothing either: the queue is kept and resumes next time. **Cancel the rest**
+drops a paused run.
 
 **Force copy.** On **Both**, tick the box at the top to select every
 book on the player, then **Force copy** (<kbd>F</kbd>). A book's own page has a
@@ -500,7 +547,9 @@ Click the **Player** card to change player: the one that looks most like yours
 is offered in purple, and nothing is saved until you press **Use**. Every action
 has a key, printed on it: <kbd>/</kbd> filter, <kbd>⏎</kbd> the main button
 (except Remove, which takes a click, and not from the filter),
-<kbd>R</kbd> re-read, <kbd>F</kbd> force copy, <kbd>D</kbd> detect, <kbd>Esc</kbd> cancel. Light or dark
+<kbd>R</kbd> re-read, <kbd>F</kbd> force copy, <kbd>D</kbd> detect, <kbd>,</kbd>
+settings, <kbd>Y</kbd> / <kbd>N</kbd> to answer the tags question, <kbd>Esc</kbd>
+cancel. Light or dark
 follows your system. A line under the status says when a helper
 update is waiting — see [Updating the helper](#updating-the-helper).
 
@@ -600,10 +649,11 @@ python3 tools/package.py                       # stamped v0.0.0, into release/
 python3 tools/package.py --tag v1.0.0-alpha.1  # exactly what that tag ships
 ```
 
-Four archives plus a `release-info.json`: a Firefox bundle (`manifest.json` at
-the root, as AMO wants), a Chrome bundle, a native bundle (`absh_host.py`,
-`install.py`, `identity.json` — unzip and run `python3 install.py`), and a
-source archive for AMO's source-code review.
+Four archives, plus `SHA256SUMS` and a `release-info.json`: a Firefox bundle
+(`manifest.json` at the root, as AMO wants), a Chrome bundle, the helper app
+(`absh_host.py`, `install.py`, `identity.py`, `identity.json` and the `absh/`
+package — unzip and run `python3 install.py`), and a source archive for AMO's
+source-code review.
 
 ### npm scripts, if you prefer them
 
@@ -642,9 +692,9 @@ about what is on your device.
 
 Chrome does have the picker, but it keeps an extension's grant only while one
 of the extension's own tabs is open, and asks again after a restart. Chrome
-once carried a second backend on it, a JavaScript port of the helper for
-people who would not install one; it was removed so that there is one
-implementation, and both browsers use the helper.
+once carried a second backend on it: a JavaScript port of the helper for people
+who would not install one. It was removed so that there is one implementation,
+and both browsers use the helper.
 </details>
 
 <details>
@@ -684,11 +734,11 @@ left alone rather than showing badges that might be wrong.
 - Multi-file books copy as `001 - …`, `002 - …` so they sort correctly; disc
   subfolders are flattened in order.
 - Names keep their letters: accents come off Latin letters (Chödrön is
-  Chodron), other scripts such as Cyrillic, Greek or Japanese stay as they
-  are, and `<>:"/\|?*` and punctuation outside ASCII are dropped. Names
-  Windows keeps for devices get a `_` (`CON` is `CON_`), and dots ending a
-  name are dropped, so a card Windows writes can hold every book. A name is
-  cut at 80 bytes of UTF-8, the unit Rockbox's 260-byte path limit counts in.
+  Chodron), other scripts such as Cyrillic, Greek or Japanese stay as they are,
+  and `<>:"/\|?*` and punctuation outside ASCII are dropped. Names Windows
+  reserves for devices get a `_` (`CON` is `CON_`), and dots ending a name are
+  dropped, so a card Windows writes can hold every book. A name is cut at 80
+  bytes of UTF-8, the unit Rockbox's 260-byte path limit counts in.
 - Some older players (SanDisk Clip+ and Clip Zip among them) need
   **Settings → USB Mode → MSC** before they mount as a drive at all.
 - Firefox and Chrome disagree on exactly two manifest keys, so `build.py` emits
@@ -770,12 +820,12 @@ file the server has never heard of, uploads it, and deletes — all asserted
 against files on disk and the bytes the server received.
 
 `tests/python/absh_cases.py` runs a few hundred naming, pull, push, remove,
-scan and tag-reading cases through absh itself. What they give is committed
-under `tests/python/fixtures/absh_cases/`, and `test_absh_cases.py` compares a
-fresh run with it byte for byte, so any change to what absh does shows up as a
-diff; after a deliberate one, `python3 tests/python/absh_cases.py --write`
-regenerates the files. The same test runs every pull again on a disk that
-folds Unicode forms and one that folds case, as macOS and FAT player cards do.
+scan and tag-reading cases through absh itself. Their output is committed under
+`tests/python/fixtures/absh_cases/`, and `test_absh_cases.py` compares a fresh
+run with it byte for byte. Any change to what absh does shows up as a diff.
+After a deliberate one, `python3 tests/python/absh_cases.py --write`
+regenerates the files. The same test runs every pull again on a disk that folds
+Unicode forms and one that folds case, as macOS and FAT player cards do.
 
 Headless Chromium draws no permission bubble, so `permissions.request()` never
 resolves there. The granted state is seeded into the test profile instead, and
@@ -823,11 +873,11 @@ See `tools/release_version.py`.
 
 ### Signing the helper
 
-The release workflow signs every release itself: it writes a `SHA256SUMS`
+The release workflow signs every release itself. It writes a `SHA256SUMS`
 beside the archives and signs it with the key in the `RELEASE_SIGNING_KEY`
-secret, as `SHA256SUMS.sig` and as `SHA256SUMS.sshsig` (the same key, made
-by the runner's `ssh-keygen -Y sign`), and `absh update` installs nothing without a valid signature from a
-key the installed copy pins.
+secret, as `SHA256SUMS.sig` and as `SHA256SUMS.sshsig` (the same key, made by
+the runner's `ssh-keygen -Y sign`). `absh update` installs nothing without a
+valid signature from a key the installed copy pins.
 
 Once, before the first signed release:
 
@@ -840,12 +890,12 @@ Once, before the first signed release:
    pull requests in this repository, the run pushes the branch and links to
    where to open it.)
 
-The jobs that read the key, and the store-publishing jobs, run in the
-`release` environment, so the key and the AMO/CWS credentials can be kept
-there (Settings → Environments → release) rather than as repository
-secrets, with a deployment rule allowing only `v*` tags and `main` (the pin
-workflow and dry runs run from `main`). A required reviewer is optional; it
-asks for an approval for each of those jobs in a release run.
+The jobs that read the key, and the store-publishing jobs, run in the `release`
+environment. That means the key and the AMO/CWS credentials can be kept there
+(Settings → Environments → release) rather than as repository secrets, with a
+deployment rule allowing only `v*` tags and `main` (the pin workflow and dry
+runs run from `main`). A required reviewer is optional; it asks for an approval
+for each of those jobs in a release run.
 
 A tag build stops before building anything if the secret is missing or its key
 is not pinned, because a helper released without a trusted key can never
