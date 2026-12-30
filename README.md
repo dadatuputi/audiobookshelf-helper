@@ -786,7 +786,7 @@ at a fixed path rather than the revision Playwright downloads.
 | CI job | Coverage |
 |---|---|
 | `workflow-lint` | `zizmor` on the workflows |
-| `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13 / 3.15: the bundles, the helper's pinned wheels (so a pin with no wheel for the newest Python fails), the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its four Pythons in turn on one runner |
+| `native` | ubuntu × macos × windows: the bundles, the helper's pinned wheels (so a pin with no wheel for the newest Python fails), the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). Python 3.9 / 3.11 / 3.13 / 3.15; on a pull request, macOS (Intel, `macos-26-intel`) and Windows run only 3.9 and 3.15 |
 | `update-from-release` | ubuntu × macos × windows on Python 3.12, and ubuntu and windows on 3.15: installs the newest published release, has its own updater install a release built from this commit (signed with a test key it is given to trust), waits for the helper to build its environment, checks the config, the key (moved to a stand-in keychain by the command line) and a player's index survive, then updates once more with the new updater |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
 | `firefox-review-check` | posts what AMO's validator says about the Firefox bundle as its own check; informational |

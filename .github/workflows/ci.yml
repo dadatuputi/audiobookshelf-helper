@@ -42,38 +42,33 @@ jobs:
   # tested on every OS it ships to, across the Python versions those OSes
   # realistically carry.
   native:
-    name: native host (${{ matrix.os }}, py${{ matrix.label || matrix.python }})
+    name: native host (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # macOS runs on Intel: in December 2026 GitHub's arm64 macOS pool
+        # repeatedly left jobs queued 15 minutes and cancelled them unstarted.
+        # The native host is pure Python, so the architecture is the least of
+        # what this covers; move back to macos-latest once that pool keeps up.
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
         # The newest release too: each step below installs the helper's
         # pinned wheels (absh/requirements.txt) for the Python it runs, so a
         # pin with no wheel for it - compiled ones such as cffi are built per
         # minor version - fails here before someone's python3 moves to it.
         python: ["3.9", "3.11", "3.13", "3.15"]
-        # ubuntu-latest moved to 26.04, which setup-python has no 3.9 build
-        # for. 24.04 still does, and keeps 3.9 tested on Linux.
-        exclude:
-          - os: ubuntu-latest
-            python: "3.9"
+        # A pull request tests every version on Linux, and only the oldest and
+        # newest on Windows and macOS. Every other run (main, a release, by
+        # hand) tests them all everywhere. ubuntu-latest moved to 26.04, which
+        # setup-python has no 3.9 build for, so 3.9 on Linux runs on 24.04.
+        exclude: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"os":"ubuntu-latest","python":"3.9"},{"os":"windows-latest","python":"3.11"},{"os":"windows-latest","python":"3.13"},{"os":"macos-26-intel","python":"3.11"},{"os":"macos-26-intel","python":"3.13"}]'
+          || '[{"os":"ubuntu-latest","python":"3.9"}]') }}
         include:
           - os: ubuntu-24.04
             python: "3.9"
-          # macOS runners are what this CI waits on: in December 2026 GitHub's
-          # arm64 macOS pool (macos-latest, macos-15, macos-26) repeatedly left
-          # jobs queued 15 minutes and cancelled them unstarted, while the Intel
-          # pool started them within a minute. So macOS runs on Intel, and on
-          # one runner that tests all three Pythons in turn, rather than three.
-          # Each version still runs if another fails, and a failure names its
-          # version. The native host is pure Python, so the architecture is
-          # the least of what this covers; move back to macos-latest once the
-          # arm64 pool keeps up.
-          - os: macos-26-intel
-            python: "3.9\n3.11\n3.13\n3.15"
-            label: "3.9, 3.11, 3.13, 3.15"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,10 +76,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Build, tests, installer dry-run and host round-trip, per Python
+      - name: Build, tests, installer dry-run and host round-trip
         shell: bash
         env:
-          PYTHONS: ${{ matrix.python }}
           # The tests stand in for the keychain and the helper's environment
           # where they test them; nothing else may reach the runner's real
           # keychain, or start a background build from PyPI.
@@ -92,35 +86,24 @@ jobs:
           ABSH_ENV_BUILD: "off"
         run: |
           set -u
-          many=$(( $(echo "$PYTHONS" | wc -w) > 1 ))
-          failed=""
-          for v in $PYTHONS; do
-            # With one Python on the runner it is plain "python" (Windows has
-            # no python3.X); with several, each by its own name.
-            if [ "$many" = 1 ]; then py="python$v"; else py=python; fi
-            "$py" --version
-            ok=1
-            echo "::group::Python $v: build the extension bundles"
-            "$py" extension/build.py || ok=0
-            echo "::endgroup::"
-            echo "::group::Python $v: the helper's pinned dependencies (absh/requirements.txt)"
-            "$py" -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt || ok=0
-            echo "::endgroup::"
-            echo "::group::Python $v: native host + build/install/packaging tests"
-            "$py" -m unittest discover -s tests/python -p "test_*.py" -v || ok=0
-            echo "::endgroup::"
-            echo "::group::Python $v: installer dry-run (real paths for this OS)"
-            "$py" native/install.py --dry-run || ok=0
-            echo "::endgroup::"
-            echo "::group::Python $v: round-trip the real engine, then the host protocol"
-            "$py" tests/host_smoke.py || ok=0
-            echo "::endgroup::"
-            if [ "$ok" = 0 ]; then
-              echo "::error title=native host on Python $v::failed on ${{ matrix.os }}, Python $v - see its groups in the log"
-              failed="$failed $v"
-            fi
-          done
-          if [ -n "$failed" ]; then echo "Failed on Python:$failed"; exit 1; fi
+          python --version
+          failed=0
+          echo "::group::build the extension bundles"
+          python extension/build.py || failed=1
+          echo "::endgroup::"
+          echo "::group::the helper's pinned dependencies (absh/requirements.txt)"
+          python -m pip install --require-hashes --no-deps --only-binary=:all: -r absh/requirements.txt || failed=1
+          echo "::endgroup::"
+          echo "::group::native host + build/install/packaging tests"
+          python -m unittest discover -s tests/python -p "test_*.py" -v || failed=1
+          echo "::endgroup::"
+          echo "::group::installer dry-run (real paths for this OS)"
+          python native/install.py --dry-run || failed=1
+          echo "::endgroup::"
+          echo "::group::round-trip the real engine, then the host protocol"
+          python tests/host_smoke.py || failed=1
+          echo "::endgroup::"
+          exit "$failed"
 
   # The update people will actually run: the newest published release's own
   # updater installing a release built from this commit, then this commit's
