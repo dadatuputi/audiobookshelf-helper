@@ -21,12 +21,12 @@ absh push --all      # device -> server
 absh tui             # pick interactively
 ```
 
-The browser extension is a front-end for exactly that engine — the same code,
-not a second implementation. It puts badges on the book cards in Audiobookshelf
+The browser extension is a front-end for that same engine, not a second
+implementation. It puts badges on the book cards in Audiobookshelf
 itself and adds buttons to copy, upload or delete without leaving the page.
 
-Firefox and Chrome, both through the helper app (below). The Python side runs
-on macOS, Linux and Windows.
+Firefox and Chrome both work, through the helper app (below). The Python side runs on macOS, Linux and Windows.
+
 Audiobookshelf **v2.26.0 or newer** — the release that added API keys, which is
 how this connects. Settings says so if your server is older. See
 [Which Audiobookshelf](#which-audiobookshelf).
@@ -35,9 +35,9 @@ how this connects. Settings says so if your server is older. See
 
 <p align="center"><img src="docs/states.svg" alt="Three states: on both, server only, device only — with the absh command for each." width="880"></p>
 
-That third state is the interesting one. A book that is only on the device —
-ripped, side-loaded, inherited from an older player — is identified from the
-tags inside the file, and can be uploaded into your library.
+A book that is only on the device (ripped, side-loaded, inherited from an older
+player) is identified from the tags inside the file and can be uploaded into
+your library.
 
 ## Install
 
@@ -61,11 +61,11 @@ from stdin (`absh config --key - < keyfile`). `--key <api key>` still works,
 but leaves the key in your shell history and in the process list.
 
 `--device` takes a full path *or* just the volume name, so `--device PLAYER`
-works without anyone remembering whether this OS mounts it under `/Volumes`,
-`/media/you` or `/run/media/you`.
+works whether this OS mounts it under `/Volumes`, `/media/you` or
+`/run/media/you`.
 
-On Windows, `absh tui` needs `pip install windows-curses` — Python does not
-ship curses there. Every other command works without it.
+On Windows, `absh tui` needs `pip install windows-curses`, because Python does
+not ship curses there. Every other command works without it.
 
 Two things need the helper's own dependencies (`absh/requirements.txt`, every
 version and file pinned by sha256): keeping the API key in the system keychain
@@ -202,9 +202,9 @@ finds.
 ### Chrome used to work without the helper
 
 Earlier versions could copy in Chrome without the helper, to a folder chosen
-in Settings. That mode is gone: it was a second copy of the helper in
-JavaScript, and it could only ever do less. Chrome now needs the helper, as
-Firefox always has. If you used it, the popup and Settings say so and show how
+in Settings. That mode is gone. It
+was a second copy of the helper in JavaScript, and it could only do less. Chrome
+now needs the helper, as Firefox always has. If you used it, the popup and Settings say so and show how
 to install the helper; the extension clears what that mode stored (its
 settings, the chosen folder, and any copy still queued for that folder) the
 first time the new version starts. Books already on the player stay as they
@@ -371,7 +371,7 @@ action changed. Never the API key or the server's address.
 ### The permission grant
 
 The extension ships with **no host permissions and no content script**. On a
-fresh install it can reach no site at all — check `chrome://extensions`, site
+fresh install it can reach no site at all. Check `chrome://extensions`: site
 access is empty.
 
 Because Audiobookshelf is self-hosted, its address isn't knowable at build time.
@@ -418,7 +418,7 @@ before it copies a book, so the copy on the player carries the same title,
 author, series, narrator, cover and chapters, and the player's own library
 shows books the way Audiobookshelf does.
 
-Know what that means before you say yes:
+Before you say yes, know what that means:
 
 - **It changes the files in your library**, not just the copies. It is the same
   thing the button on the book's page does.
@@ -479,8 +479,8 @@ Books queued one after another - cover after cover - count as one run.
 Unplug the player mid-run and it pauses ("Paused · SANSA disconnected"),
 leaving no half-written book behind; plug it back in and it carries on, with
 a book cut off partway picking up from its next file. Quitting the browser
-mid-run loses nothing either: the queue is kept and resumes next time. A
-paused run can be let go with **Cancel the rest**.
+mid-run loses nothing either: the queue is kept and resumes next time. **Cancel the rest** drops a
+paused run.
 
 **Force copy.** On **Both**, tick the box at the top to select every
 book on the player, then **Force copy** (<kbd>F</kbd>). A book's own page has a
@@ -507,7 +507,7 @@ update is waiting — see [Updating the helper](#updating-the-helper).
 ## Finding the device
 
 There is no reliable, dependency-free way to ask an OS "which of these is a USB
-audio player", so nothing here pretends to. Instead it lists the removable
+audio player", so it doesn't try. It lists the removable
 volumes that *are* mounted and ranks them by how player-like they look — a
 volume that already has your books folder wins outright, one this tool has
 synced to before is next, and a small volume beats a large one. You pick.
@@ -572,7 +572,7 @@ Deleting the index is harmless; matching just falls back to tags.
 
 ## Building locally
 
-**From a fresh clone, in the repo root, this is the whole thing:**
+**From a fresh clone, in the repo root:**
 
 ```bash
 python3 extension/build.py     # -> extension/dist/firefox, extension/dist/chrome
@@ -623,7 +623,7 @@ npm run lint:ext               # web-ext lint, the check AMO runs
 <summary><b>Why there is a native helper</b></summary>
 
 A browser extension **cannot** write to a USB device. Two hard limits, both
-verified — the architecture collapses without them, so don't "simplify" them
+verified. The architecture collapses without them, so don't "simplify" them
 away:
 
 1. **`downloads.download({filename})`** — per MDN: *"Absolute paths, empty
@@ -634,8 +634,8 @@ away:
    write access to a chosen folder — is not implemented in Firefox, and
    Mozilla's position is that it should not be.
 
-So the extension is a UI and the Python engine does the work. The engine is the
-part that can destroy data, so it carries the heavier tests. With the helper,
+So the extension is a UI and the Python engine does the work. The engine can
+destroy data, so it carries the heavier tests. With the helper,
 the extension never talks to Audiobookshelf directly — it asks the helper,
 which uses the same client the command line does, so the two can never disagree
 about what is on your device.
@@ -711,17 +711,22 @@ left alone rather than showing badges that might be wrong.
 ```
 absh/             THE ENGINE - standard library, plus requirements.txt where noted
   abs_api.py      Audiobookshelf client: libraries, items, download, upload
+  embed.py        the tags Audiobookshelf's "Embed Metadata" would write
   device.py       scans the device; produces the three-way diff
   devices.py      finds mounted volumes and ranks them
+  mounts.py       waits for a volume to be plugged in or removed
   tags.py         embedded metadata: MP4 and ID3 readers, stdlib only
   index.py        the sidecar .absh/index.json written on the device
   naming.py       on-device naming, shared by every operation
   sync.py         pull, push, remove
+  atomic.py       swaps a finished file into place
   actionlog.py    the record of removals, uploads, adopted folders, updates
   config.py       defaults < file < environment < arguments; the key in the keychain
   cli.py          absh status/ls/pull/push/rm/doctor/config/devices/tui
   tui.py          curses picker
   host.py         the native-messaging protocol
+  layout.py       what a helper release is made of, file by file
+  version.py      which release this copy came from
   update.py       absh update: verify the signature, swap, self-check, roll back
   releases.py     which release is latest, by semver, prereleases included
   signing.py      the signed-release format; SSHSIG by ssh-keygen, Ed25519 by PyNaCl
@@ -731,6 +736,7 @@ absh/             THE ENGINE - standard library, plus requirements.txt where not
   release_keys.py the signing keys an installed copy trusts
 extension/
   identity.json   the add-on id, host name and Chrome key - one source of truth
+  identity.py     reads it
   icons/          make_icons.py generates the PNG set with no dependencies
   src/            manifest.base.json, background, page-hook, content, popup, options
   build.py        emits dist/firefox and dist/chrome
@@ -738,10 +744,11 @@ native/
   absh_host.py    thin shim: finds the absh package and runs absh.host
   install.py      registers the helper (6 OS x browser combinations)
 tools/            package.py, sign_release.py, release_version.py,
-                  check_upstream.py
+                  verify_release.py, check_upstream.py
 store/            privacy policy and store listing copy
-tests/            python (engine, protocol, build, packaging) | js | e2e
-docs/             the diagrams above, and DEFICIENCIES.md
+tests/            python (engine, protocol, build, packaging) | js | e2e |
+                  real (a real Audiobookshelf) | sandbox (Snap, Flatpak)
+docs/             the diagrams above, screenshots, and DEFICIENCIES.md
 ```
 </details>
 
@@ -756,7 +763,7 @@ npx playwright install --with-deps chromium firefox
 npx playwright test                                              # e2e
 ```
 
-`tests/e2e/extension.spec.js` is the one that matters: a real Chromium loads the
+`tests/e2e/extension.spec.js` covers the full loop: a real Chromium loads the
 built extension, spawns the real native helper, lists a stand-in Audiobookshelf,
 pulls a book to a temp "device", sees it move between tabs, side-loads a tagged
 file the server has never heard of, uploads it, and deletes — all asserted
@@ -778,11 +785,14 @@ at a fixed path rather than the revision Playwright downloads.
 
 | CI job | Coverage |
 |---|---|
+| `workflow-lint` | `zizmor` on the workflows |
 | `native` | ubuntu × macos × windows, Python 3.9 / 3.11 / 3.13 / 3.15: the bundles, the helper's pinned wheels (so a pin with no wheel for the newest Python fails), the Python suite, the installer dry-run, and `tests/host_smoke.py` (the engine's pull → status → remove, then the host protocol). macOS (Intel, `macos-26-intel`) runs its four Pythons in turn on one runner |
 | `update-from-release` | ubuntu × macos × windows on Python 3.12, and ubuntu and windows on 3.15: installs the newest published release, has its own updater install a release built from this commit (signed with a test key it is given to trust), waits for the helper to build its environment, checks the config, the key (moved to a stand-in keychain by the command line) and a player's index survive, then updates once more with the new updater |
 | `extension-lint` | `web-ext lint` (zero errors, warnings and notices) + `addons-linter` |
+| `firefox-review-check` | posts what AMO's validator says about the Firefox bundle as its own check; informational |
 | `extension-unit` | vitest on node 22 / 24 |
 | `e2e` | Playwright, chromium (full loop) + firefox (DOM contract) |
+| `real-server` | a real Audiobookshelf at both ends of the supported range ([Which Audiobookshelf](#which-audiobookshelf)) |
 | `package` | the real release packaging, so a tag can't fail on it |
 
 ## Releasing
