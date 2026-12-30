@@ -3,6 +3,8 @@
 A `workflow_dispatch` builds the commit it was dispatched on, so a tag that
 already exists must be that commit. The step is lifted out of release.yml and
 run in a real checkout with a local repository as `origin`.
+
+The cases come from cschanhniem's review of pull request #29.
 """
 import os
 import shutil
