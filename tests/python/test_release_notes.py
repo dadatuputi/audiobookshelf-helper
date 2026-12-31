@@ -66,6 +66,9 @@ exit 0
 
     def test_a_tag_with_a_slash_names_no_file(self):
         self.write("x.md", "## not this one\n")
+        # With v1/ there, docs/release-notes/v1/../x.md would resolve: only
+        # the guard keeps it out.
+        (self.tmp / "docs" / "release-notes" / "v1").mkdir()
         text = self.publish("v1/../x")
         self.assertNotIn("not this one", text)
 
