@@ -45,6 +45,13 @@ class TestManifests(unittest.TestCase):
         g = BUILD.manifest_for("firefox")["browser_specific_settings"]["gecko"]
         self.assertGreaterEqual(int(g["strict_min_version"].split(".")[0]), 128)
 
+    def test_firefox_min_versions_read_data_collection_permissions(self):
+        """data_collection_permissions is read from Firefox 140 on desktop and
+        142 on Android; an older floor is a warning in AMO's review."""
+        s = BUILD.manifest_for("firefox")["browser_specific_settings"]
+        self.assertGreaterEqual(int(s["gecko"]["strict_min_version"].split(".")[0]), 140)
+        self.assertGreaterEqual(int(s["gecko_android"]["strict_min_version"].split(".")[0]), 142)
+
     def test_chrome_omits_gecko_settings(self):
         self.assertNotIn("browser_specific_settings", BUILD.manifest_for("chrome"))
 
