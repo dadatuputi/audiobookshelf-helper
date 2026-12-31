@@ -40,7 +40,11 @@ ABS_OLDEST = json.loads((HERE / "abs-versions.json").read_text())["oldest"]
 # optional_host_permissions landed in Firefox 128 (web-ext lint is the source
 # of truth here - 116 was wrong and it caught it); the extension asks for the
 # user's Audiobookshelf origin at runtime rather than holding <all_urls>.
-FIREFOX_MIN = "128.0"
+# The floor is higher still because of data_collection_permissions (below):
+# Firefox reads it from 140 on desktop and 142 on Android, and addons-linter
+# warns (as AMO's review does) while the floor is older than that.
+FIREFOX_MIN = "140.0"
+FIREFOX_ANDROID_MIN = "142.0"
 
 SHARED_FILES = [
     "background.js", "browser-polyfill.js", "lib.js", "content.js", "content.css",
@@ -73,7 +77,8 @@ def manifest_for(target: str, version: str = None) -> dict:
                 # AMO will require this key; declaring "none" is both accurate
                 # and the thing that keeps the listing out of a consent prompt.
                 "data_collection_permissions": {"required": ["none"]},
-            }
+            },
+            "gecko_android": {"strict_min_version": FIREFOX_ANDROID_MIN},
         }
     elif target == "chrome":
         # MV3 service workers are modules; importScripts is unavailable, so the
