@@ -859,6 +859,12 @@ installs permanently. Stable tags go to both stores. Every publishing step skips
 cleanly when its credentials are missing, so the pipeline is safe to run before
 any store account exists.
 
+The release notes are generated, with one exception: what a release changes,
+and anything its users have to do, goes in `docs/release-notes/<tag>.md`
+(for example `docs/release-notes/v1.0.0-beta.10.md`). Commit it before cutting
+the tag; the workflow puts it at the top of that release's notes, and keeps it
+there when the tag is re-cut.
+
 | Secret | For |
 |---|---|
 | `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | Firefox signing and submission |
