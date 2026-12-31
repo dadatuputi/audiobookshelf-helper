@@ -182,6 +182,18 @@ jobs:
           V="$SEMVER"
           read -r ABS_OLDEST ABS_NEWEST < <(python3 -c 'import json; v = json.load(open("extension/abs-versions.json")); print(v["oldest"], v["newest"])')
           {
+            # What this release changes, written for it by hand, in
+            # docs/release-notes/<tag>.md. Kept in the repository rather than
+            # typed into the release afterwards, so a re-cut tag (which
+            # rewrites the notes below) keeps it. Only a tag of plain
+            # characters names a file: a pushed tag can hold a slash.
+            case "$TAG" in
+              *[!A-Za-z0-9.-]*) ;;
+              *) if [ -f "docs/release-notes/$TAG.md" ]; then
+                   cat "docs/release-notes/$TAG.md"
+                   echo
+                 fi ;;
+            esac
             echo "Works with **Audiobookshelf $ABS_OLDEST or newer**: tested against $ABS_OLDEST and $ABS_NEWEST in Chromium and Firefox."
             echo
             echo "## Which file do I need?"
