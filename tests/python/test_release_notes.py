@@ -79,6 +79,8 @@ exit 0
         for f in NOTES_DIR.glob("*"):
             self.assertEqual(f.suffix, ".md", f.name)
             release_version.parse_tag(f.stem)   # raises on a name that is not a tag
+            # An emptied file publishes nothing and nothing else notices.
+            self.assertTrue(f.read_text(encoding="utf-8").strip(), f"{f.name} is empty")
 
 
 if __name__ == "__main__":
